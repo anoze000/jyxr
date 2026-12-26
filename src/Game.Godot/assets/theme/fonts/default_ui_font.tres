@@ -1,6 +1,28 @@
-[gd_resource type="FontVariation" load_steps=2 format=3]
+[gd_resource type="FontVariation" load_steps=8 format=3]
 
-[ext_resource type="FontFile" path="res://assets/font/LXGWWenKaiMonoGBScreenMini.ttf" id="1_font"]
+[ext_resource type="FontFile" path="res://Resources/Fonts/Bundled/NotoSansCJKsc-Regular.otf" id="1_font"]
+
+[sub_resource type="SystemFont" id="HanSC"]
+resource_name = "zh-Hans"
+font_names = PackedStringArray("Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC", "Source Han Sans SC")
+
+[sub_resource type="SystemFont" id="HanTC"]
+resource_name = "zh-Hant"
+font_names = PackedStringArray("Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans CJK TC", "PingFang TC", "Source Han Sans TC")
+
+[sub_resource type="SystemFont" id="Kana"]
+font_names = PackedStringArray("Yu Gothic UI", "Meiryo", "Noto Sans CJK JP", "Hiragino Sans")
+
+[sub_resource type="SystemFont" id="Extension"]
+font_names = PackedStringArray("SimSun-ExtB", "MingLiU-ExtB", "HanaMinB")
+
+[sub_resource type="SystemFont" id="Latin"]
+font_names = PackedStringArray("Segoe UI", "Noto Sans", "Arial")
+
+[sub_resource type="SystemFont" id="Symbols"]
+font_names = PackedStringArray("Segoe UI Symbol", "Noto Sans Symbols 2", "Apple Symbols")
 
 [resource]
 base_font = ExtResource("1_font")
+metadata/legacy_font = "res://assets/font/LXGWWenKaiMonoGBScreenMini.ttf"
+fallbacks = Array[Font]([SubResource("HanSC"), SubResource("HanTC"), SubResource("Kana"), SubResource("Extension"), SubResource("Latin"), SubResource("Symbols")])

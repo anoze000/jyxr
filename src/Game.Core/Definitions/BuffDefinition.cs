@@ -8,9 +8,7 @@ public sealed record BuffDefinition: IAffixProvider
     public required string Name  { get; init; }
     public string Description { get; init; } = "";
     public required bool IsDebuff { get; init; }
-    // public int DefaultDuration { get; init; } = 3;
-    // public int DefaultLevel { get; init; } = 3;
-    // public double DefaultChance { get; init; } = 1D;
+    public BuffRules? BuffRules { get; init; }
     public ProviderKind ProviderKind => ProviderKind.Buff;
     public IReadOnlyList<AffixDefinition> Affixes { get; init; } = [];
 }

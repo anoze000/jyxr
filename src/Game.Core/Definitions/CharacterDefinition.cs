@@ -23,6 +23,25 @@ public sealed record CharacterDefinition(
     IReadOnlyList<string>? SpecialSkillIds = null)
 {
     [JsonIgnore]
+    public CompanionPlan? Companion { get; private set; }
+    public void BindCompanion(CompanionPlan plan) => Companion = plan;
+
+    [JsonIgnore]
+    public CharacterRules? Rules { get; private set; }
+
+    [JsonIgnore]
+    public GrowthPlan? Growth { get; private set; }
+
+    public void BindGrowth(GrowthPlan plan) => Growth = plan;
+
+    public void BindRules(CharacterRules rules)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        if (Rules != null) throw new InvalidOperationException($"{Id} 已装配角色规则。");
+        Rules = rules;
+    }
+
+    [JsonIgnore]
     public IReadOnlyList<TalentDefinition> Talents { get; private set; } = [];
 
     [JsonIgnore]

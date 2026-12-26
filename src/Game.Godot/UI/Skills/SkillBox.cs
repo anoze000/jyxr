@@ -41,6 +41,18 @@ public partial class SkillBox : Button
 			_formNameLabel.LabelSettings = (LabelSettings)_formNameLabel.LabelSettings.Duplicate();
 		}
 
+		foreach (var title in new[] { _nameLabel, _formNameLabel })
+		{
+			title.MaxLinesVisible = 2;
+			title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+			if (title.LabelSettings is { } face) { face.FontSize = 27; face.LineSpacing = 0; }
+		}
+		_levelLabel.LabelSettings = null;
+		_levelLabel.AddThemeFontSizeOverride("font_size", 31);
+		_levelLabel.AddThemeColorOverride("font_color", new Color("FFEAB4"));
+		_levelLabel.AddThemeConstantOverride("outline_size", 6);
+		_levelLabel.AddThemeColorOverride("font_outline_color", new Color("170F0B"));
+		_levelLabel.Position = new(142, 5);
 		_activeButton = GetNode<TextureButton>("%ActiveButton");
 		_checkMark = GetNode<TextureRect>("%CheckMark");
 		Pressed += OnPressed;
@@ -54,7 +66,7 @@ public partial class SkillBox : Button
 		_skill = skill;
 		_isInteractive = isInteractive;
 		_showToggleButton = showToggleButton;
-		TooltipText = skill.Name;
+		TooltipText = Game.Display.Name(skill);
 		Refresh();
 	}
 
@@ -97,7 +109,7 @@ public partial class SkillBox : Button
 			_avatar.Texture = ResolveTexture(formSkill);
 			_levelLabel.Visible = false;
 			_nameLabel.Visible = false;
-			_formNameLabel.Text = formSkill.Name;
+			_formNameLabel.Text = Game.Display.Name(formSkill);
 			_formNameLabel.Visible = true;
 			ApplyLabelColor(_formNameLabel, Colors.Red);
 			return;
@@ -108,7 +120,7 @@ public partial class SkillBox : Button
 		_checkMark.Visible = _showToggleButton && _skill.IsActive;
 		_avatar.Texture = ResolveTexture(_skill);
 		_nameLabel.Visible = true;
-		_nameLabel.Text = _skill.Name;
+		_nameLabel.Text = Game.Display.Name(_skill);
 		ApplyLabelColor(_nameLabel, ResolveNameColor(_skill));
 		_formNameLabel.Visible = false;
 		_levelLabel.Visible = ShouldShowLevel(_skill);
@@ -157,8 +169,8 @@ public partial class SkillBox : Button
 	private static Color ResolveNameColor(SkillInstance skill) =>
 		skill switch
 		{
-			InternalSkillInstance => Colors.Magenta,
-			SpecialSkillInstance => Colors.CornflowerBlue,
+			InternalSkillInstance => new Color("FAC6F7"),
+			SpecialSkillInstance => new Color("B8DEFF"),
 			_ => Colors.White,
 		};
 

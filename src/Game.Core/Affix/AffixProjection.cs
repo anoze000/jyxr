@@ -18,6 +18,7 @@ public sealed record CharacterAffixOrigin(ProviderKind ProviderKind, string Sour
 
 public sealed record BuffAffixOrigin(string BuffId, long AppliedAtActionSerial) : AffixOrigin
 {
+    internal BattleBuffInstance? Instance { get; init; }
     public override int LayerOrder => 1;
 }
 
@@ -40,7 +41,10 @@ public sealed record ActiveHookEntry(
     BattleUnit? Provider,
     int SourceLevel,
     int AffixOrder,
-    long SourceSequence);
+    long SourceSequence)
+{
+    internal BattleBuffInstance? BuffInstance { get; init; }
+}
 
 public sealed class AffixProjection
 {

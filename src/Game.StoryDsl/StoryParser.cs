@@ -7,7 +7,7 @@ internal sealed partial class StoryParser
 {
     private static readonly HashSet<string> ReservedCommands = new(StringComparer.Ordinal)
     {
-        "if", "elif", "else", "battle", "jump", "call", "return", "del", "win", "lose", "timeout",
+        "if", "elif", "else", "battle", "battle_entry", "jump", "call", "return", "del", "win", "lose", "timeout",
     };
 
     private readonly ExpressionParser _expressions = new();
@@ -83,7 +83,7 @@ internal sealed partial class StoryParser
         {
             throw Error(line, "elif/else 必须紧跟在同级 if 之后。");
         }
-        if (line.IsKeyword("battle"))
+        if (line.IsKeyword("battle") || line.IsKeyword("battle_entry"))
         {
             return ParseBattle(line);
         }
@@ -179,8 +179,27 @@ internal sealed partial class StoryParser
 
     private BattleStep ParseBattle(StoryLine header)
     {
-        var battleId = ReadArgument(header, "battle");
+        bool isEntry = header.IsKeyword("battle_entry");
+        var battleId = ReadArgument(header, isEntry ? "battle_entry" : "battle");
         _index++;
+        ParsedExpression? count = null;
+        ParsedExpression? first = null;
+        string? result = null;
+        while (isEntry && Peek() is { } arg && arg.Indent == header.Indent + 2)
+        {
+            if (arg.IsKeyword("count") && count == null)
+                count = ArgumentExpression(arg, "count");
+            else if (arg.IsKeyword("select") && first == null)
+                first = ArgumentExpression(arg, "select");
+            else if (arg.IsKeyword("result") && result == null)
+            {
+                result = ReadArgument(arg, "result");
+                ValidateVariable(arg, result);
+            }
+            else throw Error(arg, "battle_entry 参数只允许 count、select 和 result 各一次。");
+            _index++;
+        }
+
         var outcomes = new Dictionary<BattleOutcome, IReadOnlyList<StoryStep>>();
         while (Peek() is { } line && line.Indent == header.Indent && line.IsOption)
         {
@@ -190,7 +209,11 @@ internal sealed partial class StoryParser
                 "win" => BattleOutcome.Win,
                 "lose" => BattleOutcome.Lose,
                 "timeout" => BattleOutcome.Timeout,
-                _ => throw Error(line, "battle 分支只允许 win / lose / timeout。"),
+                "draw" when isEntry => BattleOutcome.Draw,
+                "surrender" when isEntry => BattleOutcome.Surrender,
+                "cancel" when isEntry => BattleOutcome.Cancel,
+                _ => throw Error(line, isEntry ? "battle_entry 分支只允许 win / lose / timeout / cancel / draw / surrender。"
+                    : "battle 分支只允许 win / lose / timeout。"),
             };
             if (outcomes.ContainsKey(outcome))
             {
@@ -201,7 +224,16 @@ internal sealed partial class StoryParser
             outcomes[outcome] = ParseSteps(header.Indent + 2);
         }
 
-        return new BattleStep(battleId, outcomes);
+        return new BattleStep(battleId, outcomes)
+        {
+            IsEntry = isEntry, CountOverride = count, FirstEntry = first, ResultVariable = result
+        };
+
+        ParsedExpression ArgumentExpression(StoryLine arg, string name)
+        {
+            var source = ReadArgument(arg, name);
+            return ParseExpression(arg, source, arg.Text.Length - source.Length);
+        }
     }
 
     private BranchStep ParseBranch(int indent)

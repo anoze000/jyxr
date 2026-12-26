@@ -7,6 +7,10 @@ namespace Game.Core.Definitions.Skills;
 
 public sealed record ExternalSkillDefinition
 {
+    [JsonIgnore]
+    public MasteryPlan? Mastery { get; private set; }
+    public void BindMastery(MasteryPlan plan) => Mastery = plan;
+
     public required string Id { get; init; }
     public required string Name { get; init; }
     public string Description { get; init; } = "";

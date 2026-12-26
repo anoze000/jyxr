@@ -168,6 +168,8 @@ public partial class VirtualGrid : Control
 		GetViewport().SetInputAsHandled();
 	}
 
+	internal void FocusItem(int index) => MoveFocusTo(index, 1);
+
 	private bool MoveFocusTo(int index, int step)
 	{
 		if (index < 0 || index >= _count)
@@ -213,6 +215,14 @@ public partial class VirtualGrid : Control
 	}
 
 	private void OnScrollChanged(double _) => RequestRefresh();
+
+	internal void SetRowMetrics(float height, float gap)
+	{
+		if (CellSize.Y == height && Separation.Y == gap) return;
+		CellSize = new(CellSize.X, height);
+		Separation = new(Separation.X, gap);
+		RequestRefresh();
+	}
 
 	private void RequestRefresh()
 	{

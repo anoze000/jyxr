@@ -15,12 +15,15 @@ public partial class World : Control
 	public PackedScene MapScreenScene { get; set; } = null!;
 
 	private TextureRect _background = null!;
+	private string? _backgroundKey;
 
 	public Control? CurrentScene { get; private set; }
 
 	public AutoSaveCoordinator AutoSave { get; private set; } = null!;
 	public PlayTimeCoordinator PlayTime { get; private set; } = null!;
 	public ProfilePersistenceCoordinator Persistence { get; private set; } = null!;
+
+	public override void _EnterTree() => LocaleFonts.Attach(this);
 
 	public override void _Ready()
 	{
@@ -50,8 +53,22 @@ public partial class World : Control
 
 	public void SetBackground(string? resourceId)
 	{
+		_backgroundKey = resourceId;
 		_background.Texture = AssetResolver.LoadTexture(resourceId);
 		_background.Visible = _background.Texture is not null;
+	}
+
+	internal void RefreshBackground() => SetBackground(_backgroundKey);
+
+	internal void ClearPresentation()
+	{
+		if (IsInstanceValid(CurrentScene))
+		{
+			CurrentScene!.Hide();
+			CurrentScene.QueueFree();
+		}
+		CurrentScene = null;
+		SetBackground(null);
 	}
 
 	private MapScreen ShowMap(MapEnterResult result)

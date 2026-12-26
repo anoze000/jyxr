@@ -1,20 +1,20 @@
 # jyxr
 
-基于 .NET 11 与 Godot 4.8 stable C# 的 2D 半即时制战棋 RPG 内核原型。
+基于 Godot 4.8 stable .NET 和 .NET 11 的 2D 半即时制战棋 RPG 引擎与启动器。Windows 启动器可独立构建、空库启动，不需要安装 Unity 客户端。要开始游戏，请另行安装一个主游戏包，再选择需要的扩展。
 
-项目已接通角色与技能、背包装备、商店、地图与剧情、MOD 启动器、存读档，以及战斗 AI、结算和演出链路。
-
-**修改版 · 2026-12-26**　anoze000 基于 [JYXR](https://github.com/jyx-remake/jyxr) 的 `dcec8ee` 迁入运行时与战斗重构，改用内容包配置和独立测试样本。参见[外部内容审查](docs/external-content-audit.md)、[阶段三代码审计](docs/audit-runtime.md)和[上游 55 项处置索引](TODO.md)。
+**修改版 · 2026-12-26**　anoze000 在 [上游 JYXR](https://github.com/jyx-remake/jyxr) 的 `dcec8ee` 上迁入运行时与战斗重构、独立启动器、模组接口、多语言与界面主题，改用内容包配置和独立测试样本。参见[外部内容审查](docs/external-content-audit.md)、[阶段三代码审计](docs/audit-runtime.md)和[上游 55 项处置索引](TODO.md)。
 
 ## 开源协议与资源范围
 
 项目本体采用 [GNU GPLv3](LICENSE) 开源，可按协议使用、修改和分发。分发时请遵守 GPL 要求，保留作者 **虹乡俗人** 及其他贡献者的署名、版权和许可声明。
 
-纹理、音频、字体、游戏数据等外部资产不在本仓库的授权范围内，需自行获取并确认使用与分发权限。第三方内容及子模块遵循各自许可。
+引擎许可允许商用。启动器页脚提供[离线声明、随包许可格式与图片来源](docs/launcher-licenses.md)。随附的四款字体各自采用 SIL OFL 1.1，请保留其版权与许可文件。
+
+外部主游戏、扩展、纹理、音频、字体和其他数据需另外确认使用与分发权限。第三方组件及子模块遵循各自许可。
 
 ## 开发与运行
 
-准备 [global.json](global.json) 指定的 .NET 11 SDK（11.0.101，允许同一功能带的更新补丁）和 [Godot 4.8 stable .NET](https://github.com/godotengine/godot-builds/releases/tag/4.8-stable)（`Godot.NET.Sdk/4.8.0`）。在仓库根执行 `dotnet --version` 核对 SDK。运行游戏前，需准备场景依赖的图片、字体等资源和自己的主内容包，见[配置与资源边界](docs/external-content-audit.md#内容包迁移)。
+准备 [global.json](global.json) 指定的 .NET 11 SDK（11.0.101，允许同一功能带的更新补丁）和 [Godot 4.8 stable .NET](https://github.com/godotengine/godot-builds/releases/tag/4.8-stable)（`Godot.NET.Sdk/4.8.0`）。在仓库根执行 `dotnet --version` 核对 SDK。只需启动器时直接按[独立构建说明](docs/exporting.md#独立构建-windows-runtime)操作。开发具体游戏时，由主包提供游戏数据和场景所需资源，见[配置与资源边界](docs/external-content-audit.md#内容包迁移)。
 
 在新目录导入 [src/Game.Godot/project.godot](src/Game.Godot/project.godot)，不要复制旧版的 `.godot` 缓存。工程通过 `dotnet/project/solution_directory` 使用仓库根的 [engine-free-rpg.slnx](engine-free-rpg.slnx)。在启动器中选择主包与扩展。窗口模式由游戏设置管理，工程已关闭 4.8 内建的 Alt+Enter 全屏快捷键。
 
@@ -26,9 +26,11 @@
 dotnet test engine-free-rpg.slnx
 ```
 
-Godot 节点、输入、动画和异步演出需在引擎内另行验证。
+Godot 节点、输入、动画和异步演出需在引擎内另行验证。文档中的原版兼容记录和[批量界面预览](docs/ui-preview.md)使用自行准备的内容包，不随源码提供原版数据、共享资源包或存档。
 
 ## 导出
+
+仅构建 Windows 启动器可使用 [BuildRuntime.py](tools/BuildRuntime.py)。它在新目录编译、导入并导出单文件 `runtime/JYXR.exe`，无需游戏包、旧素材或旧版导入缓存。第一次启动空库时会提示安装主游戏。参见[独立构建和后装内容](docs/exporting.md#独立构建-windows-runtime)。
 
 本体、共享资源包和签名配置见 [导出与发布](docs/exporting.md)。主要支持 Windows 和 Android，项目已提供对应导出配置；其他平台也支持，但尚未配置导出流程。
 
@@ -67,6 +69,7 @@ Godot 节点、输入、动画和异步演出需在引擎内另行验证。
 | 主题 | 文档 |
 | --- | --- |
 | 代理协作约定 | [AGENTS.md](AGENTS.md) |
+| 为游戏制作界面 | [主题入门与发布](docs/theme-authoring.md)、[素材规范](docs/theme-art.md)、[作者模板](tools/ThemeKit/)、[AI 任务书](docs/theme-ai.md)、[批量预览](docs/ui-preview.md) |
 | 分层、会话、持久化、地图与全局事件 | [运行时架构](docs/runtime-architecture.md) |
 | 剧情、地图 action、条件与控制台 | [游戏内容 DSL v3](docs/game-dsl-v3.md) |
 | `.story` 源码语法、编译与诊断 | [剧情源码编写指南](docs/story-authoring.md) |

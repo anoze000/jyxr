@@ -17,11 +17,26 @@ public sealed partial class BattleEngine
             throw new InvalidOperationException("Skill does not belong to the specified battle unit.");
         }
 
-        return EvaluateSkillAvailabilityCore(state, unit, skill);
+        var availability = EvaluateSkillAvailabilityCore(state, unit, skill);
+        var budget = SkillBudget.For(skill);
+        return budget?.Limit is int limit
+            ? availability with { RemainingUses = Math.Max(0, limit - unit.GetAbilityUsageCount(budget.UsageKey(skill))) }
+            : availability;
+    }
+
+    internal static bool HasSkillSource(SkillInstance skill)
+    {
+        if (skill.Loan is { } loan) return skill.Owner.IsCurrentLoan(loan) && skill.IsActive;
+        return skill is not SpecialSkillInstance special ||
+            special.SourceEquipmentId == null && special.DerivedKey == null ||
+            skill.Owner.GetBattleSpecialSkills().Contains(special);
     }
 
     private BattleSkillAvailability EvaluateSkillAvailabilityCore(BattleState state, BattleUnit unit, SkillInstance skill)
     {
+        if (!HasSkillSource(skill) || unit.FieldDisables(skill.Id, skill.SourceSkillId))
+            return new BattleSkillAvailability(skill, 0, BattleSkillAvailabilityStatus.Disabled,
+                DisabledReason: BattleSkillDisabledReason.Explicit) { HasPrice = false };
         var mpCost = ResolveSkillMpCostPreview(state, unit, skill);
         if (IsSealedByBuff(unit, skill))
         {
@@ -41,7 +56,8 @@ public sealed partial class BattleEngine
                 skill.CurrentCooldown);
         }
 
-        if (unit.DisabledSkillIds.Contains(skill.Id))
+        if (unit.DisabledSkillIds.Contains(skill.Id) ||
+            SkillBudget.For(skill)?.Exhausted(unit, skill, mpCost, skill.RageCost) == true)
         {
             return new BattleSkillAvailability(
                 skill,

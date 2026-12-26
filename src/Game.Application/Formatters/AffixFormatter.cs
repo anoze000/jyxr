@@ -1,6 +1,7 @@
 using System.Globalization;
 using Game.Core.Abstractions;
 using Game.Core.Affix;
+using Game.Core.Definitions;
 using Game.Core.Model;
 
 namespace Game.Application.Formatters;
@@ -15,39 +16,39 @@ public static class AffixFormatter
 
     private readonly record struct ValueDisplaySpec(ValueDisplayKind Kind, double AdditiveScale = 1d);
 
-    public static string FormatCn(AffixDefinition affix, IContentRepository contentRepository)
+    public static string FormatCn(AffixDefinition affix, IContentRepository contentRepository, DataText display = default)
     {
         ArgumentNullException.ThrowIfNull(affix);
         ArgumentNullException.ThrowIfNull(contentRepository);
 
         return affix switch
         {
-            StatModifierAffix statModifier => $"{FormatterTextCn.GetStatNameCn(statModifier.Stat)}{FormatStatModifierValueCn(statModifier.Stat, statModifier.Value)}",
-            BuffLevelStatModifierAffix buffLevelStatModifier => FormatBuffLevelStatModifierCn(buffLevelStatModifier),
-            GrantTalentAffix grantTalent => FormatGrantTalentCn(grantTalent, contentRepository),
-            GrantModelAffix grantModel => $"时装「{GetModelDisplayText(grantModel)}」",
-            SkillBonusModifierAffix skillBonus => $"技能「{FormatterTextCn.ResolveSkillName(skillBonus.SkillId, contentRepository)}」威力{FormatModifierValueCn(skillBonus.Value, new ValueDisplaySpec(ValueDisplayKind.Percentage, 100))}",
-            WeaponBonusModifierAffix weaponBonus => $"{FormatterTextCn.GetSkillSchoolNameCn(weaponBonus.WeaponType)}系技能加成{FormatModifierValueCn(weaponBonus.Value, new ValueDisplaySpec(ValueDisplayKind.Percentage, 100))}",
-            LegendSkillChanceModifierAffix legendChance => $"奥义「{FormatterTextCn.ResolveSkillName(legendChance.SkillId, contentRepository)}」触发率{FormatModifierValueCn(legendChance.Value, new ValueDisplaySpec(ValueDisplayKind.Percentage, 100))}",
+            StatModifierAffix statModifier => $"{display.Stat(statModifier.Stat)}{FormatStatModifierValueCn(statModifier.Stat, statModifier.Value, display)}",
+            BuffLevelStatModifierAffix buffLevelStatModifier => FormatBuffLevelStatModifierCn(buffLevelStatModifier, display),
+            GrantTalentAffix grantTalent => FormatGrantTalentCn(grantTalent, contentRepository, display),
+            GrantModelAffix grantModel => display.Ui("affix.outfit", GetModelDisplayText(grantModel, display)),
+            SkillBonusModifierAffix skillBonus => display.Ui("affix.bonus", FormatterTextCn.ResolveSkillName(skillBonus.SkillId, contentRepository, display), FormatModifierValueCn(skillBonus.Value, new ValueDisplaySpec(ValueDisplayKind.Percentage, 100), display)),
+            WeaponBonusModifierAffix weaponBonus => display.Ui("affix.school", FormatterTextCn.GetSkillSchoolNameCn(weaponBonus.WeaponType, display), FormatModifierValueCn(weaponBonus.Value, new ValueDisplaySpec(ValueDisplayKind.Percentage, 100), display)),
+            LegendSkillChanceModifierAffix legendChance => display.Ui("affix.legend", FormatterTextCn.ResolveSkillName(legendChance.SkillId, contentRepository, display), FormatModifierValueCn(legendChance.Value, new ValueDisplaySpec(ValueDisplayKind.Percentage, 100), display)),
             _ => throw new NotSupportedException($"Unsupported affix type '{affix.GetType().Name}'.")
         };
     }
 
-    public static string FormatCn(SkillAffixDefinition affix, IContentRepository contentRepository)
+    public static string FormatCn(SkillAffixDefinition affix, IContentRepository contentRepository, DataText display = default)
     {
         ArgumentNullException.ThrowIfNull(contentRepository);
 
-        var effectText = FormatCn(affix.Effect, contentRepository);
+        var effectText = FormatCn(affix.Effect, contentRepository, display);
         var parts = new List<string>(2);
 
         if (affix.MinimumLevel > 1)
         {
-            parts.Add($"{affix.MinimumLevel}级解锁");
+            parts.Add(display.Ui("affix.unlock", affix.MinimumLevel));
         }
 
         if (affix.RequiresEquippedInternalSkill)
         {
-            parts.Add("装备生效");
+            parts.Add(display.Ui("affix.equip"));
         }
 
         return parts.Count == 0
@@ -57,17 +58,17 @@ public static class AffixFormatter
 
     public static IReadOnlyList<string> FormatLinesCn(
         IEnumerable<AffixDefinition> affixes,
-        IContentRepository contentRepository)
+        IContentRepository contentRepository, DataText display = default)
     {
         ArgumentNullException.ThrowIfNull(affixes);
         ArgumentNullException.ThrowIfNull(contentRepository);
 
-        return affixes.Select(affix => FormatCn(affix, contentRepository)).ToList();
+        return affixes.Select(affix => FormatCn(affix, contentRepository, display)).ToList();
     }
 
     public static IReadOnlyList<string> FormatEquipmentLinesCn(
         IEnumerable<AffixDefinition> affixes,
-        IContentRepository contentRepository)
+        IContentRepository contentRepository, DataText display = default)
     {
         ArgumentNullException.ThrowIfNull(affixes);
         ArgumentNullException.ThrowIfNull(contentRepository);
@@ -78,13 +79,13 @@ public static class AffixFormatter
 
         foreach (var group in groups)
         {
-            if (TryFormatMergedLineCn(list, group.StartIndex, contentRepository, out var mergedLine, out _))
+            if (TryFormatMergedLineCn(list, group.StartIndex, contentRepository, out var mergedLine, out _, display))
             {
                 lines.Add(mergedLine);
                 continue;
             }
 
-            lines.Add(FormatCn(group.Affixes.Single(), contentRepository));
+            lines.Add(FormatCn(group.Affixes.Single(), contentRepository, display));
         }
 
         return lines;
@@ -92,36 +93,36 @@ public static class AffixFormatter
 
     public static IReadOnlyList<string> FormatLinesCn(
         IEnumerable<SkillAffixDefinition> affixes,
-        IContentRepository contentRepository)
+        IContentRepository contentRepository, DataText display = default)
     {
         ArgumentNullException.ThrowIfNull(affixes);
         ArgumentNullException.ThrowIfNull(contentRepository);
 
-        return affixes.Select(affix => FormatCn(affix, contentRepository)).ToList();
+        return affixes.Select(affix => FormatCn(affix, contentRepository, display)).ToList();
     }
 
-    private static string FormatGrantTalentCn(GrantTalentAffix affix, IContentRepository contentRepository)
+    private static string FormatGrantTalentCn(GrantTalentAffix affix, IContentRepository contentRepository, DataText display = default)
     {
         if (!contentRepository.TryGetTalent(affix.TalentId, out var talent))
         {
-            return $"天赋「{affix.TalentId}」";
+            return display.Ui("affix.talent", affix.TalentId);
         }
 
-        var line = $"天赋「{talent.Name}」";
+        var line = display.Ui("affix.talent", display.Name(talent));
         return string.IsNullOrWhiteSpace(talent.Description)
             ? line
-            : $"{line}\n{talent.Description.Trim()}";
+            : $"{line}\n{display.Description(talent).Trim()}";
     }
 
-    private static string GetModelDisplayText(GrantModelAffix affix) =>
-        string.IsNullOrWhiteSpace(affix.Description) ? affix.ModelId : affix.Description;
+    private static string GetModelDisplayText(GrantModelAffix affix, DataText display) =>
+        string.IsNullOrWhiteSpace(affix.Description) ? affix.ModelId : display.Read(affix, "description", affix.Description);
 
     public static bool TryFormatMergedLineCn(
         IReadOnlyList<AffixDefinition> affixes,
         int index,
         IContentRepository contentRepository,
         out string line,
-        out int consumedCount)
+        out int consumedCount, DataText display = default)
     {
         line = string.Empty;
         consumedCount = 0;
@@ -136,7 +137,7 @@ public static class AffixFormatter
             && affixes[index + 1] is StatModifierAffix critChance
             && critChance.Stat == StatType.CritChance)
         {
-            line = $"攻击力{FormatStatModifierValueCn(StatType.Attack, attack.Value)}，暴击率{FormatStatModifierValueCn(StatType.CritChance, critChance.Value)}";
+            line = display.Ui("affix.attack", FormatStatModifierValueCn(StatType.Attack, attack.Value, display), FormatStatModifierValueCn(StatType.CritChance, critChance.Value, display));
             consumedCount = 2;
             return true;
         }
@@ -146,7 +147,7 @@ public static class AffixFormatter
             && affixes[index + 1] is StatModifierAffix antiCritChance
             && antiCritChance.Stat == StatType.AntiCritChance)
         {
-            line = $"防御力{FormatStatModifierValueCn(StatType.Defence, defence.Value)}，抗暴击率{FormatStatModifierValueCn(StatType.AntiCritChance, antiCritChance.Value)}";
+            line = display.Ui("affix.defence", FormatStatModifierValueCn(StatType.Defence, defence.Value, display), FormatStatModifierValueCn(StatType.AntiCritChance, antiCritChance.Value, display));
             consumedCount = 2;
             return true;
         }
@@ -155,8 +156,8 @@ public static class AffixFormatter
             && affixes[index + 1] is LegendSkillChanceModifierAffix legendSkillChance
             && string.Equals(legendSkillBonus.SkillId, legendSkillChance.SkillId, StringComparison.Ordinal))
         {
-            var skillName = FormatterTextCn.ResolveSkillName(legendSkillBonus.SkillId, contentRepository);
-            line = $"奥义「{skillName}」威力{FormatModifierValueCn(legendSkillBonus.Value, new ValueDisplaySpec(ValueDisplayKind.Percentage, 100))}，触发率{FormatModifierValueCn(legendSkillChance.Value, new ValueDisplaySpec(ValueDisplayKind.Percentage, 100))}";
+            var skillName = FormatterTextCn.ResolveSkillName(legendSkillBonus.SkillId, contentRepository, display);
+            line = display.Ui("affix.legend_bonus", skillName, FormatModifierValueCn(legendSkillBonus.Value, new ValueDisplaySpec(ValueDisplayKind.Percentage, 100), display), FormatModifierValueCn(legendSkillChance.Value, new ValueDisplaySpec(ValueDisplayKind.Percentage, 100), display));
             consumedCount = 2;
             return true;
         }
@@ -164,17 +165,17 @@ public static class AffixFormatter
         return false;
     }
 
-    private static string FormatStatModifierValueCn(StatType statType, ModifierValue value) =>
-        FormatModifierValueCn(value, GetStatValueDisplaySpec(statType));
+    private static string FormatStatModifierValueCn(StatType statType, ModifierValue value, DataText display) =>
+        FormatModifierValueCn(value, GetStatValueDisplaySpec(statType), display);
 
-    private static string FormatModifierValueCn(ModifierValue value, ValueDisplaySpec displaySpec) =>
+    private static string FormatModifierValueCn(ModifierValue value, ValueDisplaySpec displaySpec, DataText display) =>
         value.Op switch
         {
             ModifierOp.Add => FormatAdditiveValueCn(value.Delta, displaySpec),
-            ModifierOp.Increase => FormatMultiplierValueCn(value.Delta),
-            ModifierOp.More => FormatMoreValueCn(value.Delta),
+            ModifierOp.Increase => FormatMultiplierValueCn(value.Delta, display),
+            ModifierOp.More => FormatMoreValueCn(value.Delta, display),
             ModifierOp.PostAdd => FormatAdditiveValueCn(value.Delta, displaySpec),
-            ModifierOp.Override => FormatOverrideValueCn(value.Delta, displaySpec),
+            ModifierOp.Override => FormatOverrideValueCn(value.Delta, displaySpec, display),
             _ => throw new ArgumentOutOfRangeException(nameof(value), value, null)
         };
 
@@ -192,23 +193,23 @@ public static class AffixFormatter
         };
     }
 
-    private static string FormatMultiplierValueCn(double value)
+    private static string FormatMultiplierValueCn(double value, DataText display)
     {
         var percentText = FormatUnsignedNumber(Math.Round(Math.Abs(value) * 100d, 6, MidpointRounding.AwayFromZero));
         return value >= 0
-            ? $"提高{percentText}%"
-            : $"降低{percentText}%";
+            ? display.Ui("affix.up", percentText)
+            : display.Ui("affix.down", percentText);
     }
 
-    private static string FormatMoreValueCn(double value)
+    private static string FormatMoreValueCn(double value, DataText display)
     {
         var percentText = FormatUnsignedNumber(Math.Round(Math.Abs(value - 1d) * 100d, 6, MidpointRounding.AwayFromZero));
         return value >= 1d
-            ? $"提高{percentText}%"
-            : $"降低{percentText}%";
+            ? display.Ui("affix.up", percentText)
+            : display.Ui("affix.down", percentText);
     }
 
-    private static string FormatOverrideValueCn(double value, ValueDisplaySpec displaySpec)
+    private static string FormatOverrideValueCn(double value, ValueDisplaySpec displaySpec, DataText display)
     {
         var scaledValue = Math.Round(
             value * displaySpec.AdditiveScale,
@@ -216,8 +217,8 @@ public static class AffixFormatter
             MidpointRounding.AwayFromZero);
         return displaySpec.Kind switch
         {
-            ValueDisplayKind.Plain => $"设为{FormatUnsignedNumber(scaledValue)}",
-            ValueDisplayKind.Percentage => $"设为{FormatUnsignedNumber(scaledValue)}%",
+            ValueDisplayKind.Plain => display.Ui("affix.set", FormatUnsignedNumber(scaledValue)),
+            ValueDisplayKind.Percentage => display.Ui("affix.set_percent", FormatUnsignedNumber(scaledValue)),
             _ => throw new ArgumentOutOfRangeException(nameof(displaySpec), displaySpec, null)
         };
     }
@@ -235,7 +236,7 @@ public static class AffixFormatter
         return rounded.ToString("0.######", CultureInfo.InvariantCulture);
     }
 
-    private static string FormatBuffLevelStatModifierCn(BuffLevelStatModifierAffix affix)
+    private static string FormatBuffLevelStatModifierCn(BuffLevelStatModifierAffix affix, DataText display)
     {
         var parts = new List<string>(3);
         var displaySpec = GetStatValueDisplaySpec(affix.Stat);
@@ -247,12 +248,12 @@ public static class AffixFormatter
 
         if (Math.Abs(affix.AddPerLevel) > double.Epsilon)
         {
-            parts.Add($"每级{FormatAdditiveValueCn(affix.AddPerLevel, displaySpec)}");
+            parts.Add(display.Ui("affix.level", FormatAdditiveValueCn(affix.AddPerLevel, displaySpec)));
         }
 
         if (Math.Abs(affix.MulPerLevel) > double.Epsilon)
         {
-            parts.Add($"每级{FormatMultiplierValueCn(affix.MulPerLevel)}");
+            parts.Add(display.Ui("affix.level", FormatMultiplierValueCn(affix.MulPerLevel, display)));
         }
 
         if (parts.Count == 0)
@@ -260,7 +261,7 @@ public static class AffixFormatter
             parts.Add("+0");
         }
 
-        return $"{FormatterTextCn.GetStatNameCn(affix.Stat)} {string.Join('，', parts)}";
+        return $"{display.Stat(affix.Stat)} {string.Join('，', parts)}";
     }
 
     private static ValueDisplaySpec GetStatValueDisplaySpec(StatType statType) =>

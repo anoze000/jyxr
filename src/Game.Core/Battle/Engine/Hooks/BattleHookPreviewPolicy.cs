@@ -6,6 +6,9 @@ public static class BattleHookPreviewPolicy
 {
     public static void EnsureSafe(HookAffix hook)
     {
+        if (hook.EventRule?.Chain != null) throw Unsupported(hook, "effect chain");
+        if (hook.EventRule?.Write != null) throw Unsupported(hook, "state write");
+        if (hook.Continuation is not null) throw Unsupported(hook, "continuation");
         if (hook.Speech is not null)
         {
             throw Unsupported(hook, "speech");
@@ -16,7 +19,7 @@ public static class BattleHookPreviewPolicy
             throw Unsupported(hook, "float text");
         }
 
-        if (hook.Conditions.Any(static condition => condition is
+        if (BattleConditionTree.Leaves(hook.Conditions).Any(static condition => condition is
                 ChanceBattleHookConditionDefinition or UnitLevelChanceBattleHookConditionDefinition))
         {
             throw Unsupported(hook, "random chance conditions");

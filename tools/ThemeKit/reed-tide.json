@@ -1,0 +1,19 @@
+{
+  "version": "1.1",
+  "kind": "simple",
+  "scope": "game",
+  "id": "reed-tide",
+  "styles": {
+    "global": { "normal": { "borderColor": "#AE8C50" } },
+    "inventory": { "normal": { "borderColor": "#2C6259" } },
+    "inventory.heading": { "normal": { "textColor": "#156058", "fontSize": 52 } },
+    "inventory:tab": {
+      "hover": { "textColor": "#F8ECC7", "background": "#45655D" },
+      "selected": { "textColor": "#FFF1C6", "background": "#205650" }
+    },
+    "battle:unit-bar": { "normal": { "tint": "#45B99A", "background": "#192F2E" } }
+  },
+  "conditions": {
+    "low-health": { "battle:unit-bar": { "normal": { "tint": "#FF784E" } } }
+  }
+}

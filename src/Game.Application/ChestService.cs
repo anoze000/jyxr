@@ -25,6 +25,16 @@ public sealed class ChestService
         return new ChestView(entries, Chest.GetStoredItemCount(), GetCapacity());
     }
 
+    public ChestTransfer Select(InventoryEntry entry, bool deposit, int quantity = 1) =>
+        new(entry, entry.Revision, deposit, quantity);
+
+    public ChestTransactionResult Confirm(ChestTransfer selection)
+    {
+        if (selection.Entry.Revision != selection.Revision)
+            return ChestTransactionResult.Failed(_session.Display.Ui("chest.stale"));
+        return selection.Deposit ? Deposit(selection.Entry, selection.Quantity) : Withdraw(selection.Entry, selection.Quantity);
+    }
+
     public ChestTransactionResult Deposit(InventoryEntry entry, int quantity = 1)
     {
         ArgumentNullException.ThrowIfNull(entry);
@@ -32,22 +42,22 @@ public sealed class ChestService
 
         if (!CanStore(entry.Definition))
         {
-            return ChestTransactionResult.Failed($"【{entry.Definition.Name}】不能放入储物箱。");
+            return ChestTransactionResult.Failed(_session.Display.Ui("chest.forbidden", _session.Display.Name(entry.Definition)));
         }
 
         if ((long)Chest.GetStoredItemCount() + quantity > GetCapacity())
         {
-            return ChestTransactionResult.Failed("储物箱已经满了。");
+            return ChestTransactionResult.Failed(_session.Display.Ui("chest.full"));
         }
 
-        return Transfer(State.Inventory, Chest.Inventory, entry, quantity, "存入");
+        return Transfer(State.Inventory, Chest.Inventory, entry, quantity, _session.Display.Ui("chest.deposit"));
     }
 
     public ChestTransactionResult Withdraw(InventoryEntry entry, int quantity = 1)
     {
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
-        return Transfer(Chest.Inventory, State.Inventory, entry, quantity, "取出");
+        return Transfer(Chest.Inventory, State.Inventory, entry, quantity, _session.Display.Ui("chest.withdraw"));
     }
 
     private ChestTransactionResult Transfer(
@@ -55,7 +65,7 @@ public sealed class ChestService
     {
         if (!source.ContainsEntry(entry))
         {
-            return ChestTransactionResult.Failed("物品已不在原处。");
+            return ChestTransactionResult.Failed(_session.Display.Ui("chest.gone"));
         }
 
         switch (entry)
@@ -63,11 +73,11 @@ public sealed class ChestService
             case StackInventoryEntry stack:
                 if (quantity > stack.Quantity)
                 {
-                    return ChestTransactionResult.Failed($"【{entry.Definition.Name}】数量不足。");
+                    return ChestTransactionResult.Failed(_session.Display.Ui("bag.insufficient", _session.Display.Name(entry.Definition)));
                 }
                 if (!destination.CanAddItem(stack.Definition, quantity))
                 {
-                    return ChestTransactionResult.Failed("物品数量超出上限。");
+                    return ChestTransactionResult.Failed(_session.Display.Ui("chest.limit"));
                 }
                 destination.AddItem(stack.Definition, quantity);
                 source.RemoveItem(stack.Definition, quantity);
@@ -76,7 +86,12 @@ public sealed class ChestService
             case EquipmentInstanceInventoryEntry equipment:
                 if (quantity != 1)
                 {
-                    return ChestTransactionResult.Failed($"独立装备一次只能{action} 1 件。");
+                    return ChestTransactionResult.Failed(_session.Display.Ui("chest.single", action));
+                }
+                try { destination.EnsureCanReceiveEquipment([equipment.Equipment]); }
+                catch (Exception e) when (e is InvalidOperationException or OverflowException)
+                {
+                    return ChestTransactionResult.Failed(_session.Display.Ui("chest.no_room"));
                 }
                 destination.AddEquipmentInstance(equipment.Equipment);
                 source.RemoveEquipmentInstance(equipment.Equipment.Id);
@@ -87,13 +102,13 @@ public sealed class ChestService
         }
 
         PublishChanged();
-        return ChestTransactionResult.Succeeded($"{action}【{entry.Definition.Name}】 x{quantity}");
+        return ChestTransactionResult.Succeeded(_session.Display.Ui("chest.changed", action, _session.Display.Name(entry.Definition), quantity));
     }
 
     public static bool CanStore(ItemDefinition item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        return item.Type != ItemType.QuestItem;
+        return item.Type != ItemType.QuestItem && item.Access?.AllowStorage != false;
     }
 
     public int GetCapacity() => checked(Config.ChestBaseCapacity + State.Adventure.Round * Config.ChestPerRoundCapacity);
@@ -104,6 +119,8 @@ public sealed class ChestService
         _session.Events.Publish(new ChestChangedEvent());
     }
 }
+
+public sealed record ChestTransfer(InventoryEntry Entry, long Revision, bool Deposit, int Quantity);
 
 public sealed record ChestView(
     IReadOnlyList<InventoryEntry> Entries,

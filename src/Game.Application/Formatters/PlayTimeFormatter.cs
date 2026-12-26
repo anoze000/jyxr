@@ -1,8 +1,10 @@
+using Game.Core.Definitions;
+
 namespace Game.Application;
 
 public static class PlayTimeFormatter
 {
-    public static string FormatHoursAndMinutes(long totalSeconds)
+    public static string FormatHoursAndMinutes(long totalSeconds, DataText display = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(totalSeconds);
 
@@ -10,7 +12,7 @@ public static class PlayTimeFormatter
         var hours = totalMinutes / 60;
         var minutes = totalMinutes % 60;
         return hours == 0
-            ? $"{minutes}分钟"
-            : $"{hours}小时{minutes}分钟";
+            ? display.Ui("clock.min", minutes)
+            : display.Ui("clock.duration", hours, minutes);
     }
 }

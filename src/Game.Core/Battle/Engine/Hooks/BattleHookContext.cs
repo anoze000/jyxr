@@ -62,6 +62,39 @@ public sealed class BattleHookContext :
 
     public BattleHookExecutionMode ExecutionMode { get; }
 
+    internal List<BattleWindowDraw>? WindowDraws { get; set; }
+
+    // One hit can span multiple hook entries, effects and reactions. The unit reference
+    // survives revival; its old hit must not follow it into the next life.
+    private long? _hitSourceLife, _hitTargetLife;
+    internal void BindHit()
+    {
+        if (Timing is HookTiming.OnHitConfirmed or HookTiming.OnDamageResolved or HookTiming.OnDamageTaken)
+            (_hitSourceLife, _hitTargetLife) = (Source?.LifeGeneration, Target?.LifeGeneration);
+    }
+
+    internal bool IsHitCurrent =>
+        (_hitSourceLife == null || Source?.LifeGeneration == _hitSourceLife) &&
+        (_hitTargetLife == null || Target?.LifeGeneration == _hitTargetLife);
+
+    internal BattleEffectChain? Chain { get; set; }
+    internal BattleBranchDecision? Branch { get; set; }
+
+    internal double SampleRange(double low, double high)
+    {
+        var sample = Random.NextDouble();
+        WindowDraws?.Add(new BattleWindowDraw(high, sample) { LowerBound = low });
+        return low + sample * (high - low);
+    }
+
+    internal bool Roll(double chance)
+    {
+        if (WindowDraws == null || chance is <= 0 or >= 1) return Probability.RollChance(Random, chance);
+        var sample = Random.NextDouble();
+        WindowDraws.Add(new BattleWindowDraw(chance, sample));
+        return sample < chance;
+    }
+
     public bool IsPreview => ExecutionMode == BattleHookExecutionMode.Preview;
 
     public BattleExecutionScope? ExecutionScope => State.CurrentExecutionScope;
@@ -73,6 +106,7 @@ public sealed class BattleHookContext :
     public BattleUnit? Target { get; internal set; }
 
     public BattleBuffInstance? Buff { get; internal set; }
+    internal string? RemovalReason { get; set; }
 
     public SkillInstance? Skill { get; internal set; }
 
@@ -83,6 +117,11 @@ public sealed class BattleHookContext :
     public int? DamageAmount { get; internal set; }
 
     public BattleDamageSpec DamageSpec { get; internal set; }
+
+    internal DamageReceipt? Receipt { get; set; }
+
+    internal void CreditTransferred(int amount) =>
+        TransferredAmount = (int)Math.Min(int.MaxValue, (long)TransferredAmount + amount);
 
     internal int TransferredAmount { get; private set; }
 
@@ -150,14 +189,41 @@ public sealed class BattleHookContext :
 
     public BattleHitState HitState { get; internal set; } = BattleHitState.Hit;
 
+    internal bool ClearPendingDebuffs { get; set; }
+
     public bool SuppressHitEffects { get; internal set; }
 
     public bool Cancel { get; internal set; }
 
-    public bool IsDefeatPrevented { get; private set; }
+    public bool IsDefeatPrevented { get; internal set; }
+    internal ActiveHookEntry? ActiveGuard { get; set; }
+    internal string? InvalidGuardField { get; set; }
+
+    // Called after BeforeBuffApplied, immediately before the pure required-buff commit.
+    internal bool CanCommitGuardField(BattleStateOperand write)
+    {
+        if (Engine.RuleWindows is IBattleEventWindows fields && fields.TryRead(write.Key, true, out var before))
+        {
+            try
+            {
+                if (fields.CanWrite(write.Key, write.Result(before))) return true;
+            }
+            catch (ArgumentOutOfRangeException) { /* non-finite sum */ }
+        }
+        InvalidGuardField = write.Key;
+        return false;
+    }
+    internal BattleBuffInstance? GrantedProtection { get; set; }
+    internal int? ProtectedHp { get; set; }
+    internal bool MarkedForDefeat { get; set; }
+    internal int PreHitHp { get; set; }
+    internal int PreHitMaxHp { get; set; }
+    internal bool IsLethalWindow => Timing is HookTiming.BeforeDefeated or HookTiming.BeforeLethalDamage;
 
     public bool IsActionSkipRequested { get; private set; }
 
+    internal CustomBattleEffectDefinition? TextOwner { get; set; }
+    internal BattleTextSource? SkipText { get; private set; }
     public string? ActionSkipReason { get; private set; }
 
     public void SkipCurrentAction(string? reason = null)
@@ -169,9 +235,10 @@ public sealed class BattleHookContext :
         }
 
         IsActionSkipRequested = true;
-        if (!string.IsNullOrWhiteSpace(reason))
+        if (ActionSkipReason == null && !string.IsNullOrWhiteSpace(reason))
         {
-            ActionSkipReason ??= reason;
+            ActionSkipReason = reason;
+            if (TextOwner != null) SkipText = new(TextOwner, "parameters/skipReason");
         }
     }
 
@@ -202,17 +269,18 @@ public sealed class BattleHookContext :
             Timing).Count;
     }
 
-    public void RequestSpeech(BattleUnit speaker, string text)
+    public void RequestSpeech(BattleUnit speaker, string text, string field = "parameters/speech")
     {
         ArgumentNullException.ThrowIfNull(speaker);
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
-        BattleSpeechRuntime.TryEmit(State, speaker, text, Timing);
+        BattleSpeechRuntime.Emit(State, speaker, text, Timing, TextOwner == null ? null : new(TextOwner, field));
     }
 
     public void RequestFloatText(
         BattleUnit target,
         string text,
-        BattleFloatTextStyle style = BattleFloatTextStyle.Normal)
+        BattleFloatTextStyle style = BattleFloatTextStyle.Normal,
+        string field = "parameters/floatText", int? amount = null)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
@@ -220,7 +288,10 @@ public sealed class BattleHookContext :
             BattleCueKind.FloatTextRequested,
             target.Id,
             Timing,
-            floatText: new BattleFloatTextCue(text, style)));
+            floatText: new BattleFloatTextCue(amount.HasValue ? text + amount : text, style))
+        {
+            TextSource = TextOwner == null ? null : new(TextOwner, field, amount, amount.HasValue ? text : null)
+        });
     }
 
     public void RedirectDamage(BattleUnit target, double damageFactor)
@@ -292,14 +363,14 @@ public sealed class BattleHookContext :
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(recovery.Hp);
         ArgumentOutOfRangeException.ThrowIfNegative(recovery.MpCost);
         ArgumentOutOfRangeException.ThrowIfNegative(recovery.Mp);
-        if (IsDefeatPrevented || Unit.IsAlive || Unit.Mp < recovery.MpCost)
+        if (IsDefeatPrevented || Unit.IsAlive || Unit.HasFallen || Unit.SpendableMp < recovery.MpCost)
             return false;
 
         // A recovery modifier may reduce the requested revival to zero. Leave the
         // cost and usage untouched so the next eligible hook can still attempt it.
         Engine.RecoveryResolver.ApplyAndReport(
             State, Unit, Unit, BattleRecoveryKind.Hp, recovery.Hp, Timing, abilityId);
-        if (!Unit.IsAlive)
+        if (!Unit.IsAlive || MarkedForDefeat)
             return false;
 
         IsDefeatPrevented = true;
@@ -333,7 +404,7 @@ public sealed class BattleHookContext :
         var result = Engine.ApplyDamage(State, Source ?? Unit, target,
             BattleDamageSpec.Secondary(BattleDamageOrigin.Transfer), Skill, amount, IsCritical, Timing, detail);
         if (includeInAttack)
-            TransferredAmount = (int)Math.Min(int.MaxValue, (long)TransferredAmount + result.ActualAmount);
+            CreditTransferred(result.ActualAmount);
     }
 
     void IDamageApplicationRuntimeContext.ShareDamage(BattleUnit target, int amount, string detail) =>

@@ -17,6 +17,8 @@ internal sealed class TrainingBattleAiPolicy : IBattleAiPolicy
         BattleTurnCandidateGenerator generator)
     {
         ArgumentNullException.ThrowIfNull(generator);
+        if (state.StrategyFor(unit)?.Search is { } search && (search.PreferLevel || search.AllyLimit != null))
+            return generator.Generate(state, unit.Id);
 
         var progressionSkills = new HashSet<SkillInstance>(ReferenceEqualityComparer.Instance);
         foreach (var skill in BattleSkillCatalog.CollectSelectableSkills(unit))

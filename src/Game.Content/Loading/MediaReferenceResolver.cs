@@ -7,6 +7,8 @@ public enum MediaAssetKind
     Texture,
     Audio,
     Video,
+    Combatant,
+    Skill,
 }
 
 public enum MediaReferenceKind
@@ -52,6 +54,8 @@ public static class MediaReferenceResolver
             [MediaAssetKind.Texture] = [.. RasterTextureExtensions, ".tres", ".res"],
             [MediaAssetKind.Audio] = [.. AudioExtensions],
             [MediaAssetKind.Video] = [".ogv"],
+            [MediaAssetKind.Combatant] = [".tres", ".res"],
+            [MediaAssetKind.Skill] = [".tres", ".res"],
         };
 
     public static MediaReferenceResolution Resolve(
@@ -78,6 +82,13 @@ public static class MediaReferenceResolver
                 assetKind,
                 null,
                 "References must use forward slashes.");
+        }
+
+        if (assetKind is MediaAssetKind.Combatant or MediaAssetKind.Skill)
+        {
+            var category = assetKind == MediaAssetKind.Combatant ? "combatant" : "skill";
+            var animation = $"animation/{category}/{normalizedReference}";
+            return ResolvePath(normalizedReference, animation, assetKind, MediaReferenceKind.Path);
         }
 
         if (normalizedReference.Contains('/'))

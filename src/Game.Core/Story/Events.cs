@@ -36,20 +36,59 @@ public sealed record BattleStartedEvent(
 
 public sealed record BattleResolvedEvent(
     BattleContext Battle,
-    BattleOutcome Outcome) : StoryEvent;
+    BattleOutcome Outcome) : StoryEvent
+{
+    public Definitions.BattleSettlementReference? Settlement { get; init; }
+}
 
 public sealed record JumpEvent(
     string Target) : StoryEvent;
 
 public sealed record DialogueContext(
     string Speaker,
-    string Text);
+    string Text)
+{
+    public Definitions.IReadingText? Reading { get; init; }
+    public string? SpeakerLabel { get; init; }
+    public string? LineKey { get; init; }
+    public string? SubtitleLocale { get; init; }
+}
+
+public interface IStoryOptionFeedback
+{
+    void ShowReceipt(string text);
+}
 
 public sealed record ChoiceContext(
     string PromptSpeaker,
     string PromptText,
     IReadOnlyList<ChoiceOptionView> Options,
-    ChoiceStyle Style = ChoiceStyle.Regular);
+    ChoiceStyle Style = ChoiceStyle.Regular)
+{
+    public IStoryOptionPage? Page { get; init; }
+    public string? SpeakerLabel { get; init; }
+    public int? CancelIndex { get; init; }
+}
+
+// Index always identifies a source branch, including after filtering or renumbering.
+public sealed record StoryOptionRow(int Index, string? Key, string Text, bool Enabled, bool Cancel,
+    Definitions.IReadingText? Label = null, Definitions.ButtonHint? Hint = null, Definitions.IReadingText? Help = null)
+{
+    public long Revision { get; init; }
+    public Definitions.IReadingText? Summary { get; init; }
+    public bool AdjustableCheck { get; init; }
+}
+
+public interface IStoryCheckDetail
+{
+    Definitions.CheckDisclosure Detail { get; set; }
+}
+
+public interface IStoryOptionPage
+{
+    bool IsCurrent { get; }
+    IReadOnlyList<StoryOptionRow> Refresh();
+}
 
 /// <param name="Index">Opaque source option index that the host must return when this option is selected.</param>
 /// <param name="Text">Option text presented to the player.</param>
@@ -59,4 +98,8 @@ public sealed record ChoiceOptionView(
 
 public sealed record BattleContext(
     string BattleId,
-    IReadOnlyList<BattleOutcome> AvailableOutcomes);
+    IReadOnlyList<BattleOutcome> AvailableOutcomes)
+{
+    public string? EntryId { get; init; }
+    public Definitions.BattleInstance? Instance { get; init; }
+}

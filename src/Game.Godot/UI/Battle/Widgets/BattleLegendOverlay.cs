@@ -1,4 +1,5 @@
 using Game.Core.Battle;
+using Game.Application.Formatters;
 using Game.Godot.Resources;
 using Godot;
 
@@ -22,8 +23,10 @@ public partial class BattleLegendOverlay : Control
 		_designRoot = GetNode<Control>("%DesignRoot");
 		_portrait = GetNode<TextureRect>("%Portrait");
 		_skillNameLabel = GetNode<Label>("%SkillNameLabel");
+		LocaleFonts.Display("skill", _skillNameLabel);
 		_effectView = GetNode<BattleSkillView>("%EffectView");
 		_legendAnimationPlayer = GetNode<AnimationPlayer>("%LegendAnimationPlayer");
+		UIRoot.Instance.Themes.Mount(this, "battle-status");
 		ApplyResponsiveScale();
 	}
 
@@ -46,13 +49,13 @@ public partial class BattleLegendOverlay : Control
 		ArgumentNullException.ThrowIfNull(skillCast);
 
 		_portrait.Texture = portrait;
-		_skillNameLabel.Text = skillCast.ResolvedSkillName;
+		_skillNameLabel.Text = BattleFeedbackFormatter.CastName(Game.ContentRepository, Game.Display, skillCast);
 
 		var effectTask = PlayScreenEffectAsync(skillCast.ScreenEffectAnimationId);
 		var sceneAnimationTask = PlaySceneAnimationAsync();
 
 		await Task.WhenAll(sceneAnimationTask, effectTask);
-		QueueFree();
+		if (IsInstanceValid(this) && !IsQueuedForDeletion()) QueueFree();
 	}
 
 	private void ApplyResponsiveScale()
@@ -84,7 +87,7 @@ public partial class BattleLegendOverlay : Control
 		}
 
 		_legendAnimationPlayer.Play(LegendIntroAnimationName);
-		await ToSignal(_legendAnimationPlayer, AnimationMixer.SignalName.AnimationFinished);
+		await BattleSkillView.WaitForClipAsync(_legendAnimationPlayer, LegendIntroAnimationName);
 	}
 
 	private async Task PlayScreenEffectAsync(string? animationId)

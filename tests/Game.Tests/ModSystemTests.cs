@@ -7,7 +7,7 @@ using Game.Core.Serialization;
 
 namespace Game.Tests;
 
-public sealed class ModSystemTests
+public sealed partial class ModSystemTests
 {
     private static readonly Lazy<string> PrimaryModDirectory = new(CreateTestPrimaryModDirectory);
 
@@ -940,6 +940,12 @@ public sealed class ModSystemTests
         var warning = Assert.Single(loaded.Report.Warnings);
         Assert.Equal("first", warning.PreviousModId);
         Assert.Equal("second", warning.CurrentModId);
+        var history = loaded.Report.History("character", "ally_warrior").ToArray();
+        Assert.Equal(["test-base", "first", "second"], history.Select(origin => origin.ModId));
+        Assert.Equal(["define", "merge", "merge"], history.Select(origin => origin.Operation));
+        Assert.Equal(["", "/name", "/name"], history.Select(origin => origin.Path));
+        Assert.Equal(Path.Combine(firstAddon, "patches", "010-test.patch.json"), history[1].FilePath);
+        Assert.Equal(Path.Combine(secondAddon, "patches", "010-test.patch.json"), history[2].FilePath);
     }
 
     [Fact]
@@ -1118,6 +1124,8 @@ public sealed class ModSystemTests
         Assert.Equal("change_silver(9)",
             Assert.IsType<Game.Core.Story.CommandStep>(Assert.Single(entry.Segment.Steps)).Call.Source);
         Assert.Empty(loaded.Repository.GetStoryScript("first-addon/test").Segments);
+        Assert.Equal(["test-base", "first-addon", "second-addon"],
+            loaded.Report.History("story", "test_story").Select(item => item.ModId));
         Assert.Collection(loaded.Report.Warnings,
             warning =>
             {
@@ -1150,6 +1158,285 @@ public sealed class ModSystemTests
         WriteStory(addon, "replacement.story", "# test_story\ncall missing_target");
         var exception = Assert.Throws<InvalidOperationException>(() => new JsonContentLoader().LoadModContent(inputs));
         Assert.Contains("missing_target", exception.Message);
+    }
+
+    [Theory]
+    [InlineData("""[{"id":"party.transfer","minVersion":"1.0","cost":1}]""")]
+    [InlineData("""[{"id":"party.transfer","minVersion":"1.0","id":"equipment.augment"}]""")]
+    [InlineData("""[{"id":"party.transfer","minVersion":"1.0.0"}]""")]
+    [InlineData("""[{"id":"party.transfer","minVersion":"1.0"},{"id":"party.transfer","minVersion":"1.1"}]""")]
+    [InlineData("""[{"id":"party.transfer"}]""")]
+    public void CapabilityManifest_ReportsInvalidDeclarationAndStillDiscoversValidPackages(string requests)
+    {
+        var root = CreateTempProjectDataRoot();
+        var directory = Directory.CreateDirectory(Path.Combine(root.ModsDirectoryPath, "broken"));
+        File.WriteAllText(Path.Combine(directory.FullName, "mod.json"), $$"""
+            {"id":"broken","name":"broken","version":"1","type":"addon","dependencies":[],
+             "saveImpact":"gameplay","capabilities":{{requests}} }
+            """);
+        var good = Directory.CreateDirectory(Path.Combine(root.ModsDirectoryPath, "working"));
+        File.WriteAllText(Path.Combine(good.FullName, "mod.json"), """
+            {"id":"working","name":"working","version":"1","type":"addon","dependencies":[],
+             "saveImpact":"gameplay","capabilities":[{"id":"party.transfer","minVersion":"1.0"}]}
+            """);
+
+        var errors = new List<string>();
+        var discovered = new ModRegistry(root).DiscoverMods(errors.Add);
+        var valid = Assert.Single(discovered);
+        Assert.Equal("working", valid.ModId);
+        Assert.Equal("party.transfer", Assert.Single(valid.Manifest.Capabilities!).Id);
+        Assert.Contains("broken", Assert.Single(errors));
+        Assert.Contains("capabilities", errors[0]);
+    }
+
+    [Fact]
+    public void CapabilityResolution_RejectsMissingRequirementsAndReportsBothConflictSources()
+    {
+        var root = CreateTempProjectDataRoot();
+        var game = CreateContext(root, "base", ModType.Game);
+        ModContext Request(string id, string version, SaveImpact impact = SaveImpact.Gameplay)
+        {
+            var mod = CreateContext(root, id, ModType.Addon, saveImpact: impact);
+            return mod with { Manifest = mod.Manifest with
+            {
+                Capabilities = [new("party.transfer", version, ExclusiveGroup: "roster")],
+            } };
+        }
+        var first = Request("first", "1.0");
+        var second = Request("second", "1.0");
+        var future = Request("future", "2.0");
+        var child = CreateContext(root, "child", ModType.Addon, ["future"]);
+        var resolver = new ModLoadoutResolver([game, first, second, future, child, Request("visual", "1.0", SaveImpact.None)]);
+
+        Assert.Empty(resolver.Resolve("base", []).Capabilities.Enabled);
+        Assert.True(resolver.Resolve("base", ["first"]).Capabilities.Supports("party.transfer"));
+        var missing = Assert.Throws<InvalidOperationException>(() => resolver.Resolve("base", ["child"]));
+        Assert.Contains("future", missing.Message);
+        Assert.Contains("child", missing.Message);
+        Assert.Contains("2.0", missing.Message);
+        var conflict = Assert.Throws<InvalidOperationException>(() => resolver.Resolve("base", ["first", "second"]));
+        Assert.Contains("first", conflict.Message);
+        Assert.Contains("second", conflict.Message);
+        Assert.Contains("roster", conflict.Message);
+        Assert.Contains("saveImpact", Assert.Throws<InvalidOperationException>(() => resolver.Resolve("base", ["visual"])).Message);
+    }
+
+    [Fact]
+    public async Task EffectiveStory_RequiresItsOwnDeclarationAndGuardsOptionalHigherVersion()
+    {
+        var root = CreateTempProjectDataRoot();
+        var primary = CreateTestPrimaryModDirectory();
+        var addon = CreateSparseAddonDirectory();
+        var game = CreateContext(root, "test-base", ModType.Game);
+        game = game with { Manifest = game.Manifest with { Capabilities = [new("party.transfer", "1.0")] } };
+        var extension = CreateContext(root, "test-addon", ModType.Addon);
+        var inputs = new ModContentInput[] { new("test-base", primary, true), new("test-addon", addon, false) };
+        const string body = """
+            # test_story
+            if has_capability('party.transfer', '1.1')
+              party_transfer('recall', '*', 'answer', '*')
+            else
+              change_silver(7)
+            """;
+        WriteStory(addon, "changes.story", body);
+        var undeclared = new ModLoadout(game, [extension]);
+        var loader = new JsonContentLoader { StoryCommandValidator = undeclared.ValidateStoryCommand };
+        var error = Assert.Throws<InvalidOperationException>(() => loader.LoadModContent(inputs));
+        Assert.Contains("test-addon/changes", error.ToString());
+        Assert.Contains("party.transfer", error.ToString());
+
+        extension = extension with { Manifest = extension.Manifest with
+        {
+            Capabilities = [new("party.transfer", "1.1", Optional: true)],
+        } };
+        var loadout = new ModLoadout(game, [extension]);
+        Assert.Single(loadout.Capabilities.Warnings);
+        Assert.True(loadout.Capabilities.Supports("party.transfer"));
+        Assert.False(loadout.Capabilities.Supports("party.transfer", "1.1"));
+        loader = new JsonContentLoader { StoryCommandValidator = loadout.ValidateStoryCommand };
+        WriteStory(addon, "changes.story", body.Replace("1.1", "1.0", StringComparison.Ordinal));
+        Assert.Contains("has_capability", Assert.Throws<InvalidOperationException>(() => loader.LoadModContent(inputs)).ToString());
+
+        WriteStory(primary, "test.story", "# test_story\naugment_equipment('never', 1, 1, 1)");
+        WriteStory(addon, "changes.story", body);
+        var repository = loader.LoadModContent(inputs).Repository;
+        var session = new Game.Application.GameSession(new GameState(), repository, capabilities: loadout.Capabilities);
+        await session.StoryService.ExecuteAsync("test_story");
+        Assert.Equal(7, session.State.Currency.Silver);
+        Assert.Empty(session.State.Story.Variables);
+    }
+
+    private static ModContentInput ConstantAddon(string id, string json)
+    {
+        var directory = CreateSparseAddonDirectory();
+        File.WriteAllText(Path.Combine(directory, "data", "constants.json"), json);
+        return new ModContentInput(id, directory, false) { EnableConstants = true };
+    }
+
+    private static Game.Application.GameSession CreateConstantSession(LoadedModContent loaded)
+    {
+        var main = CreateContext(CreateTempProjectDataRoot(), "test-base", ModType.Game);
+        main = main with { Manifest = main.Manifest with { Capabilities = [new("data.constants", "1.0")] } };
+        var combo = new ModLoadout(main, []);
+        return new Game.Application.GameSession(new GameState(), loaded.Repository, config: loaded.Config,
+            capabilities: combo.Capabilities);
+    }
+
+    [Fact]
+    public async Task Constants_ResolveReferencesAfterPatchingAndPreserveFalseZeroEmptyAndNull()
+    {
+        var addon = ConstantAddon("config", """
+            [
+              {"id":"price","type":"integer","value":{"ref":"base.price"},"min":0,"max":100},
+              {"id":"base.price","type":"integer","value":9},
+              {"id":"scale","type":"number","value":0,"default":2.5},
+              {"id":"enabled","type":"boolean","value":false,"default":true},
+              {"id":"title","type":"text","value":"","default":"未开启"},
+              {"id":"note","type":"text","nullable":true,"value":null,"default":"unused"},
+              {"id":"fallback","type":"number","default":3.5}
+            ]
+            """);
+        WriteStory(addon.ModDirectoryPath, "constants.story", """
+            # check
+            change_silver(constant_int('price'))
+            scale_value = constant_number('scale', 2.5)
+            title_value = constant_text('title', 'bad')
+            is_on = constant_bool('enabled', true)
+            absent = constant_number('absent', 2.5)
+            absent_count = constant_int('absent')
+            absent_text = constant_text('absent')
+            fallback = constant_number('fallback', 9)
+            if has_constant('note') and constant_is_null('note') and not has_constant('absent')
+              checked = true
+            """);
+        var overrideDir = CreateSparseAddonDirectory();
+        WritePatch(overrideDir, """
+            {"format":2,"operations":[
+              {"op":"test","target":{"kind":"constant","id":"base.price"},"path":["value"],"value":9},
+              {"op":"set","target":{"kind":"constant","id":"base.price"},"path":["value"],"value":4}
+            ]}
+            """);
+        var loader = new JsonContentLoader();
+        var main = new ModContentInput("test-base", PrimaryModDirectoryPath, true);
+        var patch = new ModContentInput("discount", overrideDir, false) { EnableConstants = true };
+        var loaded = loader.LoadModContent([main, addon, patch]);
+        var game = CreateConstantSession(loaded);
+        await game.StoryService.ExecuteAsync("check");
+        var values = game.State.Story.Variables;
+        Assert.Equal(4, game.State.Currency.Silver);
+        Assert.Equal(0, values["scale_value"].AsNumber("test"));
+        Assert.Equal("", values["title_value"].AsString("test"));
+        Assert.False(values["is_on"].AsBoolean("test"));
+        Assert.Equal(2.5, values["absent"].AsNumber("test"));
+        Assert.Equal(0, values["absent_count"].AsInt32("test"));
+        Assert.Equal("", values["absent_text"].AsString("test"));
+        Assert.Equal(3.5, values["fallback"].AsNumber("test"));
+        Assert.True(values["checked"].AsBoolean("test"));
+        Assert.True(loaded.Repository.Constants["fallback"].UsedDefault);
+        Assert.False(loaded.Repository.Constants["note"].UsedDefault);
+        var history = loaded.Report.History("constant", "base.price").ToArray();
+        Assert.Equal(["config", "discount"], history.Select(h => h.ModId));
+        Assert.Equal(1, history[1].OperationIndex);
+        Assert.Equal("/value", history[1].Path);
+        Assert.Equal("set", history[1].Operation);
+
+        // A newly assembled combination has a separate table. The previous session stays usable.
+        var next = CreateConstantSession(loader.LoadModContent([main, addon]));
+        await next.StoryService.ExecuteAsync("check");
+        Assert.Equal(9, next.State.Currency.Silver);
+        WritePatch(overrideDir, """
+            {"format":2,"operations":[
+              {"op":"set","target":{"kind":"constant","id":"base.price"},"path":["value"],"value":"4"}
+            ]}
+            """);
+        var error = Assert.Throws<ContentLoadException>(() => loader.LoadModContent([main, addon, patch]));
+        Assert.Contains("base.price/value", error.Message);
+        Assert.Contains("discount", error.Message);
+        Assert.Contains("010-test.patch.json", error.Message);
+        Assert.Contains("operation 0", error.Message);
+        await game.StoryService.ExecuteAsync("check");
+        Assert.Equal(8, game.State.Currency.Silver);
+    }
+
+    [Theory]
+    [InlineData("""{"id":"k","type":"integer","value":1.5,"default":0}""", "value")]
+    [InlineData("""{"id":"k","type":"boolean","value":0}""", "value")]
+    [InlineData("""{"id":"k","type":"text","value":null,"default":"ok"}""", "value")]
+    [InlineData("""{"id":"k","type":"number","value":3,"min":4}""", "value")]
+    [InlineData("""{"id":"k","type":"number","value":2,"default":"oops"}""", "default")]
+    [InlineData("""{"id":"k","type":"number","optional":true,"value":0}""", "optional")]
+    [InlineData("""{"id":"k","type":"number"}""", "value")]
+    [InlineData("""{"id":"k","type":"number","value":{"ref":"missing"}}""", "missing")]
+    [InlineData("""[{"id":"k","type":"integer","value":{"ref":"b"}},{"id":"b","type":"integer","value":{"ref":"k"}}]""", "循环")]
+    public void Constants_BadSourcesStopBeforePublication(string json, string detail)
+    {
+        var input = ConstantAddon("bad-addon", json);
+        var error = Assert.Throws<ContentLoadException>(() => new JsonContentLoader().LoadModContent(
+            [new ModContentInput("test-base", PrimaryModDirectoryPath, true), input]));
+        Assert.Contains("constant:k", error.Message);
+        Assert.Contains("bad-addon", error.Message);
+        Assert.Contains("constants.json", error.Message);
+        Assert.Contains(detail, error.Message);
+    }
+
+    [Fact]
+    public void Constants_BothDefinitionAndPatchNeedTheirOwnDeclaration()
+    {
+        var main = new ModContentInput("test-base", PrimaryModDirectoryPath, true);
+        var addon = ConstantAddon("producer", """{"id":"k","type":"number","value":2}""");
+        var loader = new JsonContentLoader();
+        Assert.Contains("data.constants", Assert.Throws<ContentLoadException>(() =>
+            loader.LoadModContent([main, addon with { EnableConstants = false }])).Message);
+        var directory = CreateSparseAddonDirectory();
+        WritePatch(directory, """
+            {"format":2,"operations":[
+             {"op":"merge","target":{"kind":"constant","id":"k"},"value":{"value":5}}
+            ]}
+            """);
+        var error = Assert.Throws<ContentLoadException>(() =>
+            loader.LoadModContent([main, addon, new ModContentInput("undeclared", directory, false)]));
+        Assert.Contains("undeclared", error.Message);
+        Assert.Contains("data.constants", error.Message);
+    }
+
+    [Theory]
+    [InlineData("change_silver(constant_int('key'))", "key")]
+    [InlineData("if constant_bool('key')\n  change_silver(1)", "key")]
+    [InlineData("v = constant_text('key', 1)", "缺省值")]
+    [InlineData("v = constant_number('absent', false)", "缺省值")]
+    public void Constants_ValidateLiteralReadsInTheRetainedScript(string line, string expected)
+    {
+        var main = new ModContentInput("test-base", PrimaryModDirectoryPath, true);
+        var input = ConstantAddon("producer", """{"id":"key","type":"text","value":"4"}""");
+        WriteStory(input.ModDirectoryPath, "read.story", "# read\n" + line);
+        var loader = new JsonContentLoader();
+        var error = Assert.Throws<ContentLoadException>(() => loader.LoadModContent([main, input]));
+        Assert.Contains("producer/read", error.Message);
+        Assert.Contains(expected, error.Message);
+
+        var replacement = CreateSparseAddonDirectory();
+        WriteStory(replacement, "override.story", "# read\nv = constant_text('key')");
+        var other = new ModContentInput("reader", replacement, false);
+        Assert.Contains("data.constants", Assert.Throws<ContentLoadException>(() =>
+            loader.LoadModContent([main, input, other])).Message);
+        var resolved = loader.LoadModContent([main, input, other with { EnableConstants = true }]);
+        Assert.Equal("reader/override", resolved.Repository.GetStorySegment("read").ScriptId);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Constants_ReferenceLimitIsIndependentOfSourceOrder(bool reverse)
+    {
+        var keys = Enumerable.Range(0, 65).Select(i => new JsonObject
+        {
+            ["id"] = $"limit.{i}", ["type"] = "integer",
+            ["value"] = i == 0 ? JsonValue.Create(1) : new JsonObject { ["ref"] = $"limit.{i - 1}" },
+        }).ToArray();
+        var main = new ModContentInput("test-base", PrimaryModDirectoryPath, true);
+        var chain = ConstantAddon("chain", JsonSerializer.Serialize(reverse ? keys.Reverse().ToArray() : keys));
+        var error = Assert.Throws<ContentLoadException>(() => new JsonContentLoader().LoadModContent([main, chain]));
+        Assert.Contains("64", error.Message);
     }
 
     private static ProjectDataRoot CreateTempProjectDataRoot()

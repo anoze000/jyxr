@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Game.Core.Abstractions;
 using Game.Core.Battle;
 using Game.Core.Definitions;
@@ -8,8 +9,8 @@ namespace Game.Application;
 
 internal sealed class BattleStateFactory
 {
-    private const int GridWidth = 11;
-    private const int GridHeight = 4;
+    private const int GridWidth = BattleDeployment.Width;
+    private const int GridHeight = BattleDeployment.Height;
     private readonly GameSession _session;
     private readonly ProceduralBattleCharacterFactory _characterFactory;
     private readonly ZhenlongqijuBattleFactory _zhenlongqijuFactory;
@@ -32,14 +33,14 @@ internal sealed class BattleStateFactory
     private int PlayerTeam => _session.Config.BattlePlayerTeam;
     private GameConfig Config => _session.Config;
 
-    public BattleState BuildBattleState(SpecialBattleRequest request)
+    public BattleState BuildBattleState(SpecialBattleRequest request, BattleDefinition? layout = null)
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var battle = ContentRepository.GetBattle(request.BattleId);
+        var battle = layout ?? ContentRepository.GetBattle(request.BattleId);
         return request switch
         {
-            OrdinaryBattleRequest ordinary => BuildBattleState(battle, ordinary.SelectedCharacterIds),
+            OrdinaryBattleRequest ordinary => BuildBattleState(battle, ordinary.SelectedCharacterIds, ordinary.Instance),
             ArenaBattleRequest arena => BuildArenaBattleState(battle, arena.SelectedCharacterIds, arena.HardLevel),
             ZhenlongqijuBattleRequest zhenlongqiju => BuildZhenlongqijuBattleState(
                 battle,
@@ -93,21 +94,31 @@ internal sealed class BattleStateFactory
             CreateBattleRuleSettings(battleDifficulty, enableRoundEnemyAttackDefenceScaling: false));
     }
 
-    private BattleState BuildBattleState(BattleDefinition battle, IReadOnlyList<string> selectedCharacterIds)
+    private BattleState BuildBattleState(BattleDefinition battle, IReadOnlyList<string> selectedCharacterIds,
+        BattleInstance? instance)
     {
         ArgumentNullException.ThrowIfNull(battle);
         ArgumentNullException.ThrowIfNull(selectedCharacterIds);
 
-        var battleDifficulty = State.Adventure.Difficulty;
+        var settings = instance?.Entry.Parameters;
+        var battleDifficulty = settings?.Difficulty ?? State.Adventure.Difficulty;
+        var generator = settings?.Encounter is { } encounter
+            ? new BattleEncounterGenerator(_session, battle, encounter, battleDifficulty) : null;
+        var rules = CreateBattleRuleSettings(battleDifficulty, settings?.RoundScaling ?? true, instance);
         return BuildBattleStateCore(
             battle,
             selectedCharacterIds,
             (participant, index, slotCharacters, tempFactory) =>
-                ResolveParticipantCharacter(participant, index, slotCharacters, tempFactory, battleDifficulty),
+                ResolveParticipantCharacter(participant, index, slotCharacters, tempFactory, battleDifficulty,
+                    formalOnly: settings?.Deployment != null, authoredEncounter: generator != null),
             (participant, index, tempFactory) =>
+                generator?.Create(participant, index, tempFactory) ??
                 _characterFactory.CreateRandomParticipantCharacter(participant, index, tempFactory, battleDifficulty),
-            (character, _) => _characterFactory.ApplyNpcRoundPowerUp(character),
-            CreateBattleRuleSettings(battleDifficulty, enableRoundEnemyAttackDefenceScaling: true));
+            (character, _) =>
+            {
+                if (settings?.RoundScaling != false) _characterFactory.ApplyNpcRoundPowerUp(character);
+            },
+            generator == null ? rules : rules with { EnemyOrigins = generator.Origins });
     }
 
     private BattleState BuildBattleStateCore(
@@ -163,7 +174,22 @@ internal sealed class BattleStateFactory
                 participant.Facing));
         }
 
+        if (ruleSettings.Instance?.Entry.Statistics != null ||
+            ruleSettings.Instance?.Entry.Parameters is { Field: not null } or { Objectives: not null } or
+            { Control: not null } or { Candidates: not null } or { Exchange: not null } or { Adaptation: not null })
+            ruleSettings = ruleSettings with
+            {
+                NextFieldEquipmentNumber = tempFactory.NextNumber,
+                DeployedMemberUnits = units.Where(u => IsPartyCharacterInstance(u.Character))
+                    .Select(u => u.Id).ToFrozenSet(StringComparer.Ordinal)
+            };
         var state = new BattleState(new BattleGrid(GridWidth, GridHeight), units, ruleSettings);
+        if (ruleSettings.Instance?.Entry.Parameters is { } parameters &&
+            (parameters.Exchange != null || parameters.Strategy?.Any(row => row.Quotes != null) == true))
+        {
+            var owner = State;
+            state.BindEconomy(owner, () => !_session.IsRetired && ReferenceEquals(owner, State));
+        }
         if (!state.Units.Any(unit => unit.Team == PlayerTeam))
         {
             throw new InvalidOperationException($"Battle '{battle.Id}' must contain at least one player team unit.");
@@ -177,11 +203,13 @@ internal sealed class BattleStateFactory
         int index,
         IReadOnlyList<CharacterInstance?> slotCharacters,
         EquipmentInstanceFactory tempFactory,
-        GameDifficulty battleDifficulty)
+        GameDifficulty battleDifficulty,
+        bool formalOnly = false, bool authoredEncounter = false)
     {
         if (!string.IsNullOrWhiteSpace(participant.CharacterId))
         {
             if (participant.Team == PlayerTeam &&
+                (!formalOnly || State.Party.ContainsMember(participant.CharacterId)) &&
                 State.Party.TryGetCharacter(participant.CharacterId, out var partyCharacter))
             {
                 return partyCharacter;
@@ -192,7 +220,7 @@ internal sealed class BattleStateFactory
                 $"battle_{index}_{definition.Id}",
                 definition,
                 tempFactory);
-            if (participant.Team != PlayerTeam)
+            if (participant.Team != PlayerTeam && !authoredEncounter)
             {
                 _characterFactory.ApplyDifficultyRandomTalents(character, battleDifficulty);
                 character.RebuildSnapshot();
@@ -216,7 +244,7 @@ internal sealed class BattleStateFactory
 
     private BattleRuleSettings CreateBattleRuleSettings(
         GameDifficulty battleDifficulty,
-        bool enableRoundEnemyAttackDefenceScaling)
+        bool enableRoundEnemyAttackDefenceScaling, BattleInstance? instance = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(State.Adventure.Round, 1);
         ArgumentOutOfRangeException.ThrowIfNegative(Config.RoundEnemyAttackAddRatio);
@@ -224,6 +252,9 @@ internal sealed class BattleStateFactory
 
         return new BattleRuleSettings
         {
+            Instance = instance,
+            EnableGuardRules = _session.Capabilities.UsesGuardRules,
+            EnableDefeatRules = _session.Capabilities.UsesDefeatRules,
             Difficulty = battleDifficulty,
             Round = State.Adventure.Round,
             PlayerTeam = PlayerTeam,

@@ -66,7 +66,7 @@ public partial class MapLocationTooltipLayer : CanvasLayer
 		switch (_interaction.Tap(key, !string.IsNullOrWhiteSpace(text)))
 		{
 			case MapLocationTooltipIntent.ShowTooltip:
-				Show(text, anchor);
+				Show(text, anchor, location);
 				break;
 			case MapLocationTooltipIntent.ActivateLocation:
 				RemoveTooltip();
@@ -81,7 +81,7 @@ public partial class MapLocationTooltipLayer : CanvasLayer
 		RemoveTooltip();
 	}
 
-	private void Show(string text, Rect2 anchor)
+	private void Show(string text, Rect2 anchor, MapObjectState location)
 	{
 		RemoveTooltip();
 		_anchor = anchor;
@@ -90,7 +90,7 @@ public partial class MapLocationTooltipLayer : CanvasLayer
 			TooltipScene,
 			text,
 			anchor,
-			GetViewport().GetVisibleRect());
+			GetViewport().GetVisibleRect(), location);
 	}
 
 	private void RemoveTooltip()

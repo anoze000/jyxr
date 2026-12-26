@@ -11,6 +11,8 @@ internal sealed partial class StoryRuntimeSession(
     private const int MaxAutomaticSteps = 8192;
     private int _nesting;
     private int _automaticSteps;
+    private long _ordinal;
+    private string _executingSegment = "";
     private readonly ExpressionEvaluator _expressionEvaluator = new();
 
     private readonly Dictionary<string, Segment> _segments =
@@ -89,6 +91,7 @@ internal sealed partial class StoryRuntimeSession(
         Segment segment,
         [EnumeratorCancellation] CancellationToken ct)
     {
+        _executingSegment = segment.Name;
         yield return StepResult.FromEvent(new SegmentStartedEvent(segment.Name));
 
         StepResult? control = null;
@@ -147,6 +150,7 @@ internal sealed partial class StoryRuntimeSession(
             {
                 if (!host.IsExecutionActive) yield break;
                 ct.ThrowIfCancellationRequested();
+                host.EnterStep(_executingSegment, ++_ordinal);
                 if (step is DialogueStep or ChoiceStep or BattleStep)
                 {
                     _automaticSteps = 0;
@@ -186,7 +190,7 @@ internal sealed partial class StoryRuntimeSession(
                 StoryCommandResult result;
                 try
                 {
-                    result = await host.ExecuteCommandAsync(command.Call.Root.Name, args, ct);
+                    result = await host.ExecuteCommandAsync(command.Call, args, ct);
                 }
                 catch (ExpressionException exception)
                 {
@@ -196,7 +200,7 @@ internal sealed partial class StoryRuntimeSession(
                         command.Call.Root.Span);
                 }
                 yield return StepResult.FromEvent(new CommandExecutedEvent(command.Call.Root.Name, args));
-                if (result.Outcome is { } outcome && outcome != StoryOutcome.Completed)
+                if (result.Suspended || result.Outcome is { } outcome && outcome != StoryOutcome.Completed)
                 {
                     yield return StepResult.Terminate();
                     yield break;
@@ -253,6 +257,7 @@ internal sealed partial class StoryRuntimeSession(
                     yield break;
                 }
 
+                var caller = _executingSegment;
                 await foreach (var result in ExecuteSegmentAsync(segment, ct))
                 {
                     if (result.Event is not null)
@@ -266,12 +271,10 @@ internal sealed partial class StoryRuntimeSession(
                         yield break;
                     }
 
-                    if (result.Control == StepControl.Return)
-                    {
-                        yield break;
-                    }
+                    if (result.Control == StepControl.Return) break;
                 }
 
+                _executingSegment = caller;
                 yield break;
             case ReturnStep:
                 yield return StepResult.Return();

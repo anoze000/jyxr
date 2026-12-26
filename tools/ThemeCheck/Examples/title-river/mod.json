@@ -1,0 +1,13 @@
+{
+  "id": "title-river",
+  "name": "江月 · 标题示例",
+  "version": "1.0",
+  "type": "addon",
+  "saveImpact": "none",
+  "dependencies": ["jyx-original"],
+  "capabilities": [
+    { "id": "ui.pages", "minVersion": "1.2" },
+    { "id": "ui.theme-resources", "minVersion": "1.0" },
+    { "id": "media.index", "minVersion": "1.1" }
+  ]
+}

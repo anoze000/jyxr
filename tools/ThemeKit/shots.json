@@ -1,0 +1,12 @@
+[
+  { "page": "inventory", "sample": "empty", "theme": "starter.json" },
+  { "page": "inventory", "sample": "full", "theme": "reed-tide.json" },
+  { "page": "battle", "sample": "mixed", "theme": "reed-tide.json" },
+  { "page": "battle", "sample": "healthy", "theme": "reed-tide.json" },
+  { "page": "inventory", "sample": "empty", "layout": "tingyue" },
+  { "page": "inventory", "sample": "full", "layout": "tingyue" },
+  { "page": "inventory", "sample": "full", "layout": "tingyue", "locale": "zh-Hant", "width": 1280, "height": 720 },
+  { "page": "roster", "layout": "tingyue", "locale": "zh-Hant" },
+  { "page": "roster", "layout": "tingyue" },
+  { "page": "roster", "layout": "tingyue", "locale": "zh-Hant", "width": 960, "height": 540 }
+]

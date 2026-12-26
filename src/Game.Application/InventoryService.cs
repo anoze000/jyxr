@@ -30,7 +30,7 @@ public sealed class InventoryService
 
         var entry = Inventory.AddItem(item, quantity);
         _session.Events.Publish(new InventoryChangedEvent());
-        _session.Events.Publish(new ItemAcquiredEvent(item.Id, item.Name, quantity));
+        _session.Events.Publish(new ItemAcquiredEvent(item.Id, _session.Display.Name(item), quantity));
         return entry;
     }
 
@@ -43,7 +43,7 @@ public sealed class InventoryService
         var instance = EquipmentInstanceFactory.Create(equipment, extraAffixes);
         var entry = Inventory.AddEquipmentInstance(instance);
         _session.Events.Publish(new InventoryChangedEvent());
-        _session.Events.Publish(new ItemAcquiredEvent(equipment.Id, equipment.Name, 1));
+        _session.Events.Publish(new ItemAcquiredEvent(equipment.Id, _session.Display.Name(equipment), 1));
         return entry;
     }
 

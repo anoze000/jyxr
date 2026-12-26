@@ -30,6 +30,9 @@ public partial class ItemTargetCharacterBox : Button
 		_attackLabel = GetNode<Label>("%AttackLabel");
 		_defenceLabel = GetNode<Label>("%DefenceLabel");
 		_disabledOverlay = GetNode<ColorRect>("%DisabledOverlay");
+		JianghuBook.PortraitStats(_nameLabel, _levelLabel, _attackLabel, _defenceLabel);
+		_nameLabel.ClipText = true;
+		_nameLabel.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
 		Pressed += OnPressed;
 		Refresh();
 	}
@@ -50,18 +53,18 @@ public partial class ItemTargetCharacterBox : Button
 			return;
 		}
 
-		_nameLabel.Text = _character.Name;
-		_levelLabel.Text = $"等级:{_character.Level}";
+		_nameLabel.Text = Game.Display.Name(_character);
+		_levelLabel.Text = Game.Display.Ui("party.level", _character.Level);
 		var combatStats = CharacterCombatStatFormatter.Calculate(_character);
-		_attackLabel.Text = $"攻:{combatStats.Attack}";
-		_defenceLabel.Text = $"防:{combatStats.Defence}";
+		_attackLabel.Text = Game.Display.Ui("party.attack", combatStats.Attack);
+		_defenceLabel.Text = Game.Display.Ui("party.defence", combatStats.Defence);
 
 		_avatar.Texture = AssetResolver.LoadTexture(_character.Portrait);
 
 		var enabled = _candidate.CanUse;
 		_avatar.Modulate = enabled ? Colors.White : Colors.Black;
 		_disabledOverlay.Visible = !enabled;
-		TooltipText = enabled ? _character.Name : _candidate.Reason;
+		TooltipText = enabled ? Game.Display.Name(_character) : _candidate.Reason;
 	}
 
 	private void OnPressed()

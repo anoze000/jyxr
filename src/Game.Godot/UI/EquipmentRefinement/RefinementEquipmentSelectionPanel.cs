@@ -19,10 +19,23 @@ public partial class RefinementEquipmentSelectionPanel : JyPanel
 	private ScrollContainer _scrollContainer = null!;
 	private IReadOnlyList<InventoryEntry> _entries = [];
 	private IDisposable? _saveLoadedSubscription;
+	private EquipmentSelectionPurpose _purpose;
+	private int _generation;
 
 	public override void _Ready()
 	{
 		base._Ready();
+		var title = GetNode<Label>("%TitleLabel");
+		var hint = GetNode<Label>("%HintLabel");
+		JianghuBook.LabelStyle(title, true);
+		JianghuBook.LabelStyle(hint);
+		JianghuBook.LabelStyle(GetNode<Label>("%CountLabel"));
+		JianghuBook.Place(title, 650, 136, 600, 68);
+		JianghuBook.Place(hint, 255, 844, 1400, 88);
+		JianghuBook.Place(GetNode<Label>("%CountLabel"), 1350, 144, 241, 56);
+		JianghuBook.Place(GetNode<Control>("ContentRoot/EquipmentLayout"), 276, 222, 1330, 598);
+		JianghuBook.Open(this, "refinement", Presentation.Reading.VisualArea.Item);
+		Game.OnLanguageChanged(this, Refresh);
 		_gridContainer = GetNode<VirtualGrid>("%VirtualGrid");
 		_emptyLabel = GetNode<Label>("%EmptyLabel");
 		_countLabel = GetNode<Label>("%CountLabel");
@@ -38,9 +51,10 @@ public partial class RefinementEquipmentSelectionPanel : JyPanel
 		Refresh();
 	}
 
-	public void Configure(IReadOnlyList<InventoryEntry> entries)
+	public void Configure(IReadOnlyList<InventoryEntry> entries, EquipmentSelectionPurpose purpose)
 	{
 		ArgumentNullException.ThrowIfNull(entries);
+		_purpose = purpose;
 		_entries = entries;
 		Refresh();
 	}
@@ -78,12 +92,17 @@ public partial class RefinementEquipmentSelectionPanel : JyPanel
 			return;
 		}
 
+		_generation++;
+		bool upgrade = _purpose == EquipmentSelectionPurpose.Augmentation;
+		GetNode<Label>("%TitleLabel").Text = Game.Display.Ui(upgrade ? "bag.refine_title" : "panel.refine");
+		GetNode<Label>("%HintLabel").Text = Game.Display.Ui(upgrade ? "bag.refine_hint" : "panel.refine_hint");
+		_emptyLabel.Text = Game.Display.Ui("panel.empty_equipment");
 		_tagBar.SetItems(_entries.Select(entry => entry.Definition), ItemType.Equipment);
 		var visibleEntries = _entries
-			.Where(entry => _tagBar.Matches(entry.Definition))
+			.Where(entry => Game.State.Inventory.ContainsEntry(entry) && _tagBar.Matches(entry.Definition))
 			.OrderBy(entry => entry.EntryNumber)
 			.ToArray();
-		_countLabel.Text = $"{visibleEntries.Length} 项";
+		_countLabel.Text = Game.Display.Ui("bag.count", visibleEntries.Length);
 		_emptyLabel.Visible = visibleEntries.Length == 0;
 
 		_gridContainer.SetItems(visibleEntries, CreateItemBox, (box, entry, _) => box.Setup(entry));
@@ -114,14 +133,22 @@ public partial class RefinementEquipmentSelectionPanel : JyPanel
 			throw new InvalidOperationException("Refinement selection received an entry outside the candidate list.");
 		}
 
+		var owner = Game.CaptureOwner();
+		var revision = entry.Revision;
+		var generation = _generation;
 		UIRoot.Instance.ShowInventoryEntryDetailPanel(
 			entry,
 			new DetailPanelAction(
-				"选择",
+				Game.Display.Ui("bag.select"),
 				true,
 				() =>
 				{
-					CompleteSelection(entry);
+					if (owner.IsAlive(this))
+					{
+						if (generation == _generation && entry.Revision == revision && Game.State.Inventory.ContainsEntry(entry))
+							CompleteSelection(entry);
+						else { Refresh(); UIRoot.Instance.ShowSuggestion(Game.Ui["book.stale"]); }
+					}
 					return Task.CompletedTask;
 				}));
 	}

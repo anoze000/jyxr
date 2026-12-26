@@ -90,6 +90,7 @@ public sealed class InternalSkillInstance(
     public int GetLevelUpExp(int currentLevel)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(currentLevel, 1);
+        if (Definition.Mastery is { } plan) return plan.Cost(currentLevel);
 
         return (int)(((currentLevel + 4d) / 4d) * ((Definition.Hard + 4d) / 4d) * 40d);
     }
@@ -118,6 +119,7 @@ public sealed class InternalSkillInstance(
             return new SkillLevelChange<InternalSkillInstance>(this, oldLevel, targetLevel, false);
         }
 
+        SkillExperienceProgression.Award(this, targetLevel);
         Level = targetLevel;
         Exp = 0;
         return new SkillLevelChange<InternalSkillInstance>(this, oldLevel, targetLevel, false);

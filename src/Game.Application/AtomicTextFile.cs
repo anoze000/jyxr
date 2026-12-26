@@ -2,7 +2,13 @@ namespace Game.Application;
 
 public static class AtomicTextFile
 {
-    public static void Write(string path, string content, string? backupPath = null)
+    public static void Write(string path, string content, string? backupPath = null) =>
+        WriteCore(path, content, backupPath, overwrite: true);
+
+    public static void Create(string path, string content) =>
+        WriteCore(path, content, null, overwrite: false);
+
+    private static void WriteCore(string path, string content, string? backupPath, bool overwrite)
     {
         var absolutePath = Path.GetFullPath(path);
         Directory.CreateDirectory(Path.GetDirectoryName(absolutePath)!);
@@ -24,7 +30,7 @@ public static class AtomicTextFile
             }
             else
             {
-                File.Move(temporaryPath, absolutePath, overwrite: true);
+                File.Move(temporaryPath, absolutePath, overwrite);
             }
         }
         finally

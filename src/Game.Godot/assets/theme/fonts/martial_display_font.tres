@@ -1,6 +1,9 @@
-[gd_resource type="FontVariation" load_steps=2 format=3]
+[gd_resource type="FontVariation" load_steps=3 format=3]
 
-[ext_resource type="FontFile" path="res://assets/font/行楷简.otf" id="1_font"]
+[ext_resource type="FontFile" path="res://Resources/Fonts/Bundled/NotoSansCJKsc-Regular.otf" id="1_font"]
+[ext_resource type="FontVariation" path="res://assets/theme/fonts/default_ui_font.tres" id="2_body"]
 
 [resource]
 base_font = ExtResource("1_font")
+metadata/legacy_font = "res://assets/font/行楷简.otf"
+fallbacks = Array[Font]([ExtResource("2_body")])

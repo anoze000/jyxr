@@ -1,0 +1,9 @@
+{
+  "version": "1.0",
+  "kind": "simple",
+  "scope": "game",
+  "id": "reed",
+  "styles": {
+    "inventory.heading": { "normal": { "textColor": "#156058" } }
+  }
+}

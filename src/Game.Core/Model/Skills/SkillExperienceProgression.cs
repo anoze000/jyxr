@@ -8,6 +8,7 @@ public sealed record SkillExperienceChange(
     int OldLevel,
     int NewLevel)
 {
+    public IReadOnlyList<int> RewardLevels { get; init; } = [];
     public bool LeveledUp => NewLevel > OldLevel;
 }
 
@@ -26,7 +27,7 @@ public static class SkillExperienceProgression
     public static SkillExperienceChange? TryAddExperience(
         SkillInstance skill,
         int experience,
-        int maxLevel)
+        int maxLevel, Abstractions.IRandomService? random = null)
     {
         ArgumentNullException.ThrowIfNull(skill);
         ArgumentOutOfRangeException.ThrowIfNegative(experience);
@@ -39,6 +40,20 @@ public static class SkillExperienceProgression
         }
 
         var addedExperience = ExperienceGainPolicy.Resolve(progressSkill.Owner, experience);
+        if (progressSkill.Mastery is { } plan)
+        {
+            if (experience > 0)
+            {
+                if (plan.InsightDivisor > 0)
+                    addedExperience = checked(addedExperience + (int)Math.Max(0,
+                        Math.Floor(progressSkill.Owner.GetStat(StatType.Wuxing) / plan.InsightDivisor)));
+                if (plan.Bonus != 0 && plan.Chance > 0 && (plan.Chance == 100 ||
+                    (random ?? throw new InvalidOperationException("该曲线需要抽样服务。")).NextInt(0, 100) < plan.Chance))
+                    addedExperience = checked(addedExperience + plan.Bonus);
+            }
+            return ApplyCurve(progressSkill, plan, addedExperience, Math.Min(maxLevel, plan.MaxLevel));
+        }
+
         var oldLevel = progressSkill.Level;
         var effectiveMaxLevel = Math.Max(maxLevel, oldLevel);
         progressSkill.Exp = checked(progressSkill.Exp + addedExperience);
@@ -63,12 +78,44 @@ public static class SkillExperienceProgression
         return new SkillExperienceChange(progressSkill, addedExperience, oldLevel, progressSkill.Level);
     }
 
+    private static SkillExperienceChange ApplyCurve(SkillInstance skill, Definitions.MasteryPlan plan,
+        int amount, int limit)
+    {
+        var from = skill.Level;
+        var target = from;
+        var balance = (long)skill.Exp + amount;
+        while (target < limit && balance >= plan.Cost(target))
+        {
+            balance -= plan.Cost(target);
+            target++;
+        }
+        if (target >= limit)
+            balance = plan.KeepAtCap ? Math.Min(balance, plan.Cost(target)) : 0;
+        var rewards = Award(skill, target);
+        skill.Exp = (int)balance;
+        if (target != from)
+        {
+            skill.Level = target;
+            skill.Owner.RebuildSnapshot();
+        }
+        return new(skill, amount, from, target) { RewardLevels = rewards };
+    }
+
+    internal static int[] Award(SkillInstance skill, int target)
+    {
+        if (skill.Mastery?.Points is not { Count: > 0 } points || target <= skill.Level) return [];
+        var levels = points.Keys.Where(level => level > skill.Level && level <= target).Order().ToArray();
+        if (levels.Length != 0) skill.Owner.GrantStatPoints(levels.Sum(level => points[level]));
+        return levels;
+    }
+
     public static SkillInstance? NormalizeProgressionSkill(SkillInstance skill)
     {
         ArgumentNullException.ThrowIfNull(skill);
 
         return skill switch
         {
+            ExternalSkillInstance { LenderSkill: { } source } => source,
             ExternalSkillInstance or InternalSkillInstance => skill,
             FormSkillInstance formSkill => NormalizeProgressionSkill(formSkill.Parent),
             LegendSkillInstance legendSkill => NormalizeProgressionSkill(legendSkill.Parent),

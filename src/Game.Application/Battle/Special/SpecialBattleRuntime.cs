@@ -12,7 +12,10 @@ public abstract record SpecialBattleRequest(
 public sealed record OrdinaryBattleRequest(
     string BattleId,
     IReadOnlyList<string> SelectedCharacterIds)
-    : SpecialBattleRequest(BattleId, SelectedCharacterIds);
+    : SpecialBattleRequest(BattleId, SelectedCharacterIds)
+{
+    public Game.Core.Definitions.BattleInstance? Instance { get; init; }
+}
 
 public sealed record ArenaBattleRequest(
     string BattleId,

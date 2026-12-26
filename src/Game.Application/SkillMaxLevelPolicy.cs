@@ -10,9 +10,14 @@ public sealed class SkillMaxLevelPolicy
     private readonly Func<GameProfile> _profileProvider;
     private readonly Func<int> _roundProvider;
 
+    private readonly Core.Abstractions.IContentRepository? _content;
+    private int Cap(Core.Definitions.MasteryPlan? plan, int fallback) =>
+        plan == null ? fallback : Math.Min(plan.MaxLevel, _configProvider().AbsoluteSkillMaxLevel);
+
     public SkillMaxLevelPolicy(GameSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
+        _content = session.ContentRepository;
         _configProvider = () => session.Config;
         _profileProvider = () => session.Profile;
         _roundProvider = () => session.State.Adventure.Round;
@@ -33,10 +38,10 @@ public sealed class SkillMaxLevelPolicy
         {
             ExternalSkillInstance externalSkill => Math.Max(
                 externalSkill.Level,
-                GetExternalSkillMaxLevel(externalSkill.Definition.Id)),
+                GetMaxLevel(externalSkill.Definition)),
             InternalSkillInstance internalSkill => Math.Max(
                 internalSkill.Level,
-                GetInternalSkillMaxLevel(internalSkill.Definition.Id)),
+                GetMaxLevel(internalSkill.Definition)),
             FormSkillInstance formSkill => GetMaxLevel(formSkill.Parent),
             _ => throw new NotSupportedException($"Skill '{skill.GetType().Name}' does not have a mastery max level."),
         };
@@ -44,26 +49,26 @@ public sealed class SkillMaxLevelPolicy
     public int GetMaxLevel(ExternalSkillDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        return GetExternalSkillMaxLevel(definition.Id);
+        return Cap(definition.Mastery, GetExternalSkillMaxLevel(definition.Id));
     }
 
     public int GetMaxLevel(InternalSkillDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        return GetInternalSkillMaxLevel(definition.Id);
+        return Cap(definition.Mastery, GetInternalSkillMaxLevel(definition.Id));
     }
 
     public int GetExternalSkillMaxLevel(string skillId) =>
-        ResolveMaxLevel(_configProvider().BaseExternalSkillMaxLevel, skillId);
+        Cap(_content?.TryGetExternalSkill(skillId, out var skill) == true ? skill.Mastery : null, ResolveMaxLevel(_configProvider().BaseExternalSkillMaxLevel, skillId));
 
     public int GetInternalSkillMaxLevel(string skillId) =>
-        ResolveMaxLevel(_configProvider().BaseInternalSkillMaxLevel, skillId);
+        Cap(_content?.TryGetInternalSkill(skillId, out var skill) == true ? skill.Mastery : null, ResolveMaxLevel(_configProvider().BaseInternalSkillMaxLevel, skillId));
 
     public int GetExternalSkillMaxLevelWithoutRoundBonus(string skillId) =>
-        ResolveMaxLevelWithoutRoundBonus(_configProvider().BaseExternalSkillMaxLevel, skillId);
+        Cap(_content?.TryGetExternalSkill(skillId, out var skill) == true ? skill.Mastery : null, ResolveMaxLevelWithoutRoundBonus(_configProvider().BaseExternalSkillMaxLevel, skillId));
 
     public int GetInternalSkillMaxLevelWithoutRoundBonus(string skillId) =>
-        ResolveMaxLevelWithoutRoundBonus(_configProvider().BaseInternalSkillMaxLevel, skillId);
+        Cap(_content?.TryGetInternalSkill(skillId, out var skill) == true ? skill.Mastery : null, ResolveMaxLevelWithoutRoundBonus(_configProvider().BaseInternalSkillMaxLevel, skillId));
 
     private int ResolveMaxLevel(int baseMaxLevel, string skillId)
     {

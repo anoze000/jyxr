@@ -39,6 +39,7 @@ public partial class PartyPanel : JyPanel
 	public override void _Ready()
 	{
 		base._Ready();
+		GetNode<Label>("%EmptyLabel").Text = Game.Display.Ui("panel.no_party");
 		_scrollContainer = GetNode<ScrollContainer>("%ScrollContainer");
 		_gridContainer = GetNode<VirtualGrid>("%VirtualGrid");
 		_dragOverlay = GetNode<PartyDropSurface>("%DragOverlay");
@@ -49,8 +50,28 @@ public partial class PartyPanel : JyPanel
 		_dragOverlay.Visible = false;
 		_insertionIndicator.Visible = false;
 		_hintLabel.Text = Game.IsMobilePlatform
-			? "长按并拖拽队友卡片可调整顺序，主角固定在队伍首位。"
-			: "拖拽队友卡片可调整顺序，主角固定在队伍首位。";
+			? Game.Display.Ui("party.order_touch")
+			: Game.Display.Ui("party.order");
+		JianghuBook.LabelStyle(_hintLabel);
+		JianghuBook.LabelStyle(_emptyLabel);
+		_hintLabel.AddThemeFontSizeOverride("font_size", 30);
+		JianghuBook.Place(_hintLabel, 336, 882, 1194, 62);
+		JianghuBook.Open(this, "party", Presentation.Reading.VisualArea.Character);
+		var heading = new Label { Name = "Heading", ThemeTypeVariation = JianghuTheme.Heading,
+			Text = Game.Display.Ui("panel.party"), HorizontalAlignment = HorizontalAlignment.Center };
+		GetNode<Control>("ContentRoot").AddChild(heading);
+		JianghuBook.Place(heading, 610, 139, 700, 74);
+		JianghuBook.Place(_scrollContainer, 222, 239, 1485, 609);
+		JianghuBook.Place(_dragOverlay, 222, 239, 1485, 609);
+		JianghuBook.Place(_emptyLabel, 439, 445, 1000, 60);
+		UIRoot.Instance.Themes.Identify(_emptyLabel, "label", "party.empty");
+		Game.OnLanguageChanged(this, () =>
+		{
+			heading.Text = Game.Display.Ui("panel.party");
+			_emptyLabel.Text = Game.Display.Ui("panel.no_party");
+			_hintLabel.Text = Game.Display.Ui(Game.IsMobilePlatform ? "party.order_touch" : "party.order");
+			Refresh();
+		});
 		SetProcess(false);
 		_subscriptions.Add(Game.Session.Events.Subscribe<PartyChangedEvent>(OnPartyChanged));
 		_subscriptions.Add(Game.Session.Events.Subscribe<CharacterChangedEvent>(OnCharacterChanged));

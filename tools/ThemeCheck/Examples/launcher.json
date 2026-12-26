@@ -1,0 +1,11 @@
+{
+  "version": "1.0",
+  "kind": "simple",
+  "id": "ink.library",
+  "scope": "launcher",
+  "styles": {
+    "launcher.seal": { "normal": { "texture": "builtin.seal" } },
+    "launcher.start": { "normal": { "fontSize": 38 }, "focus": { "borderWidth": 3 } },
+    "library:tab": { "selected": { "background": "#AD7232" } }
+  }
+}

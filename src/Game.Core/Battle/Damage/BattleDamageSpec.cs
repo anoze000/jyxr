@@ -9,6 +9,7 @@ public enum BattleDamageOrigin
     Transfer,
     Share,
     CastCost,
+    Counter,
 }
 
 public enum BattleHitMode { Roll, Guaranteed }

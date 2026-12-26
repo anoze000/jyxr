@@ -16,6 +16,7 @@ public sealed class BattleActionContext
         RemainingMovePower = unit.GetMovePower();
     }
 
+    internal IDisposable? Window { get; init; }
     public string ActingUnitId { get; }
 
     public GridPosition StartPosition { get; }

@@ -23,6 +23,6 @@ internal sealed class BattleCarryoverService(GameSession session)
 
     private IEnumerable<BattleUnit> GetPlayerPartyUnits(BattleState state) =>
         state.Units.Where(unit =>
-            unit.Team == session.Config.BattlePlayerTeam &&
+            !unit.IsReinforcement && unit.Team == session.Config.BattlePlayerTeam &&
             session.State.Party.ContainsMember(unit.Character.Id));
 }

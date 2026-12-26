@@ -1,74 +1,251 @@
 using Game.Application;
 using Game.Application.Mods;
 using Godot;
+using Game.Presentation.Reading;
 
 namespace Game.Godot.UI.ModLauncher;
 
 public partial class ModLauncherPanel : Control
 {
-	private const string ClientAuthor = "虹乡俗人";
+	public ThemeRuntime Themes { get; } = new(Content.Themes.ThemeScope.Launcher);
+	public ThemeSelection ThemeSelection { get; private set; } = null!;
+	public override void _ExitTree()
+	{
+		_storageAccess?.Dispose();
+		_storageAccess = null;
+		ThemeSelection?.Retire();
+		Themes.Dispose();
+	}
+
+	internal const string ClientAuthor = "虹乡俗人";
 	private readonly IDiagnosticLogger _logger = new GodotDiagnosticLogger(GD.Print, GD.PushWarning, GD.PushError);
 
 	private ModShowcasePage _showcasePage = null!;
 	private Button _startLoadoutButton = null!;
 	private Button _importModButton = null!;
 	private FileDialog _importModDialog = null!;
+	private Label _clientVersionLabel = null!;
+	private Button _legalButton = null!;
+	private Label _contentNotice = null!;
 	private ColorRect _loadingOverlay = null!;
 	private Label _loadingTitleLabel = null!;
 	private ProjectDataRoot _projectDataRoot = null!;
-	private ModLauncherRuntime _launcher = null!;
-	private AndroidStorageAccess? _storageAccess;
 	private string _modSetupMessage = string.Empty;
 	private bool _waitingForStoragePermission;
 	private bool _isBusy;
-	private bool HasStoragePermission => _storageAccess?.IsGranted ?? true;
-	private bool CanUpdatePanel => IsInstanceValid(this) && IsInsideTree() && !IsQueuedForDeletion();
+	private Button _languageButton = null!;
+	private Button _themeButton = null!;
+	private LauncherText _copy = new(null);
+	private ModLauncherRuntime _launcher = null!;
+	private AndroidStorageAccess? _storageAccess;
+	private LanguageWindow? _languages;
+	private string T(string key, params object[] args) => _copy.Get(key, args);
 
 	public override void _Ready()
 	{
+		AddToGroup("mod_library");
 		_showcasePage = GetNode<ModShowcasePage>("%ModShowcasePage");
 		_startLoadoutButton = GetNode<Button>("%StartLoadoutButton");
 		_importModButton = GetNode<Button>("%ImportModButton");
 		_importModDialog = GetNode<FileDialog>("%ImportModDialog");
-		var clientVersionLabel = GetNode<Label>("%ClientVersionLabel");
+		_clientVersionLabel = GetNode<Label>("%ClientVersionLabel");
+		_legalButton = GetNode<Button>("%LegalButton");
+		_legalButton.Pressed += OpenLicenses;
+		LibraryStyle.Link(_legalButton, 20);
+		_legalButton.AddThemeColorOverride("font_color", LibraryStyle.Gold);
+		_contentNotice = GetNode<Label>("%ContentNotice");
+		_contentNotice.AddThemeColorOverride("font_color", LibraryStyle.Muted);
 		_loadingOverlay = GetNode<ColorRect>("%LoadingOverlay");
 		_loadingTitleLabel = GetNode<Label>("%LoadingTitleLabel");
 
-		var clientVersion = GameRuntimeBootstrap.ClientVersion;
-		clientVersionLabel.Text = $"XR 客户端 v{clientVersion} · 重制：{ClientAuthor} · 原作：汉家松鼠";
+		AutoTranslateMode = AutoTranslateModeEnum.Disabled;
+		_languageButton = GetNode<Button>("%LanguageButton");
+		_themeButton = GetNode<Button>("%ThemeButton");
+		_themeButton.Pressed += OpenThemes;
+		_languageButton.Pressed += OpenLanguage;
+		var brand = GetNode<Label>("%Brand");
+		brand.AddThemeColorOverride("font_color", new Color("faf2df"));
+		_clientVersionLabel.AddThemeColorOverride("font_color", LibraryStyle.Muted);
+		var inscription = GetNode<Label>("%Inscription");
+		inscription.Draw += () =>
+		{
+			var start = new Vector2(inscription.Size.X / 2, inscription.Size.Y + 8);
+			var end = start + Vector2.Down * 120;
+			inscription.DrawLine(start, end, LibraryStyle.Gold);
+			LibraryStyle.Diamond(inscription, end, LibraryStyle.Gold, 6);
+		};
+		foreach (var tool in GetNode("Layout/Tools").GetChildren().OfType<Button>())
+		{
+			LibraryStyle.Link(tool, 24);
+			tool.AddThemeColorOverride("font_color", new Color("fff2da"));
+			tool.AddThemeColorOverride("font_outline_color", new Color("0d1010"));
+			tool.AddThemeConstantOverride("outline_size", 4);
+		}
+		LibraryStyle.Launch(_startLoadoutButton);
+		var folder = GetNode<Button>("%OpenFolder");
+		folder.Visible = OS.HasFeature("windows") || OS.HasFeature("linux") || OS.HasFeature("macos");
+		folder.Pressed += OpenModsDirectory;
+		_startLoadoutButton.Pressed += OnStartPressed;
+		if (GetParent() is MainMenu)
+		{
+			var back = GetNode<Button>("%ReturnToMenu");
+			back.Show();
+			back.Pressed += () => { if (!_isBusy) QueueFree(); };
+		}
+		_importModButton.Visible = folder.Visible || OS.HasFeature("android");
+		_importModButton.Pressed += OnImportPressed;
+		_importModDialog.FileSelected += OnImportFileSelected;
+		_showcasePage.SelectionChanged += RefreshActions;
+		_showcasePage.RefreshRequested += OnRefreshRequested;
 
 		if (OS.HasFeature("android"))
 		{
 			_storageAccess = new AndroidStorageAccess(GetTree());
 			_storageAccess.PermissionGranted += RefreshAfterStoragePermissionGranted;
 		}
-
 		_projectDataRoot = ProjectDataRootResolver.Resolve();
 		_launcher = new ModLauncherRuntime(_projectDataRoot);
-		var permissionHint = _storageAccess is not null || OS.HasFeature("web_android")
-			? $"权限：{GetStoragePermissionInstructions()}"
-			: "权限：确认当前用户可以读取 MOD 目录和其中的文件。";
-		_modSetupMessage =
-			$"未找到可用的 MOD，请依次检查：\n\n" +
-			$"版本：当前客户端 v{clientVersion}，请使用与该客户端匹配的 MOD 和资源包。\n\n" +
-			$"{permissionHint}\n\n" +
-			$"文件：请将完整 MOD 解压到下方目录，避免多套一层文件夹；每个 MOD 文件夹内应直接包含 mod.json，主 MOD 还需包含 data 文件夹和所需资源包。\n\n" +
-			$"扫描目录：{_projectDataRoot.ModsDirectoryPath}\n\n" +
-			"处理后点击“重新扫描”。";
-
-		_startLoadoutButton.Pressed += OnStartPressed;
-		_importModButton.Visible = _storageAccess is not null;
-		_importModButton.Pressed += OnImportPressed;
-		_importModDialog.FileSelected += OnImportFileSelected;
-		_showcasePage.SelectionChanged += RefreshActions;
-		_showcasePage.RefreshRequested += OnRefreshRequested;
+		var saved = _launcher.Settings.LoadOrEmpty();
+		SetLanguage(saved.Languages?.Global);
+		Themes.Mount(this, "launcher");
+		Themes.Identify(GetNode<TextureRect>("Background"), "image", "launcher.backdrop");
+		Themes.Identify(GetNode<TextureRect>("Layout/Header/Seal"), "image", "launcher.seal");
+		Themes.Identify(GetNode<Label>("%Brand"), "label", "launcher.brand");
+		Themes.Identify(_languageButton, "button", "launcher.language");
+		Themes.Identify(_startLoadoutButton, "button", "launcher.start");
+		Themes.Identify(_importModButton, "button", "launcher.import");
+		Themes.Identify(folder, "button", "launcher.folder");
+		Themes.Identify(GetNode<Button>("%ReturnToMenu"), "button", "launcher.back");
+		_showcasePage.AttachTheme(Themes);
+		// FileDialog itself is a Window. Only its Godot controls can be styled.
+		foreach (var part in _importModDialog.GetChildren(true).OfType<Control>())
+			Themes.Mount(part, "import");
+		ThemeSelection = new(null, _launcher.Settings, saved.Themes,
+			() => Content.Themes.ThemeChoices.Launcher(_projectDataRoot.ThemeDirectory(true)));
+		ThemeSelection.Activate(Themes);
+		ThemeSelection.Published(_logger);
 		OnRefreshRequested();
 	}
 
-	public override void _ExitTree()
+	private void SetLanguage(string? global)
 	{
-		_storageAccess?.Dispose();
-		_storageAccess = null;
+		_copy = new(global);
+		Themes.LauncherLanguage = _copy.Language;
+		Theme = JianghuTheme.Create(VisualArea.Launcher, locale: _copy.Language);
+		_importModDialog.Theme = Theme;
+		_themeButton.Text = T("themes.title");
+		_themeButton.TooltipText = T("themes.title") + "  (F7)";
+		_languageButton.Text = LauncherText.Name(_copy.Language).Split("  ·  ")[0];
+		_languageButton.TooltipText = T("language.title") + " / Language";
+		var brand = GetNode<Label>("%Brand");
+		Themes.Restyle(brand, () =>
+		{
+			brand.Text = T("launcher.heading");
+			brand.AddThemeFontOverride("font", JianghuTheme.Face(VisualFace.Serif));
+			brand.AddThemeFontSizeOverride("font_size", 94);
+		});
+		brand.TooltipText = T("ui.mod_launcher_panel.text_0001") + T("ui.mod_launcher_panel.text_0002");
+		var inscription = GetNode<Label>("%Inscription");
+		inscription.Text = T("launcher.inscription");
+		inscription.AddThemeFontOverride("font", JianghuTheme.Face(VisualFace.Brush));
+		GetNode<Button>("%ReturnToMenu").Text = T("ui.mod_launcher_panel.text_0003");
+		GetNode<Button>("%OpenFolder").Text = T("ui.mod_launcher_panel.text_0004");
+		_importModButton.Text = T("ui.mod_launcher_panel.text_0005");
+		_importModDialog.Title = T("ui.mod_launcher_panel.title_0001");
+		_importModDialog.Filters = [$"*.zip;{T("ui.mod_launcher_panel.filter_0001")};application/zip,application/x-zip-compressed"];
+		_startLoadoutButton.Text = T(GetParent() is MainMenu ? "code.modlauncherpanel_0003" : "ui.mod_launcher_panel.text_0006");
+		GetNode<Label>("%LoadingHintLabel").Text = T("ui.mod_launcher_panel.text_0008");
+		_clientVersionLabel.TooltipText = _clientVersionLabel.Text = T("code.modlauncherpanel_0002", GameRuntimeBootstrap.ClientVersion, ClientAuthor);
+		_legalButton.Text = T("legal.title");
+		_modSetupMessage = T("launcher.setup", GameRuntimeBootstrap.ClientVersion, _projectDataRoot.ModsDirectoryPath);
+		_showcasePage.SetLanguage(_copy);
+	}
+
+	public override void _Input(InputEvent input)
+	{
+		if (input is not InputEventKey { Keycode: Key.F7, Pressed: true, Echo: false }) return;
+		GetViewport().SetInputAsHandled();
+		OpenThemes();
+	}
+
+	private bool ShowingLicenses => GetNodeOrNull<Window>("Licenses") != null;
+
+	private void OpenLicenses()
+	{
+		if (_isBusy || _languages != null || _importModDialog.Visible || ShowingLicenses ||
+			GetNodeOrNull<Window>("Themes") != null) return;
+		var window = new LicenseWindow
+		{
+			Name = "Licenses", Visible = false, Transient = true, Exclusive = true,
+			GuiEmbedSubwindows = GetViewport().GuiEmbedSubwindows, Theme = Theme
+		};
+		window.TreeExited += () =>
+		{
+			if (IsLauncherActive() && _legalButton.IsVisibleInTree()) _legalButton.GrabFocus();
+		};
+		AddChild(window);
+		window.Open(_copy, _showcasePage);
+	}
+
+	private void OpenThemes()
+	{
+		if (!IsLauncherActive() || _isBusy || ShowingLicenses || _languages != null || _importModDialog.Visible) return;
+		ThemeWindow.OpenLauncher(this, _showcasePage, _copy, _logger);
+	}
+
+	private void OpenLanguage()
+	{
+		if (_isBusy || ShowingLicenses || _languages != null) return;
+		var window = new LanguageWindow
+		{
+			Name = "Languages", Exclusive = true, Transient = true, Visible = false,
+			GuiEmbedSubwindows = GetViewport().GuiEmbedSubwindows, Theme = Theme
+		};
+		_languages = window;
+		window.TreeExited += () =>
+		{
+			_languages = null;
+			if (IsLauncherActive())
+			{
+				_languageButton.GrabFocus();
+				RefreshAfterStoragePermissionGranted();
+			}
+		};
+		AddChild(window);
+		window.Open(_showcasePage.SelectedGame, _showcasePage.ResolvedLoadout, _launcher.Settings.LoadOrEmpty().Languages,
+			(game, global, selection) =>
+			{
+				if (!IsLauncherActive() || _isBusy || game != _showcasePage.SelectedGame?.ModId) return false;
+				try
+				{
+					var current = _launcher.Settings.LoadForUpdate();
+					var next = (current.Languages ?? LauncherLanguages.Empty).Apply(global, game, selection);
+					_launcher.Settings.Save(current with { Languages = next });
+				}
+				catch (Exception e)
+				{
+					_logger.Warning($"Language settings: {e.Message}");
+					return false;
+				}
+				SetLanguage(global);
+				if (!HasStoragePermission()) ShowStoragePermissionRequired();
+				else
+				{
+					_showcasePage.SetEmptyStateMessage(_modSetupMessage);
+					_showcasePage.SetRefreshButtonText(T("ui.mod_showcase_page.text_0004"));
+					_showcasePage.RefreshLabels();
+					RefreshActions();
+				}
+				return true;
+			});
+	}
+
+	public override void _UnhandledInput(InputEvent input)
+	{
+		if (GetParent() is not MainMenu || !input.IsActionPressed("ui_cancel")) return;
+		GetViewport().SetInputAsHandled();
+		if (!_isBusy && !ShowingLicenses && _languages == null && !_importModDialog.Visible && GetNodeOrNull<Window>("Themes") == null)
+			QueueFree();
 	}
 
 	public override void _Notification(int what)
@@ -77,16 +254,18 @@ public partial class ModLauncherPanel : Control
 			RefreshAfterStoragePermissionGranted();
 	}
 
+	private bool HasStoragePermission() => _storageAccess?.IsGranted ?? true;
+
 	private void RefreshAfterStoragePermissionGranted()
 	{
-		if (_waitingForStoragePermission && IsNodeReady() && !_isBusy && HasStoragePermission)
+		if (_waitingForStoragePermission && IsNodeReady() && !_isBusy && _languages == null && HasStoragePermission())
 			RefreshMods();
 	}
 
 	private void OnRefreshRequested()
 	{
 		if (_isBusy) return;
-		if (HasStoragePermission)
+		if (HasStoragePermission())
 		{
 			RefreshMods();
 			return;
@@ -97,26 +276,34 @@ public partial class ModLauncherPanel : Control
 		RefreshAfterStoragePermissionGranted();
 	}
 
-	private string GetStoragePermissionInstructions() => _storageAccess is { UsesLegacyPermissions: true }
-		? "请允许应用访问设备上的文件。若系统未弹出授权窗口，请在系统设置的应用权限中开启存储权限。"
-		: "请在系统授权页面开启“允许管理所有文件”。";
-
 	private void ShowStoragePermissionRequired()
 	{
 		_waitingForStoragePermission = true;
-		_showcasePage.SetEmptyStateMessage(
-			"需要文件访问权限\n\n" +
-			$"{GetStoragePermissionInstructions()}\n\n" +
-			"点击“前往授权”，授权后将自动扫描 MOD。\n\n" +
-			$"数据目录：{_projectDataRoot.Path}");
-		_showcasePage.SetRefreshButtonText("前往授权");
+		var prompt = _storageAccess is { UsesLegacyPermissions: true }
+			? "launcher.permission_legacy" : "launcher.permission";
+		_showcasePage.SetEmptyStateMessage(T(prompt, _projectDataRoot.Path));
+		_showcasePage.SetRefreshButtonText(T("launcher.grant"));
 		_showcasePage.Configure([], LauncherSettingsRecord.Empty);
+	}
+
+	private void OnStartPressed()
+	{
+		if (_showcasePage.ResolvedLoadout is { } loadout)
+		{
+			OnStartRequested(loadout);
+		}
 	}
 
 	private void RefreshActions()
 	{
+		_legalButton.Disabled = _isBusy;
+		_contentNotice.Text = _contentNotice.TooltipText = _showcasePage.SelectedGame is { } mod
+			? T("legal.current", _copy.Summary(_copy.Notice(mod))) : "";
+		_startLoadoutButton.TooltipText = T("code.modlauncherpanel_0016", _showcasePage.Selection);
+		_languageButton.Disabled = _isBusy;
+		_themeButton.Disabled = _isBusy;
 		_startLoadoutButton.Disabled = _showcasePage.ResolvedLoadout is null || _isBusy;
-		_importModButton.Disabled = _isBusy || !HasStoragePermission;
+		_importModButton.Disabled = _isBusy || !HasStoragePermission();
 	}
 
 	private void SetBusy(bool busy, string? title = null)
@@ -127,10 +314,22 @@ public partial class ModLauncherPanel : Control
 		RefreshActions();
 	}
 
+	private void OpenModsDirectory()
+	{
+		if (_isBusy) return;
+		try
+		{
+			var path = _projectDataRoot.ModsDirectoryPath;
+			Directory.CreateDirectory(path);
+			if (OS.ShellOpen(path) != Error.Ok) _showcasePage.ShowLoadError(() => T("launcher.open", path));
+		}
+		catch (Exception error) { _showcasePage.ShowLoadError(() => FormatLoadError(error)); }
+	}
+
 	private void OnImportPressed()
 	{
 		if (_isBusy) return;
-		if (!HasStoragePermission)
+		if (!HasStoragePermission())
 		{
 			OnRefreshRequested();
 			return;
@@ -138,35 +337,36 @@ public partial class ModLauncherPanel : Control
 		_importModDialog.PopupCenteredRatio();
 	}
 
+	private bool IsLauncherActive() => GodotObject.IsInstanceValid(this) && IsInsideTree() && !IsQueuedForDeletion();
+
 	private async void OnImportFileSelected(string path)
 	{
 		if (_isBusy) return;
-		SetBusy(true, "正在导入 MOD，请稍候…");
+		SetBusy(true, T("launcher.import"));
 		try
 		{
 			await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-			if (!CanUpdatePanel) return;
-
+			if (!IsLauncherActive()) return;
 			var ids = await Task.Run(() => _launcher.ImportArchive(path));
-			if (CanUpdatePanel && RefreshMods())
-				_showcasePage.ShowMessage($"导入完成：{string.Join("、", ids)}", isError: false);
+			if (IsLauncherActive() && RefreshMods())
+				_showcasePage.ShowMessage(() => T("launcher.imported", string.Join(T("launcher.separator"), ids)), isError: false);
 		}
 		catch (Exception exception)
 		{
-			_logger.Error("Importing MOD archive failed.", exception);
-			if (CanUpdatePanel)
-				_showcasePage.ShowLoadError($"导入失败：{exception.Message}");
+			if (ModDiagnostic.From(exception) is { } issue)
+				_logger.Warning(_copy.Explain(issue));
+			else _logger.Error("Importing MOD archive failed.", exception);
+			if (IsLauncherActive()) _showcasePage.ShowLoadError(() => _copy.Failure(exception, "launcher.import_error"));
 		}
 		finally
 		{
-			if (CanUpdatePanel)
-				SetBusy(false);
+			if (IsLauncherActive()) SetBusy(false);
 		}
 	}
 
 	private bool RefreshMods()
 	{
-		if (!HasStoragePermission)
+		if (!HasStoragePermission())
 		{
 			ShowStoragePermissionRequired();
 			return false;
@@ -174,52 +374,71 @@ public partial class ModLauncherPanel : Control
 
 		_waitingForStoragePermission = false;
 		_showcasePage.SetEmptyStateMessage(_modSetupMessage);
-		_showcasePage.SetRefreshButtonText("重新扫描");
+		_showcasePage.SetRefreshButtonText(T("ui.mod_showcase_page.text_0004"));
 		try
 		{
-			var (mods, settings) = _launcher.Scan();
-			_showcasePage.Configure(mods, settings);
-			return true;
+			var issues = new List<string>();
+			var rejected = new List<string>();
+			var (mods, settings) = _launcher.Scan(issues.Add, rejected.Add);
+			if (GetParent() is MainMenu && Game.IsInitialized)
+			{
+				var active = Game.ActiveModLoadout;
+				settings = settings with
+				{
+					GameOrders = settings.GetOrders(), PrimaryModId = active.PrimaryMod.ModId,
+					EnabledAddonIds = active.AddonMods.Select(m => m.ModId).ToArray()
+				};
+			}
+			_showcasePage.Configure(mods, settings, issues.Count == 0 ? null : () => T("launcher.bad", issues.Count) + " " + string.Join(T("launcher.separator"), rejected));
+			foreach (var issue in issues) _logger.Warning(issue);
+			return issues.Count == 0 && _showcasePage.ResolvedLoadout != null;
 		}
 		catch (Exception exception)
 		{
 			_showcasePage.Configure([], LauncherSettingsRecord.Empty);
 			_logger.Error("Scanning for MODs failed.", exception);
-			_showcasePage.ShowLoadError(FormatLoadError(exception));
+			_showcasePage.ShowLoadError(() => FormatLoadError(exception));
 			return false;
 		}
 	}
 
-	private static string FormatLoadError(Exception exception) => exception switch
+	private string FormatLoadError(Exception exception) => exception switch
 	{
-		UnauthorizedAccessException => "文件访问被拒绝，请检查权限设置后重新扫描。",
-		FileNotFoundException or DirectoryNotFoundException => "缺少所需文件，请完整解压 MOD 和配套资源包后重新扫描。",
-		_ => $"加载失败，请检查客户端与 MOD 版本是否匹配、文件是否完整。\n详细原因：{exception.Message}",
+		Content.Themes.ThemeUnavailableException theme => T("launcher.theme_required", theme.Key),
+		UnauthorizedAccessException => T("launcher.denied"),
+		FileNotFoundException or DirectoryNotFoundException => T("launcher.incomplete"),
+		_ => _copy.Failure(exception, "launcher.load_error"),
 	};
 
-	private async void OnStartPressed()
+	private async void OnStartRequested(ModLoadout loadout)
 	{
-		if (_isBusy || _showcasePage.ResolvedLoadout is not { } loadout)
+		if (_isBusy)
 		{
 			return;
 		}
 
-		SetBusy(true, $"正在加载《{loadout.PrimaryMod.Manifest.Name.Trim()}》与 {loadout.AddonMods.Count} 个扩展");
+		Game.StateOwner? previous = Game.IsInitialized ? Game.CaptureOwner() : null;
+		SetBusy(true, T("launcher.loading", _copy.Listing(loadout.PrimaryMod).Name.Trim(), loadout.AddonMods.Count));
 
 		try
 		{
 			await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-			if (CanUpdatePanel)
-				_launcher.Start(loadout, GetTree());
+			if (!IsLauncherActive()) return;
+			if (!ReferenceEquals(loadout, _showcasePage.ResolvedLoadout) ||
+				!(previous?.IsCurrent ?? !Game.IsInitialized))
+			{
+				SetBusy(false);
+				return;
+			}
+			_launcher.Start(loadout, GetTree(), _logger);
 		}
 		catch (Exception exception)
 		{
+			if (!IsLauncherActive()) return;
+			SetBusy(false);
 			_logger.Error("Starting the selected MOD loadout failed.", exception);
-			if (CanUpdatePanel)
-			{
-				SetBusy(false);
-				_showcasePage.ShowLoadError(FormatLoadError(exception));
-			}
+			_showcasePage.ShowLoadError(() => FormatLoadError(exception) + "\n" + T("launcher.load_hint",
+				string.Join(T("launcher.separator"), loadout.ModsInLoadOrder.Select(m => m.ModId))));
 		}
 	}
 }

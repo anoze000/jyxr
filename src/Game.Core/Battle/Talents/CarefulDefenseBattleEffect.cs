@@ -81,7 +81,7 @@ internal sealed class CarefulDefenseBattleEffectHandler
             context.ApplyMpDamage(context.Unit, overflow, parameters.SmartTalent.Id);
         }
 
-        TryRequestSpeech(context, parameters.SmartSpeech);
+        TryRequestSpeech(context, parameters.SmartSpeech, "smartSpeech");
     }
 
     private static void ApplyCareful(
@@ -89,17 +89,17 @@ internal sealed class CarefulDefenseBattleEffectHandler
         CarefulDefenseBattleEffectParameters parameters)
     {
         context.CapDamage(parameters.CarefulDamageCap);
-        TryRequestSpeech(context, parameters.CarefulSpeech);
+        TryRequestSpeech(context, parameters.CarefulSpeech, "carefulSpeech");
     }
 
     private static void TryRequestSpeech(
         IDamageApplicationRuntimeContext context,
-        BattleSpeechDefinition speech)
+        BattleSpeechDefinition speech, string field)
     {
-        var selectedSpeech = BattleSpeechRuntime.TryPickLine(speech, context.Random);
+        var selectedSpeech = BattleSpeechRuntime.TryPickLine(speech, context.Random, out int index);
         if (selectedSpeech is not null)
         {
-            context.RequestSpeech(context.Unit, selectedSpeech);
+            context.RequestSpeech(context.Unit, selectedSpeech, $"parameters/{field}/lines/{index}");
         }
     }
 }

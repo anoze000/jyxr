@@ -1,0 +1,20 @@
+{
+  "version": "1.1", "kind": "simple", "id": "paper", "scope": "game",
+  "inheritance": { "gallery": "none", "battle": ["font", "textColor"] },
+  "styles": {
+    "global": { "normal": { "font": "builtin.ui", "fontSize": 28, "textColor": "#FAEACB", "background": "#203738", "borderColor": "#DDB96E", "borderWidth": 2, "spacing": 12 } },
+    "component.button": {
+      "normal": { "radius": 8, "padding": 8 },
+      "hover": { "background": "#426563" },
+      "pressed": { "background": "#823E20" },
+      "focus": { "borderWidth": 4 },
+      "disabled": { "textColor": "#A1AAAA" }
+    },
+    "inventory.grid": { "normal": { "rowHeight": 210 } },
+    "inventory:tab": { "selected": { "textColor": "#FFD351" } },
+    "dialogue.skip": { "disabled": { "textColor": "#DBAB98" } },
+    "battle:unit-bar": { "normal": { "tint": "#259572", "background": "#102525" } }
+  },
+  "conditions": { "low-health": { "battle:unit-bar": { "normal": { "tint": "#ED5838" } } } },
+  "feedback": { "global": { "normal": { "transitionMs": 120 } } }
+}

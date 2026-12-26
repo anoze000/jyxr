@@ -39,6 +39,19 @@ public partial class CharacterRosterPanel : Control, IPanelBackHandler
 		{
 			Render();
 		}
+		Game.OnLanguageChanged(this, () => RenderAvatarList(Game.State.Party.Members));
+		_characterPanel.EnableRosterLayout(this, GetNode<Control>("ContentRoot"));
+	}
+
+	internal void StepMember(int direction)
+	{
+		var members = Game.State.Party.Members;
+		for (int i = 0; i < members.Count; i++)
+		{
+			if (members[i].Id != CharacterId) continue;
+			SelectCharacter(members[(i + members.Count + direction) % members.Count].Id);
+			return;
+		}
 	}
 
 	public void HandleBack() => _characterPanel.HandleBack();

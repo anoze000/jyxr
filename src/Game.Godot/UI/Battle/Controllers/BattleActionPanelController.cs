@@ -88,7 +88,7 @@ internal sealed class BattleActionPanelController(
 			.ToArray();
 		if (itemEntries.Length == 0)
 		{
-			UIRoot.Instance.ShowSuggestion("当前没有可用的消耗品。");
+			UIRoot.Instance.ShowSuggestion(GameRoot.Display.Ui("battle.no_item"));
 			return null;
 		}
 
@@ -99,7 +99,11 @@ internal sealed class BattleActionPanelController(
 			throw new InvalidOperationException("Battle item panel scene root must be BattleItemPanel.");
 		}
 
-		panel.Configure(itemEntries);
+		var field = getState();
+		var actor = field == null ? null : BattlePresenter.TryGetActingUnit(field);
+		panel.Configure(itemEntries, entry => field != null && actor != null && getState() == field &&
+			BattlePresenter.TryGetActingUnit(field) == actor &&
+			field.Units.Any(target => BattleItemTargeting.Check(field, actor, target, entry.Definition) == null));
 		view.Panels.Add(panel);
 		return await panel.AwaitSelectionAsync();
 	}
@@ -127,7 +131,14 @@ internal sealed class BattleActionPanelController(
 	{
 		var state = getState();
 		var actingUnit = state is null ? null : BattlePresenter.TryGetActingUnit(state);
-		view.SelectedSkillBox.Setup(ResolvePreviewSkill(actingUnit, interaction.SelectedSkill));
+		view.SelectedSkillBox.Setup(ResolvePreviewSkill(actingUnit, interaction.SelectedSkill),
+			SkillContext(state, actingUnit));
+	}
+
+	private BattleSkillText? SkillContext(BattleState? state, BattleUnit? unit)
+	{
+		return state != null && unit != null && getEngine() is { } engine
+			? new BattleSkillText(state, engine, unit) : null;
 	}
 
 	private void RefreshList(BattleInteractionState interaction)
@@ -139,27 +150,29 @@ internal sealed class BattleActionPanelController(
 		var actingUnit = state is null ? null : BattlePresenter.TryGetActingUnit(state);
 		if (actingUnit is null || actingUnit.Team != playerTeam)
 		{
-			AddListLabel("无可选项");
+			AddListLabel(GameRoot.Display.Ui("battle.no_choices"));
 			return;
 		}
 
 		if (interaction.Kind == BattleFlowStateKind.SelectingItem)
 		{
-			AddListLabel("从物品面板中选择消耗品。");
+			AddListLabel(GameRoot.Display.Ui("battle.select_item"));
 			return;
 		}
 
 		if (interaction.Kind == BattleFlowStateKind.SelectingItemTarget)
 		{
 			AddListLabel(interaction.SelectedItem is null
-				? "点击高亮目标使用。"
-				: $"使用：{interaction.SelectedItem.Definition.Name}");
+				? GameRoot.Display.Ui("battle.click_target")
+				: interaction.SelectedItem.Definition.Access?.Area is { } area
+					? GameRoot.Display.Ui("battle.center", Game.Display.Name(interaction.SelectedItem.Definition), area.Range)
+					: GameRoot.Display.Ui("battle.use_item", Game.Display.Name(interaction.SelectedItem.Definition)));
 			return;
 		}
 
 		foreach (var skillView in GetSkillOptions(actingUnit))
 		{
-			AddSkillButton(skillView, interaction);
+			AddSkillButton(skillView, interaction, SkillContext(state, actingUnit));
 		}
 	}
 
@@ -188,7 +201,7 @@ internal sealed class BattleActionPanelController(
 		if (!string.IsNullOrWhiteSpace(actingUnit.LastUsedSkillId))
 		{
 			var lastUsed = skillOptions.FirstOrDefault(view =>
-				view.IsAvailable && view.Skill.Id == actingUnit.LastUsedSkillId);
+				view.IsAvailable && view.Skill.SelectionKey == actingUnit.LastUsedSkillId);
 			if (lastUsed is not null)
 			{
 				return lastUsed.Skill;
@@ -215,7 +228,7 @@ internal sealed class BattleActionPanelController(
 		view.ListContainer.AddChild(label);
 	}
 
-	private void AddSkillButton(BattleSkillOptionView skillView, BattleInteractionState interaction)
+	private void AddSkillButton(BattleSkillOptionView skillView, BattleInteractionState interaction, BattleSkillText? battle)
 	{
 		if (scenes.SkillBox.Instantiate() is not BattleSkillBox button)
 		{
@@ -225,11 +238,9 @@ internal sealed class BattleActionPanelController(
 		button.Setup(
 			skillView.Skill,
 			ReferenceEquals(interaction.SelectedSkill, skillView.Skill),
-			skillView.Availability);
+			skillView.Availability, battle);
 		button.ButtonGroup = _skillButtonGroup ??= new ButtonGroup();
-		button.TooltipText = skillView.IsAvailable
-			? skillView.Label
-			: $"{skillView.Label}\n{ResolveUnavailableSkillText(skillView.Availability)}";
+		view.ListContainer.AddChild(button);
 		if (skillView.IsAvailable && interaction.Capabilities.CanSelectSkill)
 		{
 			button.Pressed += () => dispatch(new BattleUiIntent.SelectSkill(skillView.Skill));
@@ -238,17 +249,7 @@ internal sealed class BattleActionPanelController(
 		{
 			button.Disabled = true;
 		}
-		view.ListContainer.AddChild(button);
 	}
-
-	private static string ResolveUnavailableSkillText(BattleSkillAvailability availability) => availability.Status switch
-	{
-		BattleSkillAvailabilityStatus.Cooldown => $"不可用：冷却中（剩余 {availability.RemainingCooldown} 回合）",
-		BattleSkillAvailabilityStatus.Disabled => "不可用：当前被封招",
-		BattleSkillAvailabilityStatus.NotEnoughMp => "不可用：MP 不足",
-		BattleSkillAvailabilityStatus.NotEnoughRage => "不可用：怒气不足",
-		_ => "可用",
-	};
 
 	private static void ClearChildren(Node node)
 	{

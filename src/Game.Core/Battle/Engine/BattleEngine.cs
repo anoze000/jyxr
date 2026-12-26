@@ -8,6 +8,13 @@ using Game.Core.Model.Skills;
 
 namespace Game.Core.Battle;
 
+// Optional lifetime boundary for rule state. Pure previews never enter a write scope.
+public interface IBattleRuleWindows
+{
+    IDisposable? EnterAction();
+    IDisposable? EnterHit();
+}
+
 public sealed partial class BattleEngine
 {
     internal const int TimelineTicksPerRound = BattleBuffInstance.TimelineTicksPerRound;
@@ -18,6 +25,9 @@ public sealed partial class BattleEngine
         Id = CharacterExperienceProgression.DefaultGrowTemplateId,
         Name = CharacterExperienceProgression.DefaultGrowTemplateId,
     };
+
+    internal IBattleRuleWindows? RuleWindows { get; }
+    internal Func<SkillInstance,int> TrainingLimit { get; }
 
     private readonly IBattleDamageCalculator _damageCalculator;
     private readonly BattleDamageResolver _damageResolver;
@@ -42,8 +52,10 @@ public sealed partial class BattleEngine
         Func<SkillInstance, int>? skillMaxLevelResolver = null,
         Func<CharacterInstance, GrowTemplateDefinition>? characterGrowTemplateResolver = null,
         Func<CharacterInstance, int>? characterMaxLevelResolver = null,
-        Func<BattleUnit, bool>? battleExperienceEligibilityResolver = null)
+        Func<BattleUnit, bool>? battleExperienceEligibilityResolver = null,
+        IBattleRuleWindows? ruleWindows = null)
     {
+        RuleWindows = ruleWindows;
         _damageCalculator = damageCalculator ?? new BattleDamageCalculator();
         _damageResolver = new BattleDamageResolver(this);
         _effectExecutor = new BattleEffectExecutor(this);
@@ -58,11 +70,12 @@ public sealed partial class BattleEngine
             (state, timing, unit, configure) => TriggerHooks(state, timing, unit, configure),
             _random,
             buffResolver ?? MissingBuffResolver);
+        TrainingLimit = skillMaxLevelResolver ?? DefaultSkillMaxLevelResolver;
         _growthResolver = new BattleGrowthResolver(
-            skillMaxLevelResolver ?? DefaultSkillMaxLevelResolver,
+            TrainingLimit,
             characterGrowTemplateResolver ?? DefaultCharacterGrowTemplateResolver,
             characterMaxLevelResolver ?? DefaultCharacterMaxLevelResolver,
-            battleExperienceEligibilityResolver ?? DefaultBattleExperienceEligibilityResolver);
+            battleExperienceEligibilityResolver ?? DefaultBattleExperienceEligibilityResolver, _random);
         _recoveryResolver = new BattleRecoveryResolver(
             (state, timing, unit, configure) => TriggerHooks(state, timing, unit, configure));
     }
@@ -78,6 +91,7 @@ public sealed partial class BattleEngine
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(unitId);
 
+        if (state.CommandsClosed) return BattleCommandFailureReason.BattleEnded;
         if (state.CurrentAction is null)
         {
             return BattleCommandFailureReason.NoUnitActing;
@@ -105,9 +119,18 @@ public sealed partial class BattleEngine
         }
 
         context.HasCommittedMainAction = committedMainAction;
-        TriggerHooks(state, HookTiming.AfterActionEnd, unit);
-        unit.ActionGauge = Math.Max(0, unit.ActionGauge - ActionGaugeThreshold);
-        state.CurrentAction = null;
+        try
+        {
+            // A returning caster has its own gauge and status lifetime. Close the old action only.
+            if (state.IsCastLifeCurrent) TriggerHooks(state, HookTiming.AfterActionEnd, unit);
+            if (state.IsCastLifeCurrent)
+            {
+                var remainder = state.ControlRemainder(unit, ActionGaugeThreshold);
+                AdvanceBuffTimelines(state, unit, "actionEnd");
+                unit.ActionGauge = remainder ?? Math.Max(0, unit.ActionGauge - ActionGaugeThreshold);
+            }
+        }
+        finally { state.CurrentAction = null; }
 
         AddMessage(state, new BattleFact(BattleFactKind.ActionEnded, unit.Id));
     }
@@ -149,6 +172,13 @@ public sealed partial class BattleEngine
 
     private static BuffDefinition MissingBuffResolver(string buffId) =>
         throw new InvalidOperationException($"Battle engine cannot resolve buff '{buffId}'.");
+
+    private IReadOnlyList<LegendSkillDefinition> AllowedLegends(BattleUnit unit, SkillInstance skill)
+    {
+        var choices = _legendSkillsProvider(skill.Id);
+        if (!unit.HasFieldModifiers || choices.Count == 0) return choices;
+        return choices.Where(x => !unit.FieldDisables(x.Id, skill.SourceSkillId)).ToArray();
+    }
 
     private static IReadOnlyList<LegendSkillDefinition> EmptyLegendSkillProvider(string startSkillId) => [];
 

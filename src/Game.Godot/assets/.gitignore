@@ -1,0 +1,15 @@
+# Only the independent JYXR launcher art and its Godot import metadata travel with source.
+!/launcher_art/
+/launcher_art/*
+!/launcher_art/gold.png
+!/launcher_art/gold.png.import
+!/launcher_art/jyx_icon.png
+!/launcher_art/jyx_icon.png.import
+!/launcher_art/laucher_background.jpg
+!/launcher_art/laucher_background.jpg.import
+!/launcher_art/laucher_cross.png
+!/launcher_art/laucher_cross.png.import
+!/launcher_art/river.jpg
+!/launcher_art/river.jpg.import
+!/launcher_art/stamp.png
+!/launcher_art/stamp.png.import

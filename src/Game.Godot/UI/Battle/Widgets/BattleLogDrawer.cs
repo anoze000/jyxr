@@ -23,14 +23,33 @@ public partial class BattleLogDrawer : Control
 	private Vector2 _closedTagPosition;
 	private bool _isOpen;
 
+	internal event Action? OccupiedSpaceChanged;
+	internal bool ReservesSpace => _isOpen || _transition != null;
+
 	public override void _Ready()
 	{
+		GetNode<TextureButton>("%BattleLogTag").TooltipText = Game.Display.Ui("panel.log");
 		_drawerBody = GetNode<Control>("%DrawerBody");
 		_background = GetNode<Control>("%Background");
 		_logLabel = GetNode<RichTextLabel>("%LogLabel");
+		_logLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+		_logLabel.Language = Game.TextLanguage;
+		_logLabel.AddThemeFontSizeOverride("normal_font_size", 23);
+		_logLabel.AddThemeFontOverride("normal_font", JianghuTheme.Face(Presentation.Reading.VisualFace.Kai));
+		_logLabel.AddThemeConstantOverride("line_separation", 7);
+		_logLabel.AddThemeColorOverride("default_color", new Color("FFF0C9"));
+		var padding = _logLabel.GetParent<MarginContainer>();
+		padding.AddThemeConstantOverride("margin_left", 30);
+		padding.AddThemeConstantOverride("margin_right", 48);
+		_drawerBody.MouseFilter = MouseFilterEnum.Stop;
+		_drawerBody.AddThemeStyleboxOverride("panel", JianghuTheme.Flat(new Color("211B17ED"), new Color("A58557"), 2, 0));
+		_background.Modulate = new Color(1, 1, 1, .48f);
+		UIRoot.Instance.Themes.Mount(this, "battle-log");
+		UIRoot.Instance.Themes.Identify(_logLabel, "rich-text", "battle-log.body");
 		_scrollBar = _logLabel.GetVScrollBar();
 		_tagButton = GetNode<BaseButton>("%BattleLogTag");
 
+		_tagButton.Position = new(_tagButton.Position.X, 0);
 		_openBodyPosition = _drawerBody.Position;
 		_openTagPosition = _tagButton.Position;
 		var bodyRightEdge = MathF.Max(
@@ -40,6 +59,11 @@ public partial class BattleLogDrawer : Control
 		_closedTagPosition = _openTagPosition - new Vector2(
 			_tagButton.GlobalPosition.X + ClosedTagOvershoot,
 			0f);
+		Game.OnLanguageChanged(this, () =>
+		{
+			_tagButton.TooltipText = Game.Display.Ui("panel.log");
+			_logLabel.Language = Game.TextLanguage;
+		});
 		_tagButton.Pressed += Toggle;
 
 		ApplyClosedState();
@@ -70,7 +94,8 @@ public partial class BattleLogDrawer : Control
 			followLatest = scrollOffset >= _scrollBar.MaxValue - _scrollBar.Page - 1d;
 		}
 
-		_logLines.Add(text.ReplaceLineEndings("\n"));
+		var line = text.ReplaceLineEndings("\n");
+		_logLines.Add(isReady ? ReadingTypography.Printable(_logLabel.GetThemeFont("normal_font"), line) : line);
 		if (_logLines.Count > MaximumLogCount)
 		{
 			if (isReady && !followLatest)
@@ -130,7 +155,15 @@ public partial class BattleLogDrawer : Control
 		_tagButton.Disabled = true;
 		_transition?.Kill();
 
+		if (ReadingTypography.Current.Motion.Reduced)
+		{
+			_drawerBody.Position = _isOpen ? _openBodyPosition : _closedBodyPosition;
+			_tagButton.Position = _isOpen ? _openTagPosition : _closedTagPosition;
+			CompleteTransition();
+			return;
+		}
 		_transition = CreateTween();
+		OccupiedSpaceChanged?.Invoke();
 		_transition
 			.TweenProperty(
 				_drawerBody,
@@ -155,6 +188,7 @@ public partial class BattleLogDrawer : Control
 	{
 		_transition = null;
 		_tagButton.Disabled = false;
+		OccupiedSpaceChanged?.Invoke();
 	}
 
 	private void ApplyClosedState()

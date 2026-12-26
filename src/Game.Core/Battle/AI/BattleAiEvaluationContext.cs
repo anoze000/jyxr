@@ -32,21 +32,27 @@ internal sealed class BattleAiEvaluationContext
         return min;
     }
 
-    public IReadOnlyList<BattleUnit> PrimaryTargets(
-        SkillInstance skill, GridPosition destination, GridPosition target, int impactSize, out bool hasEnemy)
-    {
-        var facing = destination.X.CompareTo(_source.Position.X) switch
+    internal BattleUnit? Occupant(GridPosition destination, GridPosition cell) =>
+        cell == destination ? _source : _others.GetValueOrDefault(cell);
+
+    internal BattleFacing FacingAt(GridPosition destination) =>
+        destination.X.CompareTo(_source.Position.X) switch
         {
             -1 => BattleFacing.Left,
             1 => BattleFacing.Right,
             _ => _source.Facing
         };
+
+    public IReadOnlyList<BattleUnit> PrimaryTargets(
+        SkillInstance skill, GridPosition destination, GridPosition target, int impactSize, out bool hasEnemy)
+    {
+        var facing = FacingAt(destination);
         List<BattleUnit>? targets = null;
         hasEnemy = false;
-        foreach (var position in BattleEngine.EnumerateImpactPositions(
-                     destination, target, skill.ImpactType, impactSize, facing, _state.Grid))
+        foreach (var position in BattleSkillTargeting.Impact(
+                     _state, skill, destination, target, impactSize, facing))
         {
-            var unit = position == destination ? _source : _others.GetValueOrDefault(position);
+            var unit = Occupant(destination, position);
             if (unit is null || !BattleSkillTargeting.ShouldIncludeTarget(_state, _source, unit, skill)) continue;
             (targets ??= []).Add(unit);
             hasEnemy |= BattleState.AreEnemies(_source, unit);

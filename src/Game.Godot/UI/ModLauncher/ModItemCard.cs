@@ -13,126 +13,50 @@ public partial class ModItemCard : PanelContainer
 		"poster.webp",
 	];
 
-	private ModContext? _context;
-	private Control _posterFrame = null!;
-	private TextureRect _poster = null!;
-	private Label _nameLabel = null!;
-	private Label _descriptionLabel = null!;
-	private Button _primarySelectionButton = null!;
-	private CheckBox _addonSelectionCheckBox = null!;
-	private Button _moveUpButton = null!;
-	private Button _moveDownButton = null!;
-	private bool _isGame;
-	private bool _configuring;
+	internal ModContext Package { get; private set; } = null!;
 
-	public event Action<ModContext>? PrimarySelected;
-	public event Action<ModContext, bool>? AddonToggled;
-	public event Action<ModContext, int>? MoveRequested;
-
-	public override void _Ready()
+	internal void Configure(LauncherText copy, ModContext context, string category, bool selected, Action onToggle)
 	{
-		_posterFrame = GetNode<Control>("%PosterFrame");
-		_poster = GetNode<TextureRect>("%Poster");
-		_nameLabel = GetNode<Label>("%NameLabel");
-		_descriptionLabel = GetNode<Label>("%DescriptionLabel");
-		_primarySelectionButton = GetNode<Button>("%PrimarySelectionButton");
-		_addonSelectionCheckBox = GetNode<CheckBox>("%AddonSelectionCheckBox");
-		_moveUpButton = GetNode<Button>("%MoveUpButton");
-		_moveDownButton = GetNode<Button>("%MoveDownButton");
-
-		_primarySelectionButton.Toggled += OnPrimarySelectionToggled;
-		_addonSelectionCheckBox.Toggled += OnAddonSelectionToggled;
-		_moveUpButton.Pressed += () => RequestMove(-1);
-		_moveDownButton.Pressed += () => RequestMove(1);
+		Package = context;
+		var manifest = copy.Listing(context);
+		var isGame = manifest.Type == ModType.Game;
+		AddThemeStyleboxOverride("panel", LibraryStyle.Box(
+			Colors.Transparent, 6));
+		var tag = GetNode<Label>("%Category");
+		tag.Text = $"{category}    /    {manifest.Version}    {manifest.Author}";
+		tag.TooltipText = tag.Text;
+		tag.MouseFilter = MouseFilterEnum.Stop;
+		tag.AddThemeColorOverride("font_color", selected ? LibraryStyle.Gold : LibraryStyle.Muted);
+		var title = GetNode<Label>("%NameLabel");
+		title.Text = manifest.Name;
+		LibraryStyle.Heading(title);
+		title.MouseFilter = MouseFilterEnum.Stop;
+		title.TooltipText = $"{manifest.Name}  ·  {manifest.Id}";
+		title.AddThemeColorOverride("font_color", LibraryStyle.Text);
+		var description = GetNode<Label>("%DescriptionLabel");
+		description.Text = FormatDescription(copy, manifest);
+		description.AddThemeColorOverride("font_color", LibraryStyle.Muted);
+		var poster = GetNode<TextureRect>("%Poster");
+		var path = FindPosterPath(context.ModDirectoryPath);
+		poster.Texture = path is null ? null : LoadPosterTexture(path);
+		poster.Visible = poster.Texture != null;
+		var toggle = GetNode<Button>("%Toggle");
+		LibraryStyle.Link(toggle, 24, selected || !isGame);
+		toggle.TooltipText = $"{title.TooltipText}\n{tag.Text}\n{description.Text}";
+		toggle.Text = copy.Get(isGame ? (selected ? "code.moditemcard_0003" : "code.moditemcard_0004")
+			: (selected ? "code.moditemcard_0005" : "code.moditemcard_0006"));
+		toggle.Disabled = isGame && selected;
+		toggle.Pressed += onToggle;
 	}
 
-	public void Configure(
-		ModContext context,
-		bool isPrimary,
-		bool isEnabled,
-		bool canMoveUp,
-		bool canMoveDown)
-	{
-		ArgumentNullException.ThrowIfNull(context);
-		_configuring = true;
-		_context = context;
-		_nameLabel.Text = context.Manifest.Name;
-		_descriptionLabel.Text = FormatDescription(context.Manifest);
-		var posterPath = FindPosterPath(context.ModDirectoryPath);
-		var posterTexture = posterPath is null ? null : LoadPosterTexture(posterPath);
-		_posterFrame.Visible = posterTexture is not null;
-		_poster.Texture = posterTexture;
-		_poster.TooltipText = posterTexture is null ? string.Empty : posterPath!;
-
-		_isGame = context.Manifest.Type == ModType.Game;
-		var isSelected = _isGame ? isPrimary : isEnabled;
-		_primarySelectionButton.Visible = _isGame;
-		_primarySelectionButton.ButtonPressed = _isGame && isSelected;
-		_addonSelectionCheckBox.Visible = !_isGame;
-		_addonSelectionCheckBox.ButtonPressed = !_isGame && isSelected;
-		_moveUpButton.Visible = !_isGame && isEnabled;
-		_moveDownButton.Visible = !_isGame && isEnabled;
-		_moveUpButton.Disabled = !canMoveUp;
-		_moveDownButton.Disabled = !canMoveDown;
-		_configuring = false;
-	}
-
-	private void OnPrimarySelectionToggled(bool selected)
-	{
-		if (_configuring || _context is null || !_isGame)
-		{
-			return;
-		}
-
-		if (selected)
-		{
-			PrimarySelected?.Invoke(_context);
-			return;
-		}
-
-		_configuring = true;
-		_primarySelectionButton.ButtonPressed = true;
-		_configuring = false;
-	}
-
-	private void OnAddonSelectionToggled(bool selected)
-	{
-		if (_configuring || _context is null || _isGame)
-		{
-			return;
-		}
-
-		AddonToggled?.Invoke(_context, selected);
-	}
-
-	private void RequestMove(int offset)
-	{
-		if (_context is not null)
-		{
-			MoveRequested?.Invoke(_context, offset);
-		}
-	}
-
-	private static string FormatDescription(ModManifest manifest)
+	private static string FormatDescription(LauncherText copy, ModManifest manifest)
 	{
 		var parts = new List<string>();
-		var metaParts = new List<string>();
-		if (!string.IsNullOrWhiteSpace(manifest.Author))
-		{
-			metaParts.Add($"作者：{manifest.Author.Trim()}");
-		}
-
-		metaParts.Add($"版本：{manifest.Version.Trim()}");
-		metaParts.Add($"存档影响：{FormatSaveImpact(manifest.SaveImpact)}");
-		if (!string.IsNullOrWhiteSpace(manifest.Date))
-		{
-			metaParts.Add($"时间：{manifest.Date.Trim()}");
-		}
-
-		parts.Add(string.Join("  ", metaParts));
+		if (manifest.Type == ModType.Addon)
+			parts.Add(copy.Get("launcher.impact", copy.Get(FormatSaveImpact(manifest.SaveImpact))));
 		if (manifest.ResolvedDependencies.Count > 0)
 		{
-			parts.Add($"依赖：{string.Join("、", manifest.ResolvedDependencies)}");
+			parts.Add(copy.Get("launcher.requires", string.Join(copy.Get("launcher.separator"), manifest.ResolvedDependencies)));
 		}
 
 		if (!string.IsNullOrWhiteSpace(manifest.Description))
@@ -145,9 +69,9 @@ public partial class ModItemCard : PanelContainer
 
 	private static string FormatSaveImpact(SaveImpact impact) => impact switch
 	{
-		SaveImpact.None => "无",
-		SaveImpact.Gameplay => "玩法",
-		SaveImpact.Structural => "结构",
+		SaveImpact.None => "launcher.none",
+		SaveImpact.Gameplay => "launcher.rules",
+		SaveImpact.Structural => "launcher.structure",
 		_ => throw new ArgumentOutOfRangeException(nameof(impact), impact, "Unsupported save impact."),
 	};
 

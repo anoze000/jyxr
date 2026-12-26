@@ -118,7 +118,9 @@ public sealed class ProfileService
 
     public void ChangeYuanbao(int delta)
     {
+        int before = Profile.Yuanbao;
         Profile.ChangeYuanbao(delta);
+        _session.History.Change(_session.Display.Ui("narrative.gold"), before, Profile.Yuanbao, delta);
         _session.Events.Publish(new ProfileChangedEvent());
         _logger.Info($"Changed yuanbao by {delta}. Current yuanbao: {Profile.Yuanbao}.");
     }

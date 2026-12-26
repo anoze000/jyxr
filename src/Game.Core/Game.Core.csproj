@@ -1,6 +1,8 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <EmbeddedResource Include="Language/zh-Hans/*.yml" WithCulture="false" LogicalName="ui.zh-Hans.%(Filename).yml" />
+    <EmbeddedResource Include="Language/zh-Hant/*.yml" WithCulture="false" LogicalName="ui.zh-Hant.%(Filename).yml" />
     <ProjectReference Include="..\Game.Expressions\Game.Expressions.csproj" />
   </ItemGroup>
 

@@ -28,6 +28,7 @@ public partial class BattleActionDrawer : Control
 
 	public override void _Ready()
 	{
+		GetNode<Button>("%EndButton").Text = Game.Display.Ui("battle.end");
 		_actionBarBackground = GetNode<TextureRect>(ActionBarBackgroundPath);
 		_actionButtons = GetNode<Control>("%ActionButtons");
 		_avatar = GetNode<TextureButton>("%Avatar");
@@ -38,11 +39,28 @@ public partial class BattleActionDrawer : Control
 		RestButton = GetNode<BaseButton>("%RestButton");
 		EndButton = GetNode<BaseButton>("%EndButton");
 
+		// Keep the original painted controls, but confine every hit area to the lower strip.
+		int column = 0;
+		foreach (var action in new[] { RestButton, ItemButton, StatusButton, MoveButton })
+		{
+			action.Scale = new(.7f, .7f);
+			action.Position = new(-143 - 130 * column++, -155);
+		}
+		_avatar.Scale = new(.8f, .8f);
+		_avatarFrame.Scale = new(.8f, .8f);
+		_avatar.Position = new(-672, -182);
+		_avatarFrame.Position = new(-684, -172);
+		EndButton.Position = new(-327, -82);
+		Game.OnLanguageChanged(this, () =>
+		{
+			GetNode<Button>("%EndButton").Text = Game.Display.Ui("battle.end");
+			_avatar.TooltipText = Game.Display.Ui(_isExpanded ? "battle.collapse" : "battle.expand");
+		});
 		_expandedAvatarPosition = _avatar.Position;
 		_expandedFramePosition = _avatarFrame.Position;
 		var collapsedOffset = new Vector2(
-			-CollapsedMargin - _avatarFrame.Position.X - _avatarFrame.Size.X,
-			-CollapsedMargin - _avatarFrame.Position.Y - _avatarFrame.Size.Y);
+			-CollapsedMargin - _avatarFrame.Position.X - _avatarFrame.Size.X * _avatarFrame.Scale.X,
+			-CollapsedMargin - _avatarFrame.Position.Y - _avatarFrame.Size.Y * _avatarFrame.Scale.Y);
 		_collapsedAvatarPosition = _expandedAvatarPosition + collapsedOffset;
 		_collapsedFramePosition = _expandedFramePosition + collapsedOffset;
 
@@ -76,6 +94,13 @@ public partial class BattleActionDrawer : Control
 			_actionButtons.Hide();
 		}
 
+		if (ReadingTypography.Current.Motion.Reduced)
+		{
+			_avatar.Position = _isExpanded ? _expandedAvatarPosition : _collapsedAvatarPosition;
+			_avatarFrame.Position = _isExpanded ? _expandedFramePosition : _collapsedFramePosition;
+			CompleteTransition();
+			return;
+		}
 		_transition = CreateTween();
 		_transition
 			.TweenProperty(
@@ -100,7 +125,7 @@ public partial class BattleActionDrawer : Control
 	private void CompleteTransition()
 	{
 		_transition = null;
-		_avatar.TooltipText = _isExpanded ? "收起" : "展开";
+		_avatar.TooltipText = _isExpanded ? Game.Display.Ui("battle.collapse") : Game.Display.Ui("battle.expand");
 		_avatar.Disabled = false;
 	}
 
@@ -111,7 +136,7 @@ public partial class BattleActionDrawer : Control
 		_avatarFrame.Position = _expandedFramePosition;
 		_actionBarBackground.Show();
 		_actionButtons.Show();
-		_avatar.TooltipText = "收起";
+		_avatar.TooltipText = Game.Display.Ui("battle.collapse");
 		_avatar.Disabled = false;
 	}
 }

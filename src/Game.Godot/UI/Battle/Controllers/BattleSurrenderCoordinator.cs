@@ -1,3 +1,4 @@
+using Game.Core.Definitions;
 using Game.Presentation.Battle;
 
 namespace Game.Godot.UI.Battle;
@@ -9,13 +10,14 @@ internal sealed class BattleSurrenderCoordinator(
 {
 	private readonly CancellationTokenSource _cancellation = new();
 	private bool _isConfirming;
+	internal bool IsConfirming => _isConfirming;
 	private bool _disposed;
 
 	public void Request()
 	{
 		var flow = getFlow();
 		if (_disposed || _cancellation.IsCancellationRequested || flow is null || flow.IsBattleEnded ||
-			getContext()?.IsSurrenderRequested == true || _isConfirming)
+			getContext()?.State.CanSurrender != true || getContext()?.IsSurrenderRequested == true || _isConfirming)
 		{
 			return;
 		}
@@ -45,7 +47,9 @@ internal sealed class BattleSurrenderCoordinator(
 		try
 		{
 			var confirmed = await UIRoot.Instance.ShowConfirmAsync(
-				"确认投降吗？投降后本场战斗将判定为失败。",
+				getContext()?.State.Objectives?.Surrender == SurrenderPolicy.Draw
+					? Game.Display.Ui("battle.confirm_draw")
+					: Game.Display.Ui("battle.confirm_loss"),
 				cancellationToken: token);
 			if (confirmed && !token.IsCancellationRequested && owner.IsCurrent &&
 				getFlow() is { IsBattleEnded: false } flow && ReferenceEquals(flow, pendingFlow) &&

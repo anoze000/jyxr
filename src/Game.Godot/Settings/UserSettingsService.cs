@@ -1,5 +1,6 @@
 using Game.Godot.Persistence;
 using Game.Application;
+using Game.Presentation.Reading;
 
 namespace Game.Godot.Settings;
 
@@ -15,6 +16,15 @@ public sealed class UserSettingsService
 	}
 
 	public UserSettingsRecord Current { get; private set; }
+
+	public ReadingPreferences Reading => Current.Reading ?? ReadingPreferences.Default;
+
+	public void SetReading(ReadingPreferences preferences)
+	{
+		if (!preferences.KeysValid) throw new ArgumentException("查看键和连续点查键必须有效且不同。");
+		var next = preferences.Normalize();
+		Update(current => current with { Reading = next == ReadingPreferences.Default ? null : next });
+	}
 
 	public void ApplyCurrent() => UserSettingsApplier.Apply(Current);
 	public void Flush() => _persistence.Flush();

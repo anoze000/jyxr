@@ -6,7 +6,7 @@ using Game.Core.Story;
 
 namespace Game.Tests;
 
-public sealed class MiniGameServiceTests
+public sealed partial class MiniGameServiceTests
 {
     [Fact]
     public async Task LoadingDuringMiniGameDialogueDoesNotGrantRewardsToTheNewState()

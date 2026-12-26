@@ -9,6 +9,8 @@ public sealed class ModRegistry
     [
         "id",
         "name",
+        "nameKey",
+        "descriptionKey",
         "version",
         "date",
         "description",
@@ -16,6 +18,16 @@ public sealed class ModRegistry
         "packs",
         "assemblies",
         "minClientVersion",
+        "dependencyVersions",
+        "capabilities",
+        "states",
+        "saves",
+        "npcMemories",
+        "legendRolls",
+        "officialAddons",
+        "titleMenu",
+        "titleNavigation",
+        "titleStyle",
         "type",
         "dependencies",
         "saveImpact",
@@ -37,7 +49,7 @@ public sealed class ModRegistry
         _projectDataRoot = projectDataRoot;
     }
 
-    public IReadOnlyList<ModContext> DiscoverMods()
+    public IReadOnlyList<ModContext> DiscoverMods(Action<string>? reportProblem = null, Action<string>? rejectedFolder = null)
     {
         if (!Directory.Exists(_projectDataRoot.ModsDirectoryPath))
         {
@@ -48,10 +60,12 @@ public sealed class ModRegistry
         foreach (var modDirectoryPath in Directory.EnumerateDirectories(_projectDataRoot.ModsDirectoryPath)
                      .OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
         {
-            if (TryLoadMod(modDirectoryPath, out var context))
+            if (TryLoadMod(modDirectoryPath, out var context, reportProblem))
             {
                 mods.Add(context);
             }
+            else if (rejectedFolder != null && File.Exists(Path.Combine(modDirectoryPath, ModManifest.FileName)))
+                rejectedFolder(Path.GetFileName(modDirectoryPath));
         }
 
         return mods;
@@ -95,15 +109,17 @@ public sealed class ModRegistry
         return context;
     }
 
-    private bool TryLoadMod(string modDirectoryPath, out ModContext context)
+    private bool TryLoadMod(string modDirectoryPath, out ModContext context, Action<string>? reportProblem)
     {
         try
         {
             context = LoadMod(_projectDataRoot, modDirectoryPath);
             return true;
         }
-        catch
+        catch (Exception exception)
         {
+            if (File.Exists(Path.Combine(modDirectoryPath, ModManifest.FileName)))
+                reportProblem?.Invoke($"MOD「{Path.GetFileName(modDirectoryPath)}」：{exception.Message}");
             context = null!;
             return false;
         }
@@ -117,8 +133,81 @@ public sealed class ModRegistry
             throw new InvalidOperationException($"Mod manifest root must be a JSON object: {manifestPath}");
         }
 
+        var manifestFields = new HashSet<string>(StringComparer.Ordinal);
         foreach (var property in document.RootElement.EnumerateObject())
         {
+            if (!manifestFields.Add(property.Name))
+                throw new InvalidOperationException($"重复的 mod.json 字段 {property.Name}：{manifestPath}");
+            if (property.Name == "dependencyVersions" &&
+                (property.Value.ValueKind != JsonValueKind.Object ||
+                 property.Value.EnumerateObject().Any(pair => pair.Value.ValueKind != JsonValueKind.String) ||
+                 property.Value.EnumerateObject().GroupBy(pair => pair.Name, StringComparer.Ordinal).Any(g => g.Count() > 1)))
+                throw new InvalidOperationException($"dependencyVersions 必须为无重复包名的版本字符串表：{manifestPath}");
+            if (property.Name == "titleStyle" &&
+                (property.Value.ValueKind != JsonValueKind.Object ||
+                 property.Value.EnumerateObject().GroupBy(f => f.Name, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1)))
+                throw new InvalidOperationException($"titleStyle 必须为字段不重复的对象：{manifestPath}");
+            if (property.Name is "titleNavigation" or "npcMemories" or "saves")
+            {
+                static bool Unique(JsonElement node) => node.ValueKind switch
+                {
+                    JsonValueKind.Array => node.EnumerateArray().All(Unique),
+                    JsonValueKind.Object => node.EnumerateObject().GroupBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
+                        .All(g => g.Count() == 1 && Unique(g.First().Value)),
+                    _ => true
+                };
+                var expected = property.Name == "npcMemories" ? JsonValueKind.Array : JsonValueKind.Object;
+                if (property.Value.ValueKind != expected || !Unique(property.Value))
+                    throw new InvalidOperationException($"{property.Name} 需要字段无重复的 {expected}：{manifestPath}");
+            }
+            if (property.Name == "titleMenu")
+            {
+                if (property.Value.ValueKind != JsonValueKind.Array ||
+                    property.Value.EnumerateArray().Any(entry => entry.ValueKind != JsonValueKind.Object ||
+                        entry.EnumerateObject().Any(f => f.Name is not ("action" or "label" or "images")) ||
+                        entry.EnumerateObject().GroupBy(f => f.Name).Any(g => g.Count() > 1)))
+                    throw new InvalidOperationException($"titleMenu 条目字段未知或重复：{manifestPath}");
+            }
+            if (property.Name == "legendRolls")
+            {
+                if (property.Value.ValueKind != JsonValueKind.Object ||
+                    property.Value.EnumerateObject().GroupBy(r => r.Name, StringComparer.Ordinal).Any(g => g.Count() > 1))
+                    throw new InvalidOperationException($"legendRolls 必须是无重复键的对象：{manifestPath}");
+                foreach (var rule in property.Value.EnumerateObject())
+                    if (rule.Value.ValueKind != JsonValueKind.Object ||
+                        rule.Value.EnumerateObject().GroupBy(r => r.Name, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1))
+                        throw new InvalidOperationException($"legendRolls.{rule.Name} 无效或重复：{manifestPath}");
+            }
+            if (property.Name == "states")
+            {
+                if (property.Value.ValueKind != JsonValueKind.Array)
+                    throw new InvalidOperationException($"字段 states 必须是唯一的数组：{manifestPath}");
+                foreach (var item in property.Value.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object ||
+                        item.EnumerateObject().GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1))
+                        throw new InvalidOperationException($"states 声明格式错误或字段重复：{manifestPath}");
+                }
+            }
+            if (property.Name == "capabilities")
+            {
+                if (property.Value.ValueKind != JsonValueKind.Array)
+                    throw new InvalidOperationException($"字段 capabilities 必须是唯一的数组：{manifestPath}");
+                var index = 0;
+                foreach (var request in property.Value.EnumerateArray())
+                {
+                    if (request.ValueKind != JsonValueKind.Object)
+                        throw new InvalidOperationException($"capabilities[{index}] 必须是对象：{manifestPath}");
+                    var fields = new HashSet<string>(StringComparer.Ordinal);
+                    foreach (var field in request.EnumerateObject())
+                    {
+                        if (field.Name is not ("id" or "minVersion" or "optional" or "exclusiveGroup") ||
+                            !fields.Add(field.Name))
+                            throw new InvalidOperationException($"capabilities[{index}].{field.Name} 未知或重复：{manifestPath}");
+                    }
+                    index++;
+                }
+            }
             if (!AllowedManifestFields.Contains(property.Name))
             {
                 throw new InvalidOperationException(

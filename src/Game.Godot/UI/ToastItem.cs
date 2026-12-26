@@ -34,6 +34,9 @@ public partial class ToastItem : PanelContainer
 	public override void _Ready()
 	{
 		_messageLabel = GetNode<Label>("%MessageLabel");
+		_messageLabel.MouseFilter = MouseFilterEnum.Ignore;
+		_messageLabel.AddThemeFontOverride("font", JianghuTheme.Face(Presentation.Reading.VisualFace.Kai));
+		_messageLabel.AddThemeConstantOverride("line_spacing", 3);
 	}
 
 	public void Configure(ToastTone tone)
@@ -45,8 +48,13 @@ public partial class ToastItem : PanelContainer
 			_ => (NormalStyle, NormalTextColor),
 		};
 
-		AddThemeStyleboxOverride("panel", style);
-		_messageLabel.AddThemeColorOverride("font_color", textColor);
+		var frame = (StyleBoxFlat)style.Duplicate();
+		frame.BgColor = new Color("192220F3");
+		frame.BorderWidthLeft = 6;
+		frame.BorderWidthTop = frame.BorderWidthBottom = 1;
+		var themes = UIRoot.Instance.Themes;
+		themes.Restyle(this, () => AddThemeStyleboxOverride("panel", frame));
+		themes.Restyle(_messageLabel, () => _messageLabel.AddThemeColorOverride("font_color", textColor));
 	}
 
 	public float SetMessage(string text, int count)

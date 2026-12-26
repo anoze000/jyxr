@@ -10,7 +10,7 @@ namespace Game.Godot.UI.Battle;
 
 internal sealed class BattleFlowContext : IBattleFlowContext
 {
-	private const double RestPresentationDelaySeconds = 0.2d;
+
 	private readonly BattleScreen _screen;
 	private readonly GameRoot.StateOwner _owner = GameRoot.CaptureOwner();
 	private readonly BasicEnemyBattleAgent _battleAgent;
@@ -22,7 +22,10 @@ internal sealed class BattleFlowContext : IBattleFlowContext
 		_screen = screen ?? throw new ArgumentNullException(nameof(screen));
 		State = state ?? throw new ArgumentNullException(nameof(state));
 		Engine = new BattleEngine(
+			ruleWindows: GameRoot.Session.ModState.BattleWindows,
 			buffResolver: buffId => GameRoot.ContentRepository.GetBuff(buffId),
+			legendSkillResolver: GameRoot.Session.Capabilities.LegendRolls.Count == 0 ? null :
+				new LegendSkillResolver(GameRoot.Session.Capabilities.LegendRolls, GameRoot.Session.Sampling),
 			legendSkillsProvider: startSkillId => GameRoot.ContentRepository.GetLegendSkillsFor(startSkillId),
 			skillMaxLevelResolver: GameRoot.SkillMaxLevelPolicy.GetMaxLevel,
 			characterGrowTemplateResolver: character =>
@@ -31,19 +34,26 @@ internal sealed class BattleFlowContext : IBattleFlowContext
 			characterMaxLevelResolver: _ => GameRoot.Config.MaxLevel,
 			battleExperienceEligibilityResolver: unit => unit.Team == PlayerTeam);
 		_battleAgent = new BasicEnemyBattleAgent(
-			new BattleTurnCandidateGenerator(Engine),
+			new BattleTurnCandidateGenerator(Engine, inventory: () => InventoryEntries),
 			new BattleAiPolicyResolver(GameRoot.SkillMaxLevelPolicy.GetMaxLevel));
 		_screen.BindState(State);
 	}
 
 	public BattleState State { get; }
 	public BattleEngine Engine { get; }
+	public bool IsActive => _owner.IsAlive(_screen) && _screen.Owns(State);
 	public bool IsAutoBattleEnabled => _autoBattleEnabled;
+
+	public async Task WaitForDecisionAsync()
+	{
+		EnsureActive();
+		await _screen.ToSignal(_screen.GetTree(), SceneTree.SignalName.ProcessFrame);
+	}
 	public bool IsSurrenderRequested => _surrenderRequested;
 	public int PlayerTeam => _owner.Session.Config.BattlePlayerTeam;
 	private void EnsureActive()
 	{
-		if (!_owner.IsAlive(_screen))
+		if (!IsActive)
 			throw new OperationCanceledException("The battle no longer belongs to the active game.");
 	}
 
@@ -77,14 +87,15 @@ internal sealed class BattleFlowContext : IBattleFlowContext
 
 	public void RequestSurrender()
 	{
-		if (_surrenderRequested)
+		if (_surrenderRequested || (State.Objectives != null || State.RuleSettings.Instance?.SeriesPosition != null)
+			&& !State.TrySurrender())
 		{
 			return;
 		}
 
 		_surrenderRequested = true;
 		_autoBattleEnabled = false;
-		_screen.AppendLog("我方选择投降。");
+		_screen.AppendLog(GameRoot.Display.Ui("battle.surrender"));
 		_screen.RefreshGlobalControls();
 	}
 
@@ -96,11 +107,12 @@ internal sealed class BattleFlowContext : IBattleFlowContext
 			: BattleEngine.GetReachablePositions(State, actingUnit.Id);
 	}
 
-	public BattleUnit AdvanceTimelineToNextAction()
+	public BattleUnit? AdvanceTimelineToNextAction()
 	{
 		EnsureActive();
 		var result = Engine.AdvanceUntilNextAction(State);
 		_screen.AppendMessages(result.Messages);
+		if (State.Decision != null) return null;
 		return result.Value ?? throw new InvalidOperationException("Timeline command returned no acting unit.");
 	}
 
@@ -110,8 +122,8 @@ internal sealed class BattleFlowContext : IBattleFlowContext
 	public void AppendTurnLog(BattleUnit unit, bool isAutomated)
 	{
 		var text = isAutomated && unit.Team == PlayerTeam
-			? $"轮到 {unit.Character.Name} 自动行动。"
-			: $"轮到 {unit.Character.Name} 行动。";
+			? GameRoot.Display.Ui("battle.auto_turn", Game.Display.Name(unit.Character))
+			: GameRoot.Display.Ui("battle.turn", Game.Display.Name(unit.Character));
 		_screen.AppendLog(text);
 	}
 
@@ -120,9 +132,10 @@ internal sealed class BattleFlowContext : IBattleFlowContext
 	public async Task<bool> ExecuteMoveAsync(BattleUnit actingUnit, GridPosition destination)
 	{
 		EnsureActive();
+		var action = State.CurrentAction;
 		var result = Engine.MoveTo(State, actingUnit.Id, destination);
-		var movementPath = result.Success && State.CurrentAction is not null
-			? State.CurrentAction.MovementTrace.ToArray()
+		var movementPath = result.Success && action is not null
+			? action.MovementTrace.ToArray()
 			: Array.Empty<GridPosition>();
 		_screen.PresentCommandResult(result);
 		if (!result.Success)
@@ -156,18 +169,14 @@ internal sealed class BattleFlowContext : IBattleFlowContext
 		_screen.PresentCommandResult(BattleCommandResult.Failed<BattleActionResult>(
 			failure.Reason, remainingTurns: failure.RemainingTurns));
 
-	public bool ExecuteItem(BattleUnit actingUnit, InventoryEntry item, string targetUnitId)
+	public IReadOnlyList<InventoryEntry> InventoryEntries => _owner.State.Inventory.Entries;
+
+	public bool ExecuteItem(BattleUnit actingUnit, InventoryEntry item, BattleItemPlan plan)
 	{
 		EnsureActive();
-		if (!_owner.State.Inventory.ContainsEntry(item))
-		{
-			UIRoot.Instance.ShowSuggestion("该物品已不在背包中。");
-			return false;
-		}
-		var result = Engine.UseItem(State, actingUnit.Id, item.Definition, targetUnitId);
+		var result = _owner.Session.ItemUseService.UseInBattle(Engine, State, item, plan);
 		if (result.Success)
 		{
-			_owner.Session.ItemUseService.CommitSuccessfulUse(item);
 			EnsureActive();
 			_screen.ApplyActingUnitFacing(actingUnit);
 		}
@@ -185,9 +194,7 @@ internal sealed class BattleFlowContext : IBattleFlowContext
 			return false;
 		}
 
-		await _screen.ToSignal(
-			_screen.GetTree().CreateTimer(RestPresentationDelaySeconds),
-			SceneTreeTimer.SignalName.Timeout);
+		await _screen.PlayRestAsync();
 		EnsureActive();
 		return true;
 	}
@@ -228,7 +235,7 @@ internal sealed class BattleFlowContext : IBattleFlowContext
 		if (!string.IsNullOrWhiteSpace(actingUnit.LastUsedSkillId))
 		{
 			var lastUsed = options.FirstOrDefault(view =>
-				view.IsAvailable && view.Skill.Id == actingUnit.LastUsedSkillId);
+				view.IsAvailable && view.Skill.SelectionKey == actingUnit.LastUsedSkillId);
 			if (lastUsed is not null)
 			{
 				return lastUsed.Skill;
@@ -249,7 +256,7 @@ internal sealed class BattleFlowContext : IBattleFlowContext
 		}
 
 		return BattleSkillCatalog.CollectSelectableSkills(actingUnit)
-			.FirstOrDefault(skill => string.Equals(skill.Id, skillId, StringComparison.Ordinal));
+			.FirstOrDefault(skill => string.Equals(skill.SelectionKey, skillId, StringComparison.Ordinal));
 	}
 
 	public async Task<InventoryEntry?> ShowItemPanelAsync()

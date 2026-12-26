@@ -1,4 +1,5 @@
 using Game.Application;
+using Game.Application.Mods;
 using Game.Godot.Persistence;
 using Godot;
 
@@ -45,32 +46,56 @@ public partial class SaveSlotSelectionPanel : JyPanel
 		_slotsGrid = GetNode<VirtualGrid>("%SlotsGrid");
 		_slotCardScene = GD.Load<PackedScene>("res://scenes/ui/save_load/save_slot_card.tscn");
 
-		ApplyModeText();
+		JianghuBook.LabelStyle(_titleLabel, true);
+		JianghuBook.LabelStyle(_subtitleLabel);
+		JianghuBook.LabelStyle(_emptyLabel);
+		JianghuBook.Place(_titleLabel, 229, 123, 605, 74);
+		JianghuBook.Place(_subtitleLabel, 232, 206, 1456, 52);
+		JianghuBook.Place(_slotText, 817, 143, 660, 66);
+		JianghuBook.Place(_slotsGrid.GetParent<ScrollContainer>(), 268, 261, 1384, 603);
+		JianghuBook.Place(_skipConfirmationCheckBox, 262, 864, 1120, 76);
+		_skipConfirmationCheckBox.AddThemeFontSizeOverride("font_size", 29);
+		_skipConfirmationCheckBox.AddThemeColorOverride("font_color", new Color("AA4128"));
+		_skipConfirmationCheckBox.AddThemeStyleboxOverride("normal", JianghuTheme.Flat(new("F3E4C5"), new("9A653C"), 1, 9));
+		foreach (var state in new[] { "hover", "pressed", "hover_pressed", "focus" })
+			_skipConfirmationCheckBox.AddThemeColorOverride($"font_{state}_color", new Color("FFF1CE"));
+		_slotsGrid.CellSize = new(650, 288);
+		_slotsGrid.Separation = new(32, 18);
+		JianghuBook.Open(this, "saves", Presentation.Reading.VisualArea.Journal);
+		void Localize()
+		{
+			_skipConfirmationCheckBox.Text = Game.Ui["ui.save_slot_selection_panel.text_0003"];
+			_emptyLabel.Text = Game.Ui["ui.save_slot_selection_panel.text_0004"];
+			ApplyModeText();
+			RefreshSlots();
+		}
+		Localize();
+		Game.OnLanguageChanged(this, Localize);
+		if (!Game.IsMobilePlatform) _slotText.GrabFocus();
 		if (_mode != SaveSlotPanelMode.Save)
 			_slotText.TextChanged += _ => ApplyFilter(resetScroll: true);
-		RefreshSlots();
 	}
 
 	private void ApplyModeText()
 	{
 		_slotText.PlaceholderText = _mode == SaveSlotPanelMode.Save
-			? $"存档备注（选填，最多 {SaveMetadata.MaxNoteLength} 个字）"
-			: "搜索备注、队长或地图";
+			? Game.Ui["code.saveslotselectionpanel_0001", SaveMetadata.MaxNoteLength]
+			: Game.Ui["code.saveslotselectionpanel_0002"];
 		switch (_mode)
 		{
 			case SaveSlotPanelMode.Save:
-				_titleLabel.Text = "选择存档位置";
-				_subtitleLabel.Text = "选择槽位保存。备注留空时会清除原备注。";
+				_titleLabel.Text = Game.Ui["code.saveslotselectionpanel_0003"];
+				_subtitleLabel.Text = Game.Ui["code.saveslotselectionpanel_0004"];
 				_skipConfirmationCheckBox.Show();
 				return;
 			case SaveSlotPanelMode.Load:
-				_titleLabel.Text = "选择读档位置";
-				_subtitleLabel.Text = "选择存档继续游戏。";
+				_titleLabel.Text = Game.Ui["code.saveslotselectionpanel_0005"];
+				_subtitleLabel.Text = Game.Ui["code.saveslotselectionpanel_0006"];
 				_skipConfirmationCheckBox.Hide();
 				return;
 			case SaveSlotPanelMode.Delete:
-				_titleLabel.Text = "选择删除存档";
-				_subtitleLabel.Text = "选择存档删除其数据。";
+				_titleLabel.Text = Game.Ui["code.saveslotselectionpanel_0007"];
+				_subtitleLabel.Text = Game.Ui["code.saveslotselectionpanel_0008"];
 				_skipConfirmationCheckBox.Show();
 				return;
 			default:
@@ -130,7 +155,13 @@ public partial class SaveSlotSelectionPanel : JyPanel
 		var instance = _slotCardScene.Instantiate();
 		if (instance is SaveSlotCard card)
 		{
-			card.Pressed += () => OnSaveCardPressed(card.SaveId);
+			LocalSaveId? down = null;
+			card.ButtonDown += () => down = card.SaveId;
+			card.Pressed += () =>
+			{
+				if (!card.Disabled && card.IsVisibleInTree() && down == card.SaveId) OnSaveCardPressed(card.SaveId);
+				down = null;
+			};
 			return card;
 		}
 
@@ -140,7 +171,7 @@ public partial class SaveSlotSelectionPanel : JyPanel
 
 	private async void OnSaveCardPressed(LocalSaveId saveId)
 	{
-		if (_busy || !_owner.IsAlive(this)) return;
+		if (_busy || !_owner.IsAlive(this) || !UIRoot.Instance.CanRestoreFocus(this)) return;
 		_busy = true;
 		try
 		{
@@ -162,7 +193,7 @@ public partial class SaveSlotSelectionPanel : JyPanel
 		{
 			if (!_owner.IsAlive(this)) return;
 			Game.Logger.Error($"Save action failed: mode={_mode}, save={saveId}", exception);
-			UIRoot.Instance.ShowSuggestion(exception.Message);
+			UIRoot.Instance.ShowSuggestion(Game.Ui["save.failed"]);
 		}
 		finally
 		{
@@ -177,61 +208,40 @@ public partial class SaveSlotSelectionPanel : JyPanel
 		{
 			note = SaveMetadata.NormalizeNote(_slotText.Text);
 		}
-		catch (ArgumentException error)
+		catch (ArgumentException)
 		{
-			UIRoot.Instance.ShowSuggestion(error.Message);
 			_slotText.GrabFocus();
+			UIRoot.Instance.ShowSuggestion(Game.Ui["save.note_long", SaveMetadata.MaxNoteLength]);
 			return;
 		}
-		if (_saveStore.Exists(saveId) && !ShouldSkipConfirmation())
-		{
-			var confirmed = await UIRoot.Instance.ShowConfirmAsync($"{saveId.Title}已有进度，确认覆盖吗？");
-			if (!confirmed)
-			{
-				return;
-			}
-		}
-
-		if (!_owner.IsAlive(this)) return;
+		if (Game.State.Adventure.NoRegret || saveId.Kind != LocalSaveKind.Manual ||
+			!await MayReplaceAsync(saveId, false) || Game.State.Adventure.NoRegret) return;
 		_saveStore.SaveCurrentSession(saveId, note);
 		if (!_owner.IsAlive(this)) return;
 		Game.Audio.PlaySfx("音效.装备");
-		UIRoot.Instance.ShowToast($"已写入{saveId.Title}");
+		UIRoot.Instance.ShowToast(Game.Ui["code.saveslotselectionpanel_0011", saveId.Title]);
 		UIRoot.Instance.CloseMainPanel();
 	}
 
 	private async Task DeleteAsync(LocalSaveId saveId)
 	{
-		if (!_saveStore.Exists(saveId))
-		{
-			RefreshSlots();
-			return;
-		}
-
-		if (!ShouldSkipConfirmation())
-		{
-			var confirmed = await UIRoot.Instance.ShowConfirmAsync($"确认删除{saveId.Title}吗？");
-			if (!confirmed)
-			{
-				return;
-			}
-		}
-
-		if (!_owner.IsAlive(this)) return;
+		if (!await MayReplaceAsync(saveId, true)) return;
 		if (!_saveStore.Delete(saveId))
 		{
-			UIRoot.Instance.ShowSuggestion($"{saveId.Title}不存在。");
+			UIRoot.Instance.ShowSuggestion(Game.Ui["save.missing", saveId.Title]);
 			RefreshSlots();
 			return;
 		}
 
-		UIRoot.Instance.ShowToast($"已删除{saveId.Title}");
+		UIRoot.Instance.ShowToast(Game.Ui["code.saveslotselectionpanel_0014", saveId.Title]);
 		Game.Audio.PlaySfx("音效.装备");
 		RefreshSlots();
 	}
 
 	private async Task LoadAsync(LocalSaveId saveId)
 	{
+		var current = JianghuBook.Capture(this);
+		var revision = _saveStore.Revision(saveId);
 		if (!_saveStore.TryLoad(saveId, out var envelope, out var failureReason) || envelope is null)
 		{
 			UIRoot.Instance.ShowSuggestion(BuildLoadFailureText(saveId, failureReason));
@@ -239,24 +249,66 @@ public partial class SaveSlotSelectionPanel : JyPanel
 			return;
 		}
 
-		if (!await SaveLoadWarningCoordinator.ConfirmAsync(envelope) || !_owner.IsAlive(this))
+		if (SavePolicy.RequiresUpgrade(Game.ActiveModLoadout, envelope.Mods))
+		{
+			var target = GetAllSaveIds().FirstOrDefault(id => id.Kind == LocalSaveKind.Manual && !_saveStore.Exists(id));
+			if (target == null)
+			{
+				UIRoot.Instance.ShowSuggestion(Game.Ui["save.upgrade_full"]);
+				return;
+			}
+			var preview = SavePolicy.Prepare(Game.Session, Game.ActiveModLoadout, envelope.Mods, envelope.SaveGame);
+			if (!await UIRoot.Instance.ShowConfirmAsync(Game.Ui["save.upgrade", saveId.Title, target.Title,
+				preview.Changes.Count - 1], ConfirmDialogTone.Warning) || !current() ||
+				!UIRoot.Instance.CanRestoreFocus(this) || revision != _saveStore.Revision(saveId)) return;
+			_saveStore.WriteUpgrade(saveId, target, envelope);
+			RefreshSlots();
+			UIRoot.Instance.ShowToast(Game.Ui["save.upgraded", target.Title]);
+			return;
+		}
+		if (!await SaveLoadWarningCoordinator.ConfirmAsync(envelope) || !current() || !UIRoot.Instance.CanRestoreFocus(this) ||
+			revision != _saveStore.Revision(saveId))
 		{
 			return;
 		}
 
 		GameFlow.LoadSave(envelope.SaveGame);
 		Game.Audio.PlaySfx("音效.装备");
-		UIRoot.Instance.ShowToast($"已读取{saveId.Title}");
+		UIRoot.Instance.ShowToast(Game.Ui["code.saveslotselectionpanel_0015", saveId.Title]);
 	}
 
-	private bool ShouldSkipConfirmation() => _skipConfirmationCheckBox.ButtonPressed;
+	private async Task<bool> MayReplaceAsync(LocalSaveId id, bool deleting)
+	{
+		var revision = _saveStore.Revision(id);
+		if (revision == null)
+		{
+			if (deleting) RefreshSlots();
+			return !deleting;
+		}
+		var current = JianghuBook.Capture(this);
+		var slot = _saveStore.GetSummary(id);
+		bool readable = slot.CanLoad && _saveStore.TryLoad(id, out _, out _);
+		if (!readable || !_skipConfirmationCheckBox.ButtonPressed)
+		{
+			var message = Game.Ui[deleting ? "save.delete" : "save.overwrite", id.Title];
+			if (!readable) message = BuildLoadFailureText(id, slot.FailureReason) + "\n" + message;
+			if (!await UIRoot.Instance.ShowConfirmAsync(message,
+				readable ? ConfirmDialogTone.Warning : ConfirmDialogTone.Danger)) return false;
+		}
+		if (!current() || !UIRoot.Instance.CanRestoreFocus(this)) return false;
+		if (revision == _saveStore.Revision(id)) return true;
+		RefreshSlots();
+		UIRoot.Instance.ShowSuggestion(Game.Ui["save.failed"]);
+		return false;
+	}
 
 	private static string BuildLoadFailureText(LocalSaveId saveId, LocalSaveReadFailureReason failureReason) => failureReason switch
 	{
-		LocalSaveReadFailureReason.MissingFile => $"{saveId.Title}不存在。",
+		LocalSaveReadFailureReason.MissingFile => Game.Ui["save.missing", saveId.Title],
 		LocalSaveReadFailureReason.EnvelopeVersionMismatch or LocalSaveReadFailureReason.SaveVersionMismatch
-			=> $"{saveId.Title}版本不兼容，无法读取。",
-		LocalSaveReadFailureReason.InvalidFormat => $"{saveId.Title}解析失败，无法读取。",
-		_ => $"{saveId.Title}无法读取。",
+			=> Game.Ui["save.version", saveId.Title],
+		LocalSaveReadFailureReason.InvalidFormat => Game.Ui["save.invalid", saveId.Title],
+		LocalSaveReadFailureReason.PrimaryGameMismatch => Game.Ui["save.foreign"],
+		_ => Game.Ui["save.unreadable", saveId.Title],
 	};
 }

@@ -17,6 +17,7 @@ public enum LocalSaveReadFailureReason
 	InvalidFormat,
 	EnvelopeVersionMismatch,
 	SaveVersionMismatch,
+	PrimaryGameMismatch,
 }
 
 public enum LocalSaveKind
@@ -41,9 +42,9 @@ public sealed record LocalSaveId
 	public int SlotIndex { get; }
 	public string Title => Kind switch
 	{
-		LocalSaveKind.Auto => "自动存档",
-		LocalSaveKind.Quick => "快速存档",
-		LocalSaveKind.Manual => $"存档{SlotIndex}",
+		LocalSaveKind.Auto => Game.Ui["code.localsavestore_0001"],
+		LocalSaveKind.Quick => Game.Ui["code.localsavestore_0002"],
+		LocalSaveKind.Manual => Game.Ui["code.localsavestore_0003", SlotIndex],
 		_ => throw new ArgumentOutOfRangeException(nameof(Kind), Kind, "Unsupported save kind."),
 	};
 
@@ -56,7 +57,8 @@ public sealed record LocalSaveId
 
 public sealed class LocalSaveStore
 {
-	public const int SlotCount = 20;
+	public static int SlotCount => Game.IsInitialized
+		? Game.ActiveModLoadout.StoragePaths.ManualSlots : SavePolicy.DefaultSlots;
 	private readonly ModStoragePaths? _storagePaths;
 
 	public LocalSaveStore(ModStoragePaths? storagePaths = null)
@@ -95,8 +97,23 @@ public sealed class LocalSaveStore
 		return SaveSnapshot(LocalSaveId.Auto, request.Save);
 	}
 
+	public void BindPayments(GameSession session, ModLoadout loadout)
+	{
+		session.Payments.BindPersistence((save,profile) =>
+		{
+			var metadata = SaveMetadata.FromSave(save);
+			metadata.Validate();
+			if (string.IsNullOrWhiteSpace(save.Location.CurrentMapId))
+				throw new InvalidOperationException("需要可恢复的地图检查点才能完成联合结算。");
+			var envelope = new LocalSaveEnvelope(LocalSaveEnvelope.CurrentVersion, save, DateTimeOffset.UtcNow,
+				loadout.CreateVersionReferences(), metadata);
+			PaymentJournal.Write(loadout.StoragePaths, JsonSerializer.Serialize(envelope,GameJson.Default), profile);
+		});
+	}
+
 	private string SaveSnapshot(LocalSaveId saveId, SaveGame save, string? note = null)
 	{
+		PaymentJournal.Recover(StoragePaths);
 		var metadata = SaveMetadata.FromSave(save) with { Note = note };
 		metadata.Validate();
 		var envelope = new LocalSaveEnvelope(
@@ -122,6 +139,7 @@ public sealed class LocalSaveStore
 
 	public bool TryLoad(LocalSaveId saveId, out LocalSaveEnvelope? envelope, out LocalSaveReadFailureReason failureReason)
 	{
+		PaymentJournal.Recover(StoragePaths);
 		var absolutePath = ResolveSavePath(saveId);
 		if (!TryReadEnvelope(absolutePath, out envelope, out failureReason))
 		{
@@ -134,6 +152,7 @@ public sealed class LocalSaveStore
 
 	public bool Delete(LocalSaveId saveId)
 	{
+		PaymentJournal.Recover(StoragePaths);
 		var absolutePath = ResolveSavePath(saveId);
 		if (!File.Exists(absolutePath))
 		{
@@ -144,6 +163,14 @@ public sealed class LocalSaveStore
 		if (saveId.Kind == LocalSaveKind.Auto) File.Delete(absolutePath + ".bak");
 		Game.Logger.Info($"Deleted {GetLogName(saveId)} at '{absolutePath}'.");
 		return true;
+	}
+
+	// A prompt describes one revision of one local slot. In particular an
+	// automatic save may have replaced that slot while the prompt was open.
+	internal (long Bytes, long Written)? Revision(LocalSaveId saveId)
+	{
+		var file = new FileInfo(ResolveSavePath(saveId));
+		return file.Exists ? (file.Length, file.LastWriteTimeUtc.Ticks) : null;
 	}
 
 	public bool Exists(LocalSaveId saveId)
@@ -163,6 +190,8 @@ public sealed class LocalSaveStore
 				?? throw new InvalidDataException("存档为空。");
 			if (header.Version is < 1 or > LocalSaveEnvelope.CurrentVersion)
 				return Invalid(LocalSaveReadFailureReason.EnvelopeVersionMismatch);
+			if (ForeignPrimary(header.Mods))
+				return Invalid(LocalSaveReadFailureReason.PrimaryGameMismatch);
 
 			var metadata = header.Metadata;
 			if (metadata is null)
@@ -199,10 +228,29 @@ public sealed class LocalSaveStore
 
 	internal static void ValidateSlotIndex(int slotIndex)
 	{
-		if (slotIndex < 1 || slotIndex > SlotCount)
-		{
-			throw new ArgumentOutOfRangeException(nameof(slotIndex), slotIndex, $"存档槽必须在 1 到 {SlotCount} 之间。");
-		}
+		SavePolicy.CheckSlot(slotIndex, SlotCount);
+	}
+
+	internal void WriteUpgrade(LocalSaveId source, LocalSaveId target, LocalSaveEnvelope expected)
+	{
+		if (source == target || target.Kind != LocalSaveKind.Manual || Game.State.Adventure.NoRegret ||
+			StoragePaths != Game.ActiveModLoadout.StoragePaths)
+			throw new InvalidOperationException("本次不能另存升级副本。");
+		using var stream = new FileStream(ResolveSavePath(source),FileMode.Open,FileAccess.Read,FileShare.Read);
+		using var reader = new StreamReader(stream);
+		var raw = reader.ReadToEnd();
+		SavePolicy.CheckPayload(raw);
+		var actual = JsonSerializer.Deserialize<LocalSaveEnvelope>(raw,GameJson.Default);
+		if (actual == null || JsonSerializer.Serialize(actual,GameJson.Default) != JsonSerializer.Serialize(expected,GameJson.Default))
+			throw new InvalidDataException("待升级的存档已变化。");
+		var loadout = Game.ActiveModLoadout;
+		var copy = SavePolicy.Prepare(Game.Session,loadout,actual.Mods,actual.SaveGame);
+		var metadata = SaveMetadata.FromSave(copy.Save) with { Note = actual.Metadata?.Note };
+		metadata.Validate();
+		var envelope = new LocalSaveEnvelope(LocalSaveEnvelope.CurrentVersion,copy.Save,DateTimeOffset.UtcNow,
+			loadout.CreateVersionReferences(),metadata);
+		AtomicTextFile.Create(ResolveSavePath(target),JsonSerializer.Serialize(envelope,GameJson.Default));
+		Game.Logger.Info($"Save upgrade {GetLogName(source)} → {GetLogName(target)}: {string.Join("; ", copy.Changes)}");
 	}
 
 	private string ResolveSavePath(LocalSaveId saveId) => saveId.Kind switch
@@ -222,6 +270,10 @@ public sealed class LocalSaveStore
 	};
 
 	private ModStoragePaths StoragePaths => _storagePaths ?? Game.ActiveModLoadout.StoragePaths;
+
+	// The primary always comes first. Legacy saves without a manifest keep their compatibility warning.
+	private static bool ForeignPrimary(IReadOnlyList<ModVersionReference>? mods) =>
+		mods is [var primary, ..] && primary.Id != Game.ActiveModLoadout.PrimaryMod.ModId;
 
 	private static bool TryReadEnvelope(string savePath, out LocalSaveEnvelope? envelope, out LocalSaveReadFailureReason failureReason)
 	{
@@ -247,6 +299,9 @@ public sealed class LocalSaveStore
 					$"Save file envelope version mismatch: {rawEnvelope.Version}, supported 1..{LocalSaveEnvelope.CurrentVersion}. Path: {absolutePath}");
 				return Fail(out envelope, out failureReason, LocalSaveReadFailureReason.EnvelopeVersionMismatch);
 			}
+
+			if (ForeignPrimary(rawEnvelope.Mods))
+				return Fail(out envelope, out failureReason, LocalSaveReadFailureReason.PrimaryGameMismatch);
 
 			if (rawEnvelope.SaveGame.Version is < SaveGame.MinSupportedVersion or > SaveGame.CurrentVersion)
 			{

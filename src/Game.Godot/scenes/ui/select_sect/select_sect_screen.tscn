@@ -67,11 +67,12 @@ scale = Vector2(0.36806536, 0.36806536)
 [node name="SectNameLabel" type="Label" parent="ContentRoot" unique_id=543866879]
 unique_name_in_owner = true
 layout_mode = 0
-offset_left = 833.0
-offset_top = 164.0
-offset_right = 1073.0
+offset_left = 510.0
+offset_top = 157.0
+offset_right = 1410.0
 offset_bottom = 259.0
-theme_override_colors/font_color = Color(1, 1, 0, 1)
+horizontal_alignment = 1
+theme_override_colors/font_color = Color(0.51, 0.14, 0.09, 1)
 theme_override_font_sizes/font_size = 80
 text = "听潮门"
 
@@ -106,80 +107,90 @@ offset_bottom = 975.0
 texture_normal = ExtResource("7_ack")
 stretch_mode = 5
 
-[node name="VBoxContainer" type="VBoxContainer" parent="ContentRoot" unique_id=909666036]
+[node name="Facts" type="ScrollContainer" parent="ContentRoot"]
 layout_mode = 0
 offset_left = 609.0
 offset_top = 256.0
 offset_right = 1558.0
-offset_bottom = 526.0
+offset_bottom = 548.0
+horizontal_scroll_mode = 0
+focus_mode = 2
+
+[node name="VBoxContainer" type="VBoxContainer" parent="ContentRoot/Facts" unique_id=909666036]
+layout_mode = 2
+size_flags_horizontal = 3
 theme_override_constants/separation = 5
 
-[node name="HBoxContainer" type="HBoxContainer" parent="ContentRoot/VBoxContainer" unique_id=700249577]
+[node name="HBoxContainer" type="HBoxContainer" parent="ContentRoot/Facts/VBoxContainer" unique_id=700249577]
 layout_mode = 2
 
-[node name="Label" type="Label" parent="ContentRoot/VBoxContainer/HBoxContainer" unique_id=1729669086]
+[node name="Label" type="Label" parent="ContentRoot/Facts/VBoxContainer/HBoxContainer" unique_id=1729669086]
 layout_mode = 2
-theme_override_font_sizes/font_size = 45
+theme_override_colors/font_color = Color(0.16, 0.12, 0.09, 1)
+theme_override_font_sizes/font_size = 40
 text = "师父："
 
-[node name="MasterLabel" type="Label" parent="ContentRoot/VBoxContainer/HBoxContainer" unique_id=1932898279]
+[node name="MasterLabel" type="Label" parent="ContentRoot/Facts/VBoxContainer/HBoxContainer" unique_id=1932898279]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(720, 0)
+size_flags_horizontal = 3
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0, 0, 1)
-theme_override_font_sizes/font_size = 45
+theme_override_colors/font_color = Color(0.51, 0.14, 0.09, 1)
+theme_override_font_sizes/font_size = 40
 text = "沈行舟"
 autowrap_mode = 3
 
-[node name="HBoxContainer2" type="HBoxContainer" parent="ContentRoot/VBoxContainer" unique_id=1856156656]
+[node name="HBoxContainer2" type="HBoxContainer" parent="ContentRoot/Facts/VBoxContainer" unique_id=1856156656]
 layout_mode = 2
 
-[node name="Label2" type="Label" parent="ContentRoot/VBoxContainer/HBoxContainer2" unique_id=687010651]
+[node name="Label2" type="Label" parent="ContentRoot/Facts/VBoxContainer/HBoxContainer2" unique_id=687010651]
 layout_mode = 2
 size_flags_vertical = 0
-theme_override_font_sizes/font_size = 45
+theme_override_colors/font_color = Color(0.16, 0.12, 0.09, 1)
+theme_override_font_sizes/font_size = 40
 text = "顶级武学："
 
-[node name="TopSkillLabel" type="Label" parent="ContentRoot/VBoxContainer/HBoxContainer2" unique_id=1973202449]
+[node name="TopSkillLabel" type="Label" parent="ContentRoot/Facts/VBoxContainer/HBoxContainer2" unique_id=1973202449]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(720, 0)
+size_flags_horizontal = 3
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 1, 0, 1)
-theme_override_font_sizes/font_size = 45
+theme_override_colors/font_color = Color(0.51, 0.14, 0.09, 1)
+theme_override_font_sizes/font_size = 40
 text = "归帆掌法、渡水剑法"
 autowrap_mode = 3
 
-[node name="HBoxContainer3" type="HBoxContainer" parent="ContentRoot/VBoxContainer" unique_id=1988068930]
+[node name="HBoxContainer3" type="HBoxContainer" parent="ContentRoot/Facts/VBoxContainer" unique_id=1988068930]
 layout_mode = 2
 
-[node name="Label3" type="Label" parent="ContentRoot/VBoxContainer/HBoxContainer3" unique_id=1815888113]
+[node name="Label3" type="Label" parent="ContentRoot/Facts/VBoxContainer/HBoxContainer3" unique_id=1815888113]
 layout_mode = 2
-theme_override_font_sizes/font_size = 45
+theme_override_colors/font_color = Color(0.16, 0.12, 0.09, 1)
+theme_override_font_sizes/font_size = 40
 text = "主修："
 
-[node name="MajorLabel" type="Label" parent="ContentRoot/VBoxContainer/HBoxContainer3" unique_id=697728043]
+[node name="MajorLabel" type="Label" parent="ContentRoot/Facts/VBoxContainer/HBoxContainer3" unique_id=697728043]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(720, 0)
+size_flags_horizontal = 3
 layout_mode = 2
 theme_override_colors/font_color = Color(0.5019608, 0, 0.5019608, 1)
-theme_override_font_sizes/font_size = 45
+theme_override_font_sizes/font_size = 40
 text = "拳、剑"
 autowrap_mode = 3
 
-[node name="HBoxContainer4" type="HBoxContainer" parent="ContentRoot/VBoxContainer" unique_id=1744246036]
+[node name="HBoxContainer4" type="HBoxContainer" parent="ContentRoot/Facts/VBoxContainer" unique_id=1744246036]
 layout_mode = 2
 
-[node name="Label4" type="Label" parent="ContentRoot/VBoxContainer/HBoxContainer4" unique_id=59371549]
+[node name="Label4" type="Label" parent="ContentRoot/Facts/VBoxContainer/HBoxContainer4" unique_id=59371549]
 layout_mode = 2
-theme_override_font_sizes/font_size = 45
+theme_override_colors/font_color = Color(0.16, 0.12, 0.09, 1)
+theme_override_font_sizes/font_size = 40
 text = "门派特点："
 
-[node name="FeatureLabel" type="Label" parent="ContentRoot/VBoxContainer/HBoxContainer4" unique_id=768250130]
+[node name="FeatureLabel" type="Label" parent="ContentRoot/Facts/VBoxContainer/HBoxContainer4" unique_id=768250130]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(720, 0)
+size_flags_horizontal = 3
 layout_mode = 2
-theme_override_colors/font_color = Color(0, 1, 1, 1)
-theme_override_font_sizes/font_size = 45
+theme_override_colors/font_color = Color(0.06, 0.23, 0.21, 1)
+theme_override_font_sizes/font_size = 40
 text = "顶级武学"
 autowrap_mode = 3
 
@@ -189,6 +200,7 @@ offset_left = 303.0
 offset_top = 562.0
 offset_right = 1597.0
 offset_bottom = 851.0
+focus_mode = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_08y17")
 
 [node name="DescLabel" type="Label" parent="ContentRoot/ScrollContainer" unique_id=785071198]

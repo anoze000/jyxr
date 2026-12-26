@@ -79,22 +79,63 @@ public sealed class GameExpressionEnvironment
     public GameExpressionEnvironment(GameSession session)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
-        _functions = new ExpressionFunctionRegistryBuilder()
+        _functions = BuildFunctions(session, StoryExecutionContext.Empty);
+    }
+
+    private static ExpressionFunctionRegistry BuildFunctions(GameSession session, StoryExecutionContext context)
+    {
+        var builder = new ExpressionFunctionRegistryBuilder()
             .AddLibrary(new CoreExpressionFunctions())
             .AddLibrary(new InventoryQueryFunctions(session))
             .AddLibrary(new AdventureQueryFunctions(session))
             .AddLibrary(new MapQueryFunctions(session))
             .AddLibrary(new StoryQueryFunctions(session))
             .AddLibrary(new PartyCharacterQueryFunctions(session))
-            .AddLibrary(new RandomQueryFunctions(session))
-            .Build();
+            .AddLibrary(new RandomQueryFunctions(session));
+        if (session.Capabilities.Enabled.Contains(Mods.ModCapabilities.ReadingConditions))
+            builder.AddLibrary(new StoryConditionQueries(session, context));
+        if (session.Capabilities.Enabled.Contains(Mods.ModCapabilities.DataConstants))
+            builder.AddLibrary(new ConstantQueryFunctions(session.ContentRepository.Constants));
+        if (session.Capabilities.Enabled.Contains(Mods.ModCapabilities.ScopedState))
+            builder.AddLibrary(new ModStateCommands(session));
+        if (session.Capabilities.Enabled.Contains(Mods.ModCapabilities.Mastery))
+            builder.AddLibrary(new MasteryQueries(session));
+        if (session.Capabilities.Enabled.Contains(Mods.ModCapabilities.Companions))
+            builder.AddLibrary(new CompanionsQueries(session));
+        if (session.Capabilities.UsesRewards)
+            builder.AddLibrary(new BattleRewardQueries(session));
+        if (session.Capabilities.Enabled.Contains(Mods.ModCapabilities.Payments))
+            builder.AddLibrary(new PaymentsQueries(session));
+        if (session.Capabilities.Enabled.Contains(Mods.ModCapabilities.Growth))
+            builder.AddLibrary(new GrowthQueries(session));
+        if (session.Capabilities.Enabled.Contains(Mods.ModCapabilities.Foundation))
+            builder.AddLibrary(new FoundationCommands(session));
+        if (session.Capabilities.Enabled.Contains(Mods.ModCapabilities.SkillSources))
+            builder.AddLibrary(new InstanceSourceCommands(session));
+        if (session.Capabilities.Enabled.Contains(Mods.ModCapabilities.StoryFlow))
+            builder.AddLibrary(new StoryTaskQueries(session));
+        if (session.Capabilities.Enabled.Contains(Mods.ModCapabilities.RuleTables))
+            builder.AddLibrary(new TableQueries(session));
+        if (session.Capabilities.Enabled.Contains(Mods.ModCapabilities.RuleContext))
+            builder.AddLibrary(new RuleContextCommands(session));
+        if (session.Capabilities.Enabled.Contains(Mods.ModCapabilities.ProfileQueries))
+            builder.AddLibrary(new SkillRecordQueries(session));
+        if (session.Capabilities.PulseOwners.Count > 0)
+            builder.AddLibrary(new PulseQueries(session));
+        if (session.Capabilities.Enabled.Contains(Mods.ModCapabilities.NpcMemories))
+            builder.AddLibrary(new NpcMemoryCommands(session));
+        if (session.Capabilities.Enabled.Contains(Mods.ModCapabilities.Encounters))
+            builder.AddLibrary(new EncounterQueries(session));
+        return builder.Build();
     }
 
     public ExpressionEnvironment Create(StoryExecutionContext? context = null)
     {
         context ??= StoryExecutionContext.Empty;
         GameExpressionSymbols.ValidateDynamicVariables(_session.State, context);
-        return new ExpressionEnvironment(new GameExpressionVariableResolver(_session, context), _functions);
+        var functions = context.Variables.Count > 0 && _session.Capabilities.Enabled.Contains(Mods.ModCapabilities.ReadingConditions)
+            ? BuildFunctions(_session, context) : _functions;
+        return new ExpressionEnvironment(new GameExpressionVariableResolver(_session, context), functions);
     }
 }
 
@@ -121,6 +162,10 @@ internal sealed class InventoryQueryFunctions
 
 internal sealed class AdventureQueryFunctions
 {
+    [ExpressionFunction("has_capability")]
+    public bool HasCapability(string id, string minVersion = "1.0") =>
+        id != Mods.ModCapabilities.Translation && _session.Capabilities.Supports(id, minVersion);
+
     private readonly GameSession _session;
     public AdventureQueryFunctions(GameSession session) => _session = session;
 

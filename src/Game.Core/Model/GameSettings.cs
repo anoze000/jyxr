@@ -2,6 +2,7 @@
 
 public sealed class GameSettings
 {
+    public Definitions.CheckDisclosure CheckDetail { get; set; } = Definitions.CheckDisclosure.Band;
     public bool AutoSave { get; set; } = true;
     public bool DialogueTypewriterEnabled { get; set; } = true;
     public bool ShowBattleBoard { get; set; } = true;

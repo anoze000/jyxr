@@ -1,6 +1,7 @@
 using Game.Application;
 using Game.Core.Model;
 using Game.Godot.Resources;
+using Game.Godot.UI;
 using Godot;
 
 namespace Game.Godot.Map;
@@ -33,6 +34,8 @@ public partial class LargeMapView : Control
 	private Vector2 _mousePressPosition;
 	private Vector2 _previousMousePosition;
 	private LargeMapMarker? _mousePressedMarker;
+	private Func<bool>? _mouseCurrent;
+	private Func<bool>? _touchCurrent;
 	private TouchGestureState _touchState;
 	private Vector2 _touchPressPosition;
 	private LargeMapMarker? _touchPressedMarker;
@@ -77,7 +80,7 @@ public partial class LargeMapView : Control
 		_tooltipMarker is not null &&
 		GodotObject.IsInstanceValid(_tooltipMarker) &&
 		!string.IsNullOrWhiteSpace(forText)
-			? MapEntityTooltip.Create(TooltipScene, forText)
+			? MapEntityTooltip.Create(TooltipScene, forText, _tooltipMarker.Location)
 			: null;
 
 	public override void _GuiInput(InputEvent @event)
@@ -111,8 +114,7 @@ public partial class LargeMapView : Control
 		}
 
 		ResetInputState();
-		SetBackground(result.Map.Picture);
-		SetHeroPortrait();
+		RefreshImages(result.Map.Picture);
 		ClearChildren(_locations);
 
 		foreach (var location in result.Locations)
@@ -209,8 +211,9 @@ public partial class LargeMapView : Control
 		_tooltipMarker = null;
 	}
 
-	private void SetBackground(string? resourceId)
+	internal void RefreshImages(string? resourceId)
 	{
+		SetHeroPortrait();
 		var texture = AssetResolver.LoadTexture(resourceId);
 		_background.Texture = texture;
 		_background.Visible = texture is not null;
@@ -228,6 +231,7 @@ public partial class LargeMapView : Control
 
 	private void OnResized()
 	{
+		ResetInputState();
 		_transform.Resize(Size);
 		ApplyVisualTransform();
 	}
@@ -315,6 +319,7 @@ public partial class LargeMapView : Control
 				return true;
 			}
 
+			_mousePressedMarker = null;
 			var factor = mouseButton.ButtonIndex == MouseButton.WheelUp
 				? MouseWheelZoomStep
 				: 1f / MouseWheelZoomStep;
@@ -335,6 +340,7 @@ public partial class LargeMapView : Control
 			_mousePressPosition = position;
 			_previousMousePosition = position;
 			_mousePressedMarker = FindMarkerAt(position);
+			_mouseCurrent = _mousePressedMarker == null ? null : JianghuBook.Capture(this);
 
 			return true;
 		}
@@ -344,7 +350,8 @@ public partial class LargeMapView : Control
 			return false;
 		}
 
-		if (!_mouseDragging && _mousePressedMarker is { } marker && marker == FindMarkerAt(position))
+		if (!_mouseDragging && _mousePressedMarker is { } marker && marker == FindMarkerAt(position) &&
+			_mouseCurrent?.Invoke() == true)
 		{
 			ActivateMarker(marker);
 		}
@@ -401,6 +408,7 @@ public partial class LargeMapView : Control
 				_touchState = TouchGestureState.PendingTap;
 				_touchPressPosition = position;
 				_touchPressedMarker = FindMarkerAt(position);
+				_touchCurrent = _touchPressedMarker == null ? null : JianghuBook.Capture(this);
 			}
 			else
 			{
@@ -423,7 +431,7 @@ public partial class LargeMapView : Control
 			_touchState == TouchGestureState.PendingTap &&
 			position.DistanceTo(_touchPressPosition) < DragThreshold &&
 			_touchPressedMarker is not null &&
-			_touchPressedMarker == releasedMarker;
+			_touchPressedMarker == releasedMarker && _touchCurrent?.Invoke() == true;
 
 		var wasPinching = _touchState == TouchGestureState.Pinching;
 		_touches.Remove(touch.Index);

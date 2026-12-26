@@ -28,7 +28,14 @@ public sealed class WaitingTimelineState : BattleFlowState
 		}
 
 		var actingUnit = context.ActingUnit ?? context.AdvanceTimelineToNextAction();
-		if (actingUnit.Team == context.PlayerTeam && !context.IsAutoBattleEnabled)
+		if (actingUnit == null)
+		{
+			if (!context.TryGetBattleResult(out isWin))
+				throw new InvalidOperationException("时间轴未返回行动者或终局。");
+			await machine.TransitionAsync(new BattleEndedState(isWin));
+			return;
+		}
+		if (machine.IsManual(actingUnit))
 		{
 			context.AppendTurnLog(actingUnit, isAutomated: false);
 			await machine.TransitionAsync(new SelectingMoveState());
@@ -63,6 +70,8 @@ public abstract class InteractiveBattleFlowState : BattleFlowState
 
 	public override Task EnterAsync(BattleFlowStateMachine machine)
 	{
+		if (machine.Context.ActingUnit is { } actor && !machine.IsManual(actor))
+			return machine.TakeOverAsync(actor);
 		machine.Context.CommitBattleStateToView(Interaction);
 		return Task.CompletedTask;
 	}
@@ -71,8 +80,10 @@ public abstract class InteractiveBattleFlowState : BattleFlowState
 	{
 		var context = machine.Context;
 		var actingUnit = context.ActingUnit;
-		if (actingUnit is null || actingUnit.Team != context.PlayerTeam || context.IsSurrenderRequested)
+		if (actingUnit is not { IsAlive: true } || context.IsSurrenderRequested) return;
+		if (!machine.IsManual(actingUnit))
 		{
+			await machine.TakeOverAsync(actingUnit);
 			return;
 		}
 
@@ -88,7 +99,7 @@ public abstract class InteractiveBattleFlowState : BattleFlowState
 				await machine.TransitionAsync(new SelectingSkillTargetState(skill));
 				break;
 			case BattleUiIntent.OpenItems:
-				if (BattleItemTargeting.CheckAny(context.State, actingUnit) is { } failure)
+				if (BattleItemTargeting.CheckAny(context.State, actingUnit, context.InventoryEntries) is { } failure)
 				{
 					context.ShowCommandFailure(failure);
 					return;
@@ -145,22 +156,6 @@ public abstract class InteractiveBattleFlowState : BattleFlowState
 			failureState,
 			moveState));
 	}
-
-	protected static async Task<IBattleFlowState> ResolvePostMoveStateAsync(
-		IBattleFlowContext context,
-		BattleUnit actingUnit)
-	{
-		if (context.IsAutoBattleEnabled)
-		{
-			await context.RollbackMoveAsync(actingUnit);
-			return new WaitingTimelineState();
-		}
-
-		var defaultSkill = context.ResolveDefaultSkill(actingUnit);
-		return defaultSkill is null
-			? new UnitActingState()
-			: new SelectingSkillTargetState(defaultSkill);
-	}
 }
 
 public sealed class SelectingMoveState : InteractiveBattleFlowState
@@ -185,7 +180,7 @@ public sealed class SelectingMoveState : InteractiveBattleFlowState
 		await machine.TransitionAsync(new PresentingActionState(
 			this,
 			context => context.ExecuteMoveAsync(actingUnit, position),
-			context => ResolvePostMoveStateAsync(context, actingUnit)));
+			_ => Task.FromResult(machine.ManualSelection(actingUnit, confirmed: true))));
 	}
 }
 
@@ -254,15 +249,24 @@ public sealed class SelectingItemState(IBattleFlowState returnState) : BattleFlo
 		BattleFlowStateKind.UnitActing,
 		BattleFlowStateKind.SelectingSkillTarget,
 		BattleFlowStateKind.SelectingItemTarget,
+		BattleFlowStateKind.WaitingTimeline,
 		BattleFlowStateKind.BattleEnded);
 
 	public override async Task EnterAsync(BattleFlowStateMachine machine)
 	{
-		machine.Context.CommitBattleStateToView(Interaction);
-		var item = await machine.Context.ShowItemPanelAsync();
-		if (machine.Context.IsSurrenderRequested)
+		var context = machine.Context;
+		var key = context.ActingUnit is { } actor ? machine.Capture(actor) : (BattleFlowStateMachine.DecisionKey?)null;
+		context.CommitBattleStateToView(Interaction);
+		var item = await context.ShowItemPanelAsync();
+		if (!machine.MayContinue(this)) return;
+		if (context.TryGetBattleResult(out var isWin))
 		{
-			await machine.TransitionAsync(new BattleEndedState(isWin: false));
+			await machine.TransitionAsync(new BattleEndedState(isWin));
+			return;
+		}
+		if (key is { } issued && !machine.IsCurrent(issued))
+		{
+			await machine.TransitionAsync(issued.SameAction(context) ? returnState : new WaitingTimelineState());
 			return;
 		}
 
@@ -276,25 +280,38 @@ public sealed class SelectingItemTargetState(
 	InventoryEntry item,
 	IBattleFlowState returnState) : InteractiveBattleFlowState
 {
+	private BattleItemPlan? _hover;
 	public InventoryEntry Item { get; } = item ?? throw new ArgumentNullException(nameof(item));
 	public override BattleFlowStateKind Kind => BattleFlowStateKind.SelectingItemTarget;
 	public override BattleInteractionState Interaction => new(
 		Kind,
 		InteractiveCapabilities,
-		SelectedItem: Item);
+		SelectedItem: Item,
+		HoveredPosition: _hover?.Center);
 
 	protected override async Task HandleInteractiveIntentAsync(
 		BattleFlowStateMachine machine,
 		BattleUnit actingUnit,
 		BattleUiIntent intent)
 	{
-		if (intent is not BattleUiIntent.ActivateCell(var position) ||
-			machine.Context.State.GetUnitAt(position) is not { } target)
+		var state = machine.Context.State;
+		if (intent is BattleUiIntent.HoverCell(var hovered))
 		{
+			if (_hover?.Center == hovered) return;
+			_hover = hovered is { } cell ? BattleItemTargeting.Plan(state, actingUnit, Item.Definition, cell) : null;
+			machine.Context.RenderInteraction(Interaction);
 			return;
 		}
-
-		if (machine.Context.ExecuteItem(actingUnit, Item, target.Id))
+		if (intent is not BattleUiIntent.ActivateCell(var position)) return;
+		if (Item.Definition.Access?.Area == null && state.GetUnitAt(position) == null)
+		{
+			if (BattleItemTargeting.Centers(state, actingUnit, Item.Definition).Contains(position))
+				await machine.TransitionAsync(new SelectingItemState(returnState));
+			return;
+		}
+		var plan = _hover?.Center == position ? _hover : BattleItemTargeting.Plan(state, actingUnit, Item.Definition, position);
+		_hover = null;
+		if (machine.Context.ExecuteItem(actingUnit, Item, plan))
 		{
 			await machine.TransitionAsync(new WaitingTimelineState());
 		}
@@ -340,20 +357,23 @@ public sealed class PresentingActionState(
 	public override async Task EnterAsync(BattleFlowStateMachine machine)
 	{
 		var context = machine.Context;
+		var pending = context.State?.CurrentAction;
+		var serial = context.State?.ActionSerial;
 		context.BeginActionPresentation(Interaction);
-		if (!await execute(context))
-		{
-			await machine.TransitionAsync(failureState);
-			return;
-		}
-
+		var success = await execute(context);
+		if (!machine.MayContinue(this)) return;
 		if (context.TryGetBattleResult(out var isWin))
 		{
 			await machine.TransitionAsync(new BattleEndedState(isWin));
 			return;
 		}
-
-		await machine.TransitionAsync(await resolveSuccessState(context));
+		if (context.State?.ActionSerial != serial ||
+			pending != null && context.State?.CurrentAction is { } current && !ReferenceEquals(pending, current))
+		{
+			await machine.TransitionAsync(new WaitingTimelineState());
+			return;
+		}
+		await machine.TransitionAsync(success ? await resolveSuccessState(context) : failureState);
 	}
 }
 
@@ -371,6 +391,9 @@ public sealed class AutomatedTurnState(
 	public override BattleInteractionState Interaction => ViewState;
 	public override IReadOnlySet<BattleFlowStateKind> AllowedTransitions { get; } = Transitions(
 		BattleFlowStateKind.PresentingAction,
+		BattleFlowStateKind.SelectingMove,
+		BattleFlowStateKind.UnitActing,
+		BattleFlowStateKind.SelectingSkillTarget,
 		BattleFlowStateKind.WaitingTimeline,
 		BattleFlowStateKind.BattleEnded);
 
@@ -378,51 +401,134 @@ public sealed class AutomatedTurnState(
 	{
 		var context = machine.Context;
 		context.CommitBattleStateToView(Interaction);
-		var actingUnit = context.ActingUnit ??
-			throw new InvalidOperationException("Automated turn has no acting unit.");
-		var turnPlan = plan ?? context.DecideAutomatedTurn(actingUnit);
-
-		if (!movementCompleted && turnPlan.MoveDestination != actingUnit.Position)
+		if (context.TryGetBattleResult(out var isWin))
 		{
-			await machine.TransitionAsync(new PresentingActionState(
-				new AutomatedTurnState(turnPlan, movementCompleted: true, mainActionAttempted),
-				flow => flow.ExecuteMoveAsync(actingUnit, turnPlan.MoveDestination),
-				flow => Task.FromResult(ResolveAfterAutomatedMove(flow, actingUnit, turnPlan))));
+			await machine.TransitionAsync(new BattleEndedState(isWin));
+			return;
+		}
+		var actor = context.ActingUnit ?? throw new InvalidOperationException("Automated turn has no acting unit.");
+		var key = machine.Capture(actor);
+		if (plan == null && context.State.Control?.WaitFrame == true)
+		{
+			await context.WaitForDecisionAsync();
+			if (!machine.MayContinue(this)) return;
+			if (context.TryGetBattleResult(out isWin))
+			{
+				await machine.TransitionAsync(new BattleEndedState(isWin));
+				return;
+			}
+			if (!key.SameAction(context))
+			{
+				await machine.TransitionAsync(new WaitingTimelineState());
+				return;
+			}
+			key = machine.Capture(actor);
+		}
+
+		if (machine.IsManual(actor))
+		{
+			await machine.TransitionAsync(machine.ManualSelection(actor));
+			return;
+		}
+		if (!machine.IsCurrent(key)) return;
+		var turn = plan ?? context.DecideAutomatedTurn(actor);
+		if (!machine.IsCurrent(key) || turn.UnitId != actor.Id)
+		{
+			await machine.TransitionAsync(new WaitingTimelineState());
 			return;
 		}
 
-		if (!mainActionAttempted &&
-			turnPlan.MainAction.Kind == BattleMainActionKind.CastSkill &&
-			turnPlan.MainAction.TargetPosition is { } targetPosition &&
-			context.ResolveSkill(actingUnit, turnPlan.MainAction.SkillId) is { } skill)
+		if (context.State.Candidates != null)
+		{
+			if (!mainActionAttempted && !BattleCandidatePlanner.IsCurrent(context.Engine, context.State, turn,
+				context.InventoryEntries))
+			{
+				// At most one fresh choice. Arrival has already consumed this turn's move.
+				turn = context.DecideAutomatedTurn(actor);
+				if (!machine.IsCurrent(key))
+				{
+					if (machine.MayContinue(this)) await machine.TransitionAsync(new WaitingTimelineState());
+					return;
+				}
+				if (turn.UnitId != actor.Id ||
+					!BattleCandidatePlanner.IsCurrent(context.Engine, context.State, turn, context.InventoryEntries))
+					mainActionAttempted = true;
+			}
+			if (mainActionAttempted || movementCompleted && turn.MoveDestination != actor.Position)
+				turn = BattleCandidatePlanner.Fallback(context.State, actor);
+		}
+
+		if (!movementCompleted && turn.MoveDestination != actor.Position)
+		{
+			var originalTarget = TargetAt(context.State, turn);
+			await machine.TransitionAsync(new PresentingActionState(
+				new AutomatedTurnState(turn, movementCompleted: true, mainActionAttempted: true),
+				flow => flow.ExecuteMoveAsync(actor, turn.MoveDestination),
+				_ => Task.FromResult(AfterMove(machine, key, turn, originalTarget))));
+			return;
+		}
+
+		if (context.State.Candidates != null && turn.MainAction.Kind == BattleMainActionKind.End)
 		{
 			await machine.TransitionAsync(new PresentingActionState(
-				new AutomatedTurnState(turnPlan, movementCompleted: true, mainActionAttempted: true),
-				flow => flow.ExecuteSkillAsync(actingUnit, skill, targetPosition),
+				new WaitingTimelineState(), flow => Task.FromResult(flow.ExecuteEndAction(actor)),
+				_ => Task.FromResult<IBattleFlowState>(new WaitingTimelineState())));
+			return;
+		}
+
+		if (!mainActionAttempted && turn.MoveDestination == actor.Position &&
+			turn.MainAction.Kind == BattleMainActionKind.UseItem && context.State.Candidates != null &&
+			turn.MainAction.TargetPosition is { } center && turn.Snapshot?.Item is { } item)
+		{
+			var use = BattleItemTargeting.Plan(context.State, actor, item.Definition, center);
+			await machine.TransitionAsync(new PresentingActionState(
+				new AutomatedTurnState(turn, movementCompleted: true, mainActionAttempted: true),
+				flow => Task.FromResult(flow.ExecuteItem(actor, item, use)),
+				_ => Task.FromResult<IBattleFlowState>(new WaitingTimelineState())));
+			return;
+		}
+
+		if (!mainActionAttempted && turn.MoveDestination == actor.Position &&
+			turn.MainAction.Kind == BattleMainActionKind.CastSkill &&
+			turn.MainAction.TargetPosition is { } target &&
+			(turn.Snapshot?.Skill ?? context.ResolveSkill(actor, turn.MainAction.SkillId)) is { } skill)
+		{
+			await machine.TransitionAsync(new PresentingActionState(
+				new AutomatedTurnState(turn, movementCompleted: true, mainActionAttempted: true),
+				flow => flow.ExecuteSkillAsync(actor, skill, target),
 				_ => Task.FromResult<IBattleFlowState>(new WaitingTimelineState())));
 			return;
 		}
 
 		await machine.TransitionAsync(new PresentingActionState(
 			new WaitingTimelineState(),
-			flow => flow.ExecuteRestAsync(actingUnit),
+			flow => flow.ExecuteRestAsync(actor),
 			_ => Task.FromResult<IBattleFlowState>(new WaitingTimelineState())));
 	}
 
-	private static IBattleFlowState ResolveAfterAutomatedMove(
-		IBattleFlowContext context,
-		BattleUnit actingUnit,
-		BattleTurnPlan turnPlan)
+	private static (BattleUnit? Unit, long Life, int Team) TargetAt(BattleState state, BattleTurnPlan turn)
 	{
-		if (actingUnit.Team == context.PlayerTeam && !context.IsAutoBattleEnabled)
-		{
-			var defaultSkill = context.ResolveDefaultSkill(actingUnit);
-			return defaultSkill is null
-				? new UnitActingState()
-				: new SelectingSkillTargetState(defaultSkill);
-		}
+		if (turn.MainAction.TargetPosition is not { } cell || state.GetUnitAt(cell) is not { } unit)
+			return default;
+		return (unit, unit.LifeGeneration, unit.Team);
+	}
 
-		return new AutomatedTurnState(turnPlan, movementCompleted: true);
+	private static IBattleFlowState AfterMove(BattleFlowStateMachine machine,
+		BattleFlowStateMachine.DecisionKey issued, BattleTurnPlan turn,
+		(BattleUnit? Unit, long Life, int Team) originalTarget)
+	{
+		if (!issued.SameAction(machine.Context)) return new WaitingTimelineState();
+		if (machine.IsManual(issued.Unit)) return machine.ManualSelection(issued.Unit);
+		// A second toggle, new phase or change of side invalidates the old plan, not the move.
+		// A guard or a new enemy can change the best choice even if the original target is still legal.
+		if (turn.Assessment != null || issued.State.StrategyFor(issued.Unit) != null)
+			return new AutomatedTurnState(movementCompleted: true);
+		return machine.IsCurrent(issued) && issued.Unit.Position == turn.MoveDestination &&
+			(issued.State.Candidates != null
+				? turn.MainAction.Kind is BattleMainActionKind.CastSkill or BattleMainActionKind.UseItem
+				: TargetAt(issued.State, turn) == originalTarget)
+			? new AutomatedTurnState(turn, movementCompleted: true)
+			: new AutomatedTurnState(movementCompleted: true);
 	}
 }
 

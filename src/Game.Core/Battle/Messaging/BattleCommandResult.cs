@@ -49,6 +49,10 @@ public enum BattleCommandFailureReason
     DestinationUnreachable,
     MovementRollbackAfterMainAction,
     TimelineAdvanceLimitReached,
+    NoItemRecipients,
+    ItemUnavailable,
+    InvalidRuleState,
+    BattleEnded,
 }
 
 public sealed record BattleActionResult(

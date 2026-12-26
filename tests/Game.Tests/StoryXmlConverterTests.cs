@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using System.Xml.Linq;
 using Game.StoryDsl;
 using Game.Tools.StoryXml;
@@ -313,6 +314,69 @@ public sealed class StoryXmlConverterCommandTests : IDisposable
 
         Assert.Equal(0, Run(input, output));
         Assert.Equal("# 测试\n主角：你好\n", File.ReadAllText(output));
+    }
+
+    [Theory]
+    [InlineData("true", 36)]
+    [InlineData("false", 13)]
+    public void Compose_FirstSegmentControlsAllAppendsAndOnlyItsResultSurvives(string allow, int expected)
+    {
+        var total = 0;
+        foreach (var count in new[] { 13, 12, 11 })
+        {
+            var row = new XElement("story", new XAttribute("name", "问路"),
+                new XAttribute("allowAppend", count == 13 ? allow : "false"));
+            for (var i = 0; i < count; i++)
+                row.Add(new XElement("action", new XAttribute("type", "DIALOG"),
+                    new XAttribute("value", $"旅人#路标{++total}")));
+            row.Add(new XElement("result", new XAttribute("type", "story"),
+                new XAttribute("value", count == 13 ? "归程" : "被舍弃的结果")));
+            Write($"{count}.xml", new XElement("root", row).ToString());
+        }
+        Write("first.json", """[{"id":"问路","path":"first"}]""");
+        Write("second.json", """[{"id":"问路","path":"later"}]""");
+        var plan = Write("plan.json", """
+            {"story":"appendActions","resource":"first","externalStories":["归程"],"sources":[
+              {"kind":"story","file":"13.xml"},{"kind":"story","file":"12.xml"},
+              {"kind":"story","file":"11.xml"},{"kind":"resource","file":"first.json"},
+              {"kind":"resource","file":"second.json"}]}
+            """);
+        var output = Path.Combine(_directory, "out");
+        Assert.Equal(0, Run("--compose", plan, output));
+        var lines = File.ReadAllLines(Path.Combine(output, "combined.story"));
+        Assert.Equal("# 问路", lines[0]);
+        Assert.Equal(Enumerable.Range(1, expected).Select(n => $"旅人：路标{n}"), lines[1..^1]);
+        Assert.Equal("jump 归程", lines[^1]);
+        using var resources = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "resources.json")));
+        Assert.Equal("first", Assert.Single(resources.RootElement.EnumerateArray()).GetProperty("path").GetString());
+        using var report = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "decisions.json")));
+        Assert.Equal(2, report.RootElement.EnumerateArray().Sum(r => r.GetProperty("discardedResults").GetInt32()));
+        Assert.Equal(36 - expected, report.RootElement.EnumerateArray().Sum(r => r.GetProperty("discardedActions").GetInt32()));
+        Assert.Equal(1, Run("--compose", plan, output));
+    }
+
+    [Fact]
+    public void Compose_DuplicatesAndMissingReferencesFailWithoutPublishingThenLastCanReplace()
+    {
+        Write("one.xml", ValidXml);
+        Write("two.xml", """<root><story name="测试"><result type="story" value="缺失目标"/></story></root>""");
+        var plan = Write("sources.json", """
+            {"sources":[{"kind":"story","file":"one.xml"},{"kind":"story","file":"two.xml"}]}
+            """);
+        var output = Path.Combine(_directory, "out");
+        Assert.Equal(1, Run("--compose", plan, output));
+        Assert.False(Directory.Exists(output));
+        File.WriteAllText(plan, """
+            {"story":"last","sources":[{"kind":"story","file":"one.xml"},{"kind":"story","file":"two.xml"}]}
+            """);
+        using var error = new StringWriter();
+        Assert.Equal(1, StoryXmlConverterCommand.Run(["--compose", plan, output], TextWriter.Null, error));
+        Assert.Contains("two.xml", error.ToString());
+        Assert.Contains("缺失目标", error.ToString());
+        Assert.False(Directory.Exists(output));
+        Write("two.xml", ValidXml.Replace("你好", "再会", StringComparison.Ordinal));
+        Assert.Equal(0, Run("--compose", plan, output));
+        Assert.Equal("# 测试\n主角：再会\n", File.ReadAllText(Path.Combine(output, "combined.story")));
     }
 
     private string Write(string name, string content)

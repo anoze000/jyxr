@@ -1,3 +1,4 @@
+using Game.Core.Definitions;
 using Game.Core.Model;
 
 namespace Game.Application;
@@ -18,31 +19,33 @@ public static class ClockFormatter
         "九",
     ];
 
-    public static string FormatDateCn(ClockState clock)
+    public static string FormatDateCn(ClockState clock) => FormatDate(clock, default);
+    public static string FormatDateTimeCn(ClockState clock) => FormatDateTime(clock, default);
+    public static string FormatLogPrefixCn(ClockState clock) => FormatLogPrefix(clock, default);
+    public static string FormatTimeSlotCn(TimeSlot timeSlot) => FormatTimeSlot(timeSlot, default);
+
+    public static string FormatDate(ClockState clock, DataText display)
     {
         ArgumentNullException.ThrowIfNull(clock);
-        return $"江湖{FormatPositiveIntegerCn(clock.Year)}年{FormatPositiveIntegerCn(clock.Month)}月{FormatPositiveIntegerCn(clock.Day)}日";
+        return display.Ui("clock.date", FormatPositiveInteger(clock.Year, display),
+            FormatPositiveIntegerCn(clock.Month), FormatPositiveIntegerCn(clock.Day));
     }
 
-    public static string FormatDateTimeCn(ClockState clock)
-    {
-        ArgumentNullException.ThrowIfNull(clock);
-        return $"{FormatDateCn(clock)} {FormatTimeSlotCn(clock.TimeSlot)}";
-    }
+    public static string FormatTimeSlot(TimeSlot slot, DataText display) =>
+        display.Ui("clock.hour", slot.ToChineseBranch());
 
-    public static string FormatLogPrefixCn(ClockState clock)
-    {
-        ArgumentNullException.ThrowIfNull(clock);
-        return $"{FormatDateCn(clock)}，{FormatTimeSlotCn(clock.TimeSlot)}";
-    }
+    public static string FormatDateTime(ClockState clock, DataText display) =>
+        display.Ui("clock.date_time", FormatDate(clock, display), FormatTimeSlot(clock.TimeSlot, display));
 
-    public static string FormatTimeSlotCn(TimeSlot timeSlot) => $"{timeSlot.ToChineseBranch()}时";
+    public static string FormatLogPrefix(ClockState clock, DataText display) =>
+        display.Ui("clock.log", FormatDate(clock, display), FormatTimeSlot(clock.TimeSlot, display));
 
-    private static string FormatPositiveIntegerCn(int value)
+    public static string FormatPositiveIntegerCn(int value) => FormatPositiveInteger(value, default);
+
+    public static string FormatPositiveInteger(int value, DataText display)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
 
-        var groupUnits = new[] { string.Empty, "万", "亿" };
         var groups = new List<int>();
         var remaining = value;
         while (remaining > 0)
@@ -69,7 +72,7 @@ public static class ClockFormatter
             }
 
             result += FormatIntegerGroupCn(group, isLeadingGroup);
-            result += groupUnits[i];
+            if (i > 0) result += display.Ui(i == 1 ? "clock.ten_thousand" : "clock.hundred_million");
             pendingZero = false;
         }
 

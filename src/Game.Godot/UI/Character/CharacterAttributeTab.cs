@@ -53,8 +53,31 @@ public partial class CharacterAttributeTab : Control
 
 	public override void _Ready()
 	{
+		void Localize()
+		{
+			GetNode<Label>("Columns/Column1/Names/QuanzhangName").Text = Game.Display.Ui("stat.quanzhang");
+			GetNode<Label>("Columns/Column1/Names/JianfaName").Text = Game.Display.Ui("stat.jianfa");
+			GetNode<Label>("Columns/Column1/Names/DaofaName").Text = Game.Display.Ui("stat.daofa");
+			GetNode<Label>("Columns/Column1/Names/QimenName").Text = Game.Display.Ui("stat.qimen");
+			GetNode<Label>("Columns/Column2/Names/BiliName").Text = Game.Display.Ui("stat.bili");
+			GetNode<Label>("Columns/Column2/Names/ShenfaName").Text = Game.Display.Ui("stat.shenfa");
+			GetNode<Label>("Columns/Column2/Names/WuxingName").Text = Game.Display.Ui("stat.wuxing");
+			GetNode<Label>("Columns/Column3/Names/FuyuanName").Text = Game.Display.Ui("stat.fuyuan");
+			GetNode<Label>("Columns/Column3/Names/GenguName").Text = Game.Display.Ui("stat.gengu");
+			GetNode<Label>("Columns/Column3/Names/DingliName").Text = Game.Display.Ui("stat.dingli");
+			GetNode<Label>("AssignStatWidget/HBoxContainer/AddBiliButton/Label").Text = Game.Display.Ui("stat.bili");
+			GetNode<Label>("AssignStatWidget/HBoxContainer/AddShenfaButton/Label").Text = Game.Display.Ui("stat.shenfa");
+			GetNode<Label>("AssignStatWidget/HBoxContainer/AddWuxingButton/Label").Text = Game.Display.Ui("stat.wuxing");
+			GetNode<Label>("AssignStatWidget/HBoxContainer/AddFuyuanButton/Label").Text = Game.Display.Ui("panel.assign_fortune");
+			GetNode<Label>("AssignStatWidget/HBoxContainer/AddGenguButton/Label").Text = Game.Display.Ui("stat.gengu");
+			GetNode<Label>("AssignStatWidget/HBoxContainer/AddDingliButton/Label").Text = Game.Display.Ui("stat.dingli");
+		}
+		Localize();
+		Game.OnLanguageChanged(this, Localize);
 		_addPointButton = GetNode<JyButton>("%AddPointButton");
 		_pointLabel = GetNode<Label>("%PointLabel");
+		JianghuBook.LabelStyle(_pointLabel, true);
+		_pointLabel.AddThemeFontSizeOverride("font_size", 36);
 		_assignStatWidget = GetNode<Control>("%AssignStatWidget");
 		_assignStatCloseButton = GetNode<JyButton>("%CloseButton");
 
@@ -74,6 +97,7 @@ public partial class CharacterAttributeTab : Control
 	public void Setup(CharacterInstance character)
 	{
 		ArgumentNullException.ThrowIfNull(character);
+		if (_characterId != character.Id) HideAssignStatWidget();
 		_characterId = character.Id;
 		_pointLabel.Text = character.UnspentStatPoints.ToString(CultureInfo.InvariantCulture);
 		_addPointButton.Disabled = IsReadOnly || character.UnspentStatPoints <= 0;
@@ -88,7 +112,7 @@ public partial class CharacterAttributeTab : Control
 			var label = GetNode<Label>($"%{nodeName}");
 			var baseValue = character.GetBaseStat(statType);
 			var finalValue = Mathf.RoundToInt(character.GetStat(statType));
-			label.Text = $"{baseValue}(+{finalValue - baseValue})";
+			label.Text = $"{baseValue}({finalValue - baseValue:+0;-0;0})";
 		}
 	}
 
@@ -104,7 +128,7 @@ public partial class CharacterAttributeTab : Control
 
 	private void OnAssignStatButtonPressed(StatType statType)
 	{
-		if (IsReadOnly)
+		if (IsReadOnly || !_assignStatWidget.IsVisibleInTree())
 		{
 			return;
 		}

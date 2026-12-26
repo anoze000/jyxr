@@ -10,6 +10,16 @@ public static class UserSettingsApplier
 	private const int DefaultViewportWidth = 1920;
 	private const int DefaultViewportHeight = 1080;
 
+	internal static void Validate(UserSettingsRecord settings)
+	{
+		foreach (var name in new[] { BgmBusName, SfxBusName })
+			if (AudioServer.GetBusIndex(name) < 0)
+				throw new InvalidOperationException($"音频总线不存在：{name}");
+		if (Game.IsDesktopPlatform && !Enum.IsDefined(settings.WindowDisplayMode))
+			throw new InvalidOperationException("窗口模式无效。");
+		_ = ResolveContentScaleSize(settings.ScreenAspectMode);
+	}
+
 	public static void Apply(UserSettingsRecord settings, UserSettingsRecord? previous = null)
 	{
 		ArgumentNullException.ThrowIfNull(settings);
@@ -17,13 +27,20 @@ public static class UserSettingsApplier
 		if (Game.IsInitialized)
 		{
 			Game.Settings.AutoSave = settings.AutoSave;
+			if (previous == null || previous.Reading != settings.Reading)
+				Game.Settings.CheckDetail = (settings.Reading ?? global::Game.Presentation.Reading.ReadingPreferences.Default).Detail;
 			Game.Settings.DialogueTypewriterEnabled = settings.DialogueTypewriterEnabled;
 			Game.Settings.ShowBattleBoard = settings.ShowBattleBoard;
 			Game.Settings.LargeMapMovementAnimationEnabled = settings.LargeMapMovementAnimationEnabled;
 		}
 
-		if (previous?.MusicEnabled != settings.MusicEnabled) ApplyBusEnabled(BgmBusName, settings.MusicEnabled);
-		if (previous?.SfxEnabled != settings.SfxEnabled) ApplyBusEnabled(SfxBusName, settings.SfxEnabled);
+		if (previous?.MusicEnabled != settings.MusicEnabled)
+			ApplyBusEnabled(BgmBusName, settings.MusicEnabled && !(Game.IsInitialized && Game.Audio.MuteForFocus));
+		if (previous?.SfxEnabled != settings.SfxEnabled)
+		{
+			ApplyBusEnabled(SfxBusName, settings.SfxEnabled);
+			if (!settings.SfxEnabled && Game.IsInitialized) Game.Audio.StopBoundSounds();
+		}
 		if (Game.IsDesktopPlatform && previous?.WindowDisplayMode != settings.WindowDisplayMode)
 		{
 			ApplyWindowDisplayMode(settings.WindowDisplayMode);

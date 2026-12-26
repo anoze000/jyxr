@@ -1,4 +1,5 @@
 using Game.Application;
+using Game.Application.Formatters;
 using Game.Core.Definitions;
 using Game.Godot.Resources;
 using Godot;
@@ -10,7 +11,7 @@ internal static class MapEntityPresentation
 	private const string OverflowResourceTag = "map-marker-overflow";
 
 	public static string ResolveLocationName(MapLocationDefinition location) =>
-		location.Name ?? AssetResolver.ResolveCharacterName(location.Id);
+		InfoPanelFormatter.LocationName(Game.State, Game.ContentRepository, Game.Display, location, location.Id);
 
 	public static MapEntityAvatarPresentation ResolveAvatar(
 		Texture2D? defaultTexture,
@@ -56,33 +57,37 @@ internal static class MapEntityPresentation
 	public static string BuildTooltipText(
 		MapObjectState location)
 	{
-		var description = !string.IsNullOrWhiteSpace(location.Event?.Description)
-			? location.Event.Description
-			: location.Location.Description ?? string.Empty;
+		var text = Description(location);
+		if (!Game.Session.Reminders.Enabled ||
+			Game.Session.Reminders.ForLocation(location, Game.TextLanguage) is not { } notice) return text;
+		string message = notice.Text.Replace("[", "[lb]", StringComparison.Ordinal);
+		return text + "\n[color=" + (notice.Late ? "#ffb09b" : "#ffe1a3") + "]" + message + "[/color]";
+	}
+
+	private static string Description(MapObjectState location)
+	{
+		if (Game.ContentRepository.Panels.Has(InfoPage.Map))
+		{
+			if (!location.IsCurrent(Game.State)) return string.Empty;
+			var font = UI.LocaleFonts.Live.DefaultFont;
+			var formatter = new RuleTextFormatter(Game.ContentRepository.Texts, Game.TextLanguage,
+				c => UI.ReadingTypography.Supports(font, c));
+			var rows = new InfoPanelFormatter(Game.State, Game.ContentRepository, formatter).Map(
+				location, location.Location.Id,
+				Game.MapService.PreviewInteractionConsumedTimeSlots(location));
+			return string.Join("\n", rows.Select(r => r.Text.Replace("[", "[lb]", StringComparison.Ordinal)));
+		}
+		var description = Game.Display.Description(location.Location, location.Event);
 		var consumedTimeSlots = Game.MapService.PreviewInteractionConsumedTimeSlots(location);
 		if (consumedTimeSlots <= 0)
 		{
 			return description;
 		}
 
-		var costLine = $"[color=red]耗时：{FormatConsumedTimeSlots(consumedTimeSlots)}[/color]";
+		var costLine = $"[color=red]{Game.Display.Ui("hud.travel", InfoPanelFormatter.FormatTravel(consumedTimeSlots, Game.Display))}[/color]";
 		return string.IsNullOrWhiteSpace(description)
 			? costLine
 			: $"{description}\n{costLine}";
-	}
-
-	private static string FormatConsumedTimeSlots(int timeSlots)
-	{
-		var days = timeSlots / 12;
-		var remainingTimeSlots = timeSlots % 12;
-		if (days <= 0)
-		{
-			return $"{remainingTimeSlots}个时辰";
-		}
-
-		return remainingTimeSlots <= 0
-			? $"{days}天"
-			: $"{days}天{remainingTimeSlots}个时辰";
 	}
 }
 

@@ -12,6 +12,71 @@ namespace Game.Tests;
 public sealed class ShopServiceTests
 {
     [Fact]
+    public void PriceConfirmation_RejectsChangedWalletEvenAfterRefundAndConsumesOnlyOnce()
+    {
+        var herb = CreateItem("herb", price: 30);
+        var shop = CreateShop("market", new ShopProductDefinition
+        {
+            Id = "discount", Reward = new ItemRewardDefinition { ItemId = herb.Id }, Price = 8, MaxClaims = 1,
+        });
+        var session = CreateSession([herb], [shop], silver: 40);
+        using var visit = session.ShopService.BeginVisit(shop.Id);
+        var product = Assert.Single(session.ShopService.Open(shop.Id).Products);
+        var stale = visit.QuoteProduct(product);
+        session.State.Currency.SpendSilver(1);
+        session.State.Currency.AddSilver(1);
+        Assert.False(stale().Success);
+        Assert.False(session.State.Inventory.ContainsStack(herb));
+        var buy = visit.QuoteProduct(product);
+        Assert.True(buy().Success);
+        Assert.False(buy().Success);
+        Assert.False(visit.QuoteProduct(product)().Success);
+        Assert.Equal(32, session.State.Currency.Silver);
+        Assert.Equal(0, Assert.Single(session.ShopService.Open(shop.Id).Products).RemainingClaims);
+    }
+
+    [Fact]
+    public void PriceConfirmation_RejectsSameStockInNewPeriodAndSupportsPremiumView()
+    {
+        var herb = CreateItem("herb", price: 30);
+        var shop = CreateShop("market", new ShopProductDefinition
+        {
+            Id = "offer", Reward = new ItemRewardDefinition { ItemId = herb.Id },
+            Price = 10, PremiumPrice = 2, MaxClaims = 3, RefreshDays = 1,
+        });
+        var session = CreateSession([herb], [shop], silver: 20, yuanbao: 5);
+        using var visit = session.ShopService.BeginVisit(shop.Id);
+        ShopProductView Premium() => Assert.Single(session.ShopService.Open(shop.Id).Products) with { Price = null };
+        var old = Premium();
+        session.State.Clock.AdvanceDays(1);
+        Assert.False(visit.QuoteProduct(old)().Success);
+        Assert.True(visit.QuoteProduct(Premium())().Success);
+        Assert.Equal(20, session.State.Currency.Silver);
+        Assert.Equal(3, session.Profile.Yuanbao);
+    }
+
+    [Fact]
+    public void TransferConfirmation_BindsToEntryRevisionAndVisit()
+    {
+        var herb = CreateItem("herb", price: 30);
+        var shop = CreateShop("market") with { EnableBuyback = true };
+        var session = CreateSession([herb], [shop], silver: 0);
+        using var visit = session.ShopService.BeginVisit(shop.Id);
+        var stack = session.State.Inventory.AddItem(herb, 2);
+        var old = visit.QuoteEntry(stack, false);
+        session.State.Inventory.AddItem(herb, 1);
+        Assert.False(old().Success);
+        var sell = visit.QuoteEntry(stack, false);
+        Assert.True(sell().Success);
+        Assert.False(sell().Success);
+        var buyBack = visit.QuoteEntry(Assert.Single(visit.BuybackEntries), true);
+        using var next = session.ShopService.BeginVisit(shop.Id);
+        Assert.False(buyBack().Success);
+        Assert.Equal(15, session.State.Currency.Silver);
+        Assert.Equal(2, stack.Quantity);
+    }
+
+    [Fact]
     public void PeriodicStock_RefreshesOnCalendarBoundaryAndSurvivesReload()
     {
         var herb = CreateItem("herb", price: 5);

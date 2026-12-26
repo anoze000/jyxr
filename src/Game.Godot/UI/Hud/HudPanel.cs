@@ -10,6 +10,7 @@ namespace Game.Godot.UI;
 
 public partial class HudPanel : Control
 {
+	private string? _language;
 	private Label _mapLabel = null!;
 	private Label _dateTimeLabel = null!;
 	private Label _silverLabel = null!;
@@ -36,6 +37,18 @@ public partial class HudPanel : Control
 		_logButton = GetNode<JyButton>("%LogButton");
 		_systemButton = GetNode<JyButton>("%SystemButton");
 
+		var bar = GetNode<Control>("TopBar");
+		bar.MouseFilter = MouseFilterEnum.Ignore;
+		foreach (var decoration in bar.GetChildren().OfType<TextureRect>()) decoration.MouseFilter = MouseFilterEnum.Ignore;
+		bar.GetNode<Panel>("ShadowPanel").MouseFilter = MouseFilterEnum.Ignore;
+		GetNode<TextureRect>("BottomRight/MenueButtonGroup/Frame").MouseFilter = MouseFilterEnum.Ignore;
+		JianghuTheme.Caption(_mapLabel, 34, true);
+		JianghuTheme.Caption(_dateTimeLabel, 28);
+		foreach (var currency in new[] { _silverLabel, _goldLabel })
+		{
+			JianghuTheme.Caption(currency, 26);
+			currency.ThemeTypeVariation = JianghuTheme.Number;
+		}
 		_heroButton.Pressed += OnHeroButtonPressed;
 		_teamButton.Pressed += OnTeamButtonPressed;
 		_backpackButton.Pressed += () => UIRoot.Instance.ShowInventoryPanel();
@@ -50,11 +63,23 @@ public partial class HudPanel : Control
 			return;
 		}
 
+		if (_language != Game.TextLanguage)
+		{
+			_language = Game.TextLanguage;
+			GetNode<Control>("TopBar").Theme = JianghuTheme.Create(Presentation.Reading.VisualArea.Battle, null, _language);
+		}
+		_heroButton.TooltipText = Game.Display.Ui("panel.player");
+		_backpackButton.TooltipText = Game.Display.Ui("panel.item");
+		_logButton.TooltipText = Game.Display.Ui("panel.journal");
+		_teamButton.TooltipText = Game.Display.Ui("panel.party");
+		_systemButton.TooltipText = Game.Display.Ui("panel.system");
 		_mapLabel.Text = ResolveCurrentMapName();
-		_dateTimeLabel.Text = ClockFormatter.FormatDateTimeCn(Game.State.Clock);
+		_dateTimeLabel.Text = ClockFormatter.FormatDateTime(Game.State.Clock, Game.Display);
 		_silverLabel.Text = Game.State.Currency.Silver.ToString(CultureInfo.InvariantCulture);
 		_goldLabel.Text = Game.Profile.Yuanbao.ToString(CultureInfo.InvariantCulture);
-		_runInfo.TooltipText = BuildAdventureInfoTooltip(Game.State.Adventure);
+		_runInfo.TooltipText = string.Join('\n', ResolveCurrentMapName(), _dateTimeLabel.Text,
+			$"{Game.Display.Ui("panel.silver")} {_silverLabel.Text}    {Game.Display.Ui("panel.gold")} {_goldLabel.Text}",
+			BuildAdventureInfoTooltip(Game.State.Adventure));
 		_heroBox.SetAvatarTexture(ResolveHeroPortrait());
 	}
 
@@ -72,7 +97,7 @@ public partial class HudPanel : Control
 
 		if (Game.ContentRepository.TryGetMap(mapId, out var map))
 		{
-			return map.Name;
+			return Game.Display.Name(map);
 		}
 
 		Game.Logger.Warning($"HUD map definition is missing: {mapId}");
@@ -99,5 +124,5 @@ public partial class HudPanel : Control
 	}
 
 	private static string BuildAdventureInfoTooltip(AdventureState adventure) =>
-		$"当前难度：{GameDifficultyFormatter.FormatNameCn(adventure.Difficulty)}\n当前周目：{adventure.Round}";
+		Game.Display.Ui("hud.difficulty", GameDifficultyFormatter.FormatNameCn(adventure.Difficulty, Game.Display), adventure.Round);
 }

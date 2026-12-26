@@ -19,6 +19,11 @@ internal static class BattleRageGainResolver
             chance += 0.15d;
         }
 
+        if (state.IsForecast && chance is > 0 and < 1)
+        {
+            if (unit.Rage < BattleUnit.MaxRage) state.DeferRage(unit);
+            return;
+        }
         if (!Probability.RollChance(random, chance))
         {
             return;

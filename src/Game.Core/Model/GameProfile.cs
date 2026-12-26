@@ -10,6 +10,11 @@ public sealed class GameProfile
     public IReadOnlyDictionary<string, int> SkillMaxLevelBonuses => _skillMaxLevelBonuses;
     public IReadOnlyCollection<string> ConsumedSkillMaxLevelKeys => _consumedSkillMaxLevelKeys;
 
+    public IReadOnlyList<Persistence.ModValueRecord>? ModValues { get; private set; }
+
+    public void SetModValues(IReadOnlyList<Persistence.ModValueRecord>? values) =>
+        ModValues = values is { Count: > 0 } ? Array.AsReadOnly(values.ToArray()) : null;
+
     public int DeathCount { get; private set; }
 
     public int KillCount { get; private set; }
@@ -22,6 +27,27 @@ public sealed class GameProfile
 
     public int ZhenlongqijuLevel { get; private set; }
 
+    public Persistence.RewardLedger Rewards { get; } = new();
+
+    private Dictionary<string, Guid>? _payments;
+    public bool HasPayment(string key) => _payments?.ContainsKey(key) == true;
+    public IReadOnlyDictionary<string, Guid>? PaymentSnapshot() =>
+        _payments is { Count: > 0 } ? new Dictionary<string,Guid>(_payments, StringComparer.Ordinal) : null;
+
+    public void RegisterPayment(string key, Guid stamp)
+    {
+        if (string.IsNullOrWhiteSpace(key) || key != key.Trim() || stamp == Guid.Empty ||
+            !(_payments ??= new(StringComparer.Ordinal)).TryAdd(key,stamp))
+            throw new InvalidDataException("付款凭据键缺失、重复或无效。");
+    }
+
+    public void ReversePayment(string key, Guid stamp)
+    {
+        if (_payments == null || _payments.GetValueOrDefault(key) != stamp || !_payments.Remove(key))
+            throw new InvalidOperationException("付款凭据已变化。");
+    }
+
+    public long YuanbaoRevision { get; private set; }
     public int Yuanbao { get; private set; }
 
     public long TotalPlayTimeSeconds { get; private set; }
@@ -132,6 +158,7 @@ public sealed class GameProfile
     {
         ArgumentOutOfRangeException.ThrowIfNegative(amount);
         Yuanbao = checked(Yuanbao + amount);
+        if (amount > 0) YuanbaoRevision++;
     }
 
     public void SpendYuanbao(int amount)
@@ -143,6 +170,7 @@ public sealed class GameProfile
         }
 
         Yuanbao -= amount;
+        if (amount > 0) YuanbaoRevision++;
     }
 
     public bool CanSpendYuanbao(int amount)
@@ -154,6 +182,7 @@ public sealed class GameProfile
     public void SetYuanbao(int amount)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(amount);
+        if (Yuanbao != amount) YuanbaoRevision++;
         Yuanbao = amount;
     }
 

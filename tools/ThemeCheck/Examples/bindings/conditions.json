@@ -1,0 +1,5 @@
+[
+  {"id":"selected","contexts":["game"],"when":"input_bool('hasSelection')"},
+  {"id":"ready","contexts":["game"],"when":"input_bool('canBuy')"},
+  {"id":"alive","contexts":["game"],"when":"input_number('hp') > 0"}
+]

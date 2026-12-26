@@ -1,0 +1,5 @@
+Ma Shan Zheng Regular, Version 2.003
+Copyright 2018 The MaShanZheng Project Authors (https://github.com/googlefonts/mashanzheng)
+Distributed unmodified under the SIL Open Font License, Version 1.1 (see OFL.txt).
+https://raw.githubusercontent.com/google/fonts/main/ofl/mashanzheng/MaShanZheng-Regular.ttf
+SHA256: 6d2546bb189c732a8ca29af9e22457b152387d158aa459e4ac2ce1e51788b7fb

@@ -1,0 +1,12 @@
+{
+  "version": "1.0",
+  "policy": { "default": "simple:book100:ink" },
+  "themes": [
+    { "version": "1.0", "kind": "simple", "scope": "game", "id": "ink",
+      "styles": { "dialogue.body": { "normal": { "textColor": "#ffd291", "fontSize": 29 } },
+                  "choice": { "normal": { "textColor": "#ffd291" } } } },
+    { "version": "1.0", "kind": "simple", "scope": "game", "id": "lake",
+      "styles": { "dialogue.body": { "normal": { "textColor": "#bdeedf", "fontSize": 37 } },
+                  "choice": { "normal": { "textColor": "#bdeedf" } } } }
+  ]
+}

@@ -33,6 +33,10 @@ public enum StoryOutcome
 
 public readonly record struct StoryCommandResult(string? JumpTarget, StoryOutcome? Outcome = null)
 {
+    // A durable task boundary exits the script without marking the interrupted segments complete.
+    public bool Suspended { get; init; }
+    public static StoryCommandResult Suspend() => new(null) { Suspended = true };
+
     public static StoryCommandResult None { get; } = new(null);
 
     public static StoryCommandResult End(StoryOutcome outcome) => new(null, outcome);
@@ -87,7 +91,13 @@ public sealed record ChoiceOption(
 
 public sealed record BattleStep(
     string BattleId,
-    IReadOnlyDictionary<BattleOutcome, IReadOnlyList<StoryStep>> Outcomes) : StoryStep;
+    IReadOnlyDictionary<BattleOutcome, IReadOnlyList<StoryStep>> Outcomes) : StoryStep
+{
+    public bool IsEntry { get; init; }
+    public ParsedExpression? CountOverride { get; init; }
+    public ParsedExpression? FirstEntry { get; init; }
+    public string? ResultVariable { get; init; }
+}
 
 // Map actions point to story segments; inline battle blocks contain steps instead.
 public sealed record BattleEncounterDefinition(string BattleId, string WinStoryId, string LoseStoryId)
@@ -115,4 +125,7 @@ public enum BattleOutcome
     Win,
     Lose,
     Timeout,
+    Cancel,
+    Draw,
+    Surrender,
 }

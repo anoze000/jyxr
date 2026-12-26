@@ -12,6 +12,8 @@ public sealed record BattleSkillCastInfo(
     string? ScreenEffectAnimationId,
     string? AudioId)
 {
+    public BattleCastSource? Source { get; init; }
+
     public static BattleSkillCastInfo Create(SkillInstance baseSkill, SkillInstance resolvedSkill)
     {
         ArgumentNullException.ThrowIfNull(baseSkill);

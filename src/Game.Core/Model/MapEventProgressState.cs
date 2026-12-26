@@ -6,6 +6,14 @@ public sealed class MapEventProgressState
 {
     private readonly HashSet<MapEventKey> _completedEvents = [];
 
+    private readonly HashSet<string> _shared = new(StringComparer.Ordinal);
+    public bool HasShared(string key) => _shared.Contains(key);
+    public void MarkShared(string key)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        _shared.Add(key);
+    }
+
     public IReadOnlyCollection<MapEventKey> CompletedEvents => _completedEvents;
 
     public static MapEventProgressState Restore(MapEventProgressRecord record)
@@ -21,6 +29,9 @@ public sealed class MapEventProgressState
                 completedEvent.EventId));
         }
 
+        foreach (var key in record.Shared ?? [])
+            if (string.IsNullOrWhiteSpace(key) || !state._shared.Add(key))
+                throw new InvalidDataException($"共享事件键无效或重复：{key}。");
         return state;
     }
 
@@ -43,7 +54,10 @@ public sealed class MapEventProgressState
                 key.MapId,
                 key.LocationId,
                 key.EventId))
-            .ToArray());
+            .ToArray())
+        {
+            Shared = _shared.Count == 0 ? null : _shared.Order(StringComparer.Ordinal).ToArray(),
+        };
 
     private static MapEventKey CreateKey(string mapId, string locationId, string eventId)
     {

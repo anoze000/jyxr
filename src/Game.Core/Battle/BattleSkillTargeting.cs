@@ -31,6 +31,23 @@ public static class BattleSkillTargeting
         return ApplyBlindPenalty(source, impactSize);
     }
 
+    public static IEnumerable<GridPosition> Centers(BattleState state, BattleUnit actor, SkillInstance skill,
+        GridPosition origin, int castSize)
+    {
+        var centers = CastTargets(origin, castSize, skill.CanCastAtSelf, state.Grid);
+        if (SkillSpace.For(skill) is not { } space) return centers;
+        return centers.Where(center => BattleSpace.AllowsCenter(state, actor, origin, center, space.Policy));
+    }
+
+    public static IEnumerable<GridPosition> Impact(BattleState state, SkillInstance skill, GridPosition origin,
+        GridPosition center, int size, BattleFacing facing)
+    {
+        if (SkillSpace.For(skill) is { } space)
+            return BattleSpace.Cells(state.Grid, origin, center, skill.ImpactType, size, facing, space.Policy);
+        return BattleEngine.EnumerateImpactPositions(origin, center, skill.ImpactType, size, facing, state.Grid)
+            .Where(state.Grid.Contains);
+    }
+
     public static IReadOnlyList<BattleUnit> ResolveEffectiveTargets(
         BattleState state,
         BattleUnit source,
@@ -52,9 +69,16 @@ public static class BattleSkillTargeting
         BattleState state,
         BattleUnit source,
         BattleUnit target,
-        SkillInstance skill)
+        SkillInstance skill, SkillSpace? selected = null)
     {
         if (target == source && !skill.CanImpactSelf) return false;
+        if ((selected ?? SkillSpace.For(skill)) is { Side: not TargetSide.Default } space)
+            return space.Side switch
+            {
+                TargetSide.Self => target == source,
+                TargetSide.Enemies => BattleState.AreEnemies(source, target),
+                _ => !BattleState.AreEnemies(source, target)
+            };
         if (skill is LegendSkillInstance)
         {
             return BattleState.AreEnemies(source, target);

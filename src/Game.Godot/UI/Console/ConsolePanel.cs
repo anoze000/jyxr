@@ -27,8 +27,20 @@ public partial class ConsolePanel : JyPanel
 			return;
 		}
 
-		AppendConsoleLine("系统", "命令行执行剧本指令，当前不支持 jump。");
-		AppendConsoleLine("系统", "示例：item 道口烧鸡 / log \"踏入江湖\"");
+		JianghuBook.LabelStyle(GetNode<Label>("ContentRoot/ConsoleTitle"), true);
+		JianghuBook.LabelStyle(GetNode<Label>("ContentRoot/ConsoleSubtitle"));
+		JianghuBook.Open(this, "console", Presentation.Reading.VisualArea.Journal);
+		void Localize()
+		{
+			GetNode<Label>("ContentRoot/ConsoleTitle").Text = Game.Display.Ui("console.heading");
+			GetNode<Label>("ContentRoot/ConsoleSubtitle").Text = Game.Display.Ui("console.caption");
+			_consoleInput.PlaceholderText = Game.Display.Ui("console.input");
+			_executeButton.Text = Game.Display.Ui("console.run");
+		}
+		Localize();
+		Game.OnLanguageChanged(this, Localize);
+		AppendConsoleLine(Game.Display.Ui("panel.system"), Game.Display.Ui("console.help"));
+		AppendConsoleLine(Game.Display.Ui("panel.system"), Game.Display.Ui("console.example", "item 道口烧鸡 / log \"踏入江湖\""));
 		if (!Game.IsMobilePlatform)
 		{
 			_consoleInput.CallDeferred(Control.MethodName.GrabFocus);
@@ -44,7 +56,7 @@ public partial class ConsolePanel : JyPanel
 		var commandLine = text.Trim();
 		if (string.IsNullOrWhiteSpace(commandLine))
 		{
-			AppendConsoleLine("控制台", "请输入有效指令。");
+			AppendConsoleLine(Game.Display.Ui("console.title"), Game.Display.Ui("console.empty"));
 			return;
 		}
 
@@ -54,12 +66,12 @@ public partial class ConsolePanel : JyPanel
 			await Game.StoryService.CommandLine.ExecuteAsync(commandLine);
 			if (!owner.IsAlive(this)) return;
 			_consoleInput.Clear();
-			AppendConsoleLine("控制台", $"已执行剧本指令：{commandLine}");
+			AppendConsoleLine(Game.Display.Ui("console.title"), Game.Display.Ui("console.executed", commandLine));
 		}
 		catch (Exception exception)
 		{
 			Game.Logger.Error($"Console command failed: {commandLine}", exception);
-			if (owner.IsAlive(this)) AppendConsoleLine("错误", exception.Message);
+			if (owner.IsAlive(this)) AppendConsoleLine(Game.Display.Ui("console.error"), exception.Message);
 		}
 	}
 
@@ -70,7 +82,7 @@ public partial class ConsolePanel : JyPanel
 			return;
 		}
 
-		_consoleLines.Add($"[color=#513523]{source}[/color]  {message}");
+		_consoleLines.Add($"【{source}】  {message}");
 		while (_consoleLines.Count > MaxConsoleLineCount)
 		{
 			_consoleLines.RemoveAt(0);

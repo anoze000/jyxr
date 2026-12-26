@@ -5,13 +5,33 @@ using Game.Core.Model.Skills;
 
 namespace Game.Core.Model.Character;
 
-public sealed class CharacterInstance
+public sealed partial class CharacterInstance
 {
     public const int MaxBattleRage = 6;
 
     public required string Id { get; init; }
     public required CharacterDefinition Definition { get; init; }
-    public required string Name { get; set; }
+    // Only creation or accepting an untouched definition default proves origin. Every later write,
+    // including typing the default name verbatim, is a literal unless explicitly sourced.
+    public required string Name
+    {
+        get;
+        set { field = value; UsesDefinitionName = false; BattleNameSource = null; }
+    }
+    public bool UsesDefinitionName { get; internal set; }
+    public void UseDefinitionName()
+    {
+        Name = Definition.Name;
+        UsesDefinitionName = true;
+    }
+    public BattleRandomParticipantDefinition? BattleNameSource { get; private set; }
+
+    public void ApplyBattleName(BattleRandomParticipantDefinition slot)
+    {
+        if (string.IsNullOrWhiteSpace(slot.Name)) return;
+        Name = slot.Name.Trim();
+        BattleNameSource = slot;
+    }
     public string? Portrait { get; set; }
     public string? Model { get; set; }
     public string? GrowTemplateId { get; set; }
@@ -149,6 +169,7 @@ public sealed class CharacterInstance
         }
         else
         {
+            SkillExperienceProgression.Award(skill, level);
             skill.SetState(level, exp, active);
         }
 
@@ -239,6 +260,7 @@ public sealed class CharacterInstance
         }
         else
         {
+            SkillExperienceProgression.Award(skill, level);
             skill.SetState(level, exp);
         }
 
@@ -394,6 +416,12 @@ public sealed class CharacterInstance
         CurrentRage = Math.Clamp(rage, 0, MaxBattleRage);
     }
 
+    internal void RefillAfterSharedGrowth()
+    {
+        CurrentHp = ResolveMaxHp();
+        CurrentMp = ResolveMaxMp();
+    }
+
     public void RestoreBattleResources()
     {
         CurrentHp = ResolveMaxHp();
@@ -401,6 +429,54 @@ public sealed class CharacterInstance
         CurrentRage = 0;
         ResetSkillCooldowns();
     }
+
+    // Borrowed skills belong to this equip interval, never to the learned skill list.
+    private readonly Dictionary<string, SpecialSkillInstance> _borrowed = new(StringComparer.Ordinal);
+
+    public void GrantEquippedSkill(string equipmentId, SpecialSkillDefinition definition, int level)
+    {
+        var equipment = EquippedItems.Values.Single(e => e.Id == equipmentId);
+        equipment.GrantSkill(definition, level);
+        AttachSkill(equipment);
+    }
+
+    private void AttachSkill(EquipmentInstance item)
+    {
+        if (item.GrantedSkill is { } definition)
+            _borrowed.Add(item.Id, new SpecialSkillInstance(definition, this, true)
+            {
+                Level = item.GrantedLevel,
+                SourceEquipmentId = item.Id,
+            });
+    }
+
+    // Enumerate the actual sources; inspecting a loan never adds it to the learned list.
+    public IEnumerable<SkillInstance> InspectSkills()
+    {
+        foreach (var skill in GetBattleSpecialSkills()) yield return skill;
+        foreach (var art in ExternalSkills.Concat(BorrowedSkills()))
+        {
+            yield return art;
+            foreach (var form in art.GetFormSkills().Where(f => f.IsUnlocked)) yield return form;
+        }
+        foreach (var art in InternalSkills)
+        {
+            yield return art;
+            foreach (var form in art.GetFormSkills().Where(f => f.IsUnlocked)) yield return form;
+        }
+    }
+
+    public IReadOnlyList<SpecialSkillInstance> GetBattleSpecialSkills()
+    {
+        var native = NativeSpecialSkills();
+        return Definition.Rules is not { Derived.Count: > 0 } ? native : [.. native, .. DerivedSkills()];
+    }
+
+    private IReadOnlyList<SpecialSkillInstance> NativeSpecialSkills() =>
+        _borrowed.Count == 0 ? SpecialSkills : [.. SpecialSkills, .. EquippedItems.Values
+            .Where(e => _borrowed.ContainsKey(e.Id)).OrderBy(e => e.Definition.SlotType).Select(e => _borrowed[e.Id])];
+
+    public long EquipmentRevision { get; private set; }
 
     public void AddEquipmentInstance(EquipmentInstance equipmentInstance)
     {
@@ -415,6 +491,8 @@ public sealed class CharacterInstance
         }
 
         EquippedItems[equipmentInstance.Definition.SlotType] = equipmentInstance;
+        EquipmentRevision++;
+        AttachSkill(equipmentInstance);
     }
 
     public EquipmentInstance RemoveEquipment(EquipmentSlotType slotType)
@@ -424,6 +502,9 @@ public sealed class CharacterInstance
             throw new InvalidOperationException($"Equipment slot '{slotType}' is empty.");
         }
 
+        _borrowed.Remove(equipment.Id);
+        EquipmentRevision++;
+        RevokeEquipmentSource(equipment.Id);
         return equipment;
     }
 
@@ -485,7 +566,7 @@ public sealed class CharacterInstance
 
     public int GetBaseStat(StatType statType) => BaseStats.GetValueOrDefault(statType);
     public double GetStat(StatType statType) =>
-        GetBucket(Projection.Affixes.StatModifierBuckets, statType).Evaluate(GetBaseStat(statType));
+        ProjectStat(statType, Projection.Affixes, null, null);
 
     public double GetSkillBonusValue(string skillId, double baseValue = 0) =>
         GetBucket(Projection.Affixes.SkillModifierBuckets, skillId).Evaluate(baseValue);
@@ -518,10 +599,14 @@ public sealed class CharacterInstance
             skill.ResetBattleCooldown();
         }
 
-        foreach (var skill in SpecialSkills)
+        foreach (var skill in GetBattleSpecialSkills())
         {
             skill.ResetBattleCooldown();
         }
+        foreach (var loan in CachedLoans) loan.ResetBattleCooldown();
+        // A temporarily hidden rule may become active again in a later battle.
+        if (_derived != null)
+            foreach (var hidden in _derived.Values) hidden.ResetBattleCooldown();
     }
 
     public void ClampBattleResources()

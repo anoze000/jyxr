@@ -53,6 +53,9 @@ public sealed record MapEventDefinition
     [JsonConverter(typeof(Game.Core.Serialization.ParsedExpressionJsonConverter))]
     public ParsedExpression? When { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SharedCompletion { get; init; }
+
     public RepeatMode RepeatMode { get; init; } = RepeatMode.Infinite;
 
     public string? Image { get; init; }

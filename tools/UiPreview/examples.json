@@ -1,0 +1,21 @@
+[
+  { "page": "title" },
+  { "page": "launcher", "theme": "../ThemeCheck/Examples/launcher.json", "state": "hover", "control": "ThemeButton" },
+  { "page": "themes", "locale": "zh-Hant" },
+  { "page": "inventory", "sample": "empty" },
+  { "page": "inventory", "sample": "full", "theme": "../ThemeCheck/Examples/cascade.json" },
+  { "page": "roster", "locale": "zh-Hant" },
+  { "page": "dialogue", "sample": "long", "theme": "../ThemeCheck/Examples/cascade.json", "control": "SkipButton", "state": "disabled" },
+  { "page": "inspector", "locale": "zh-Hant", "width": 1600, "height": 900 },
+  { "page": "battle", "sample": "mixed", "theme": "../ThemeCheck/Examples/cascade.json" },
+  { "page": "battle", "sample": "healthy", "theme": "../ThemeCheck/Examples/cascade.json" },
+  { "page": "settings" },
+  { "page": "system", "locale": "zh-Hant", "width": 1280, "height": 720 },
+  { "page": "saves", "sample": "delete", "width": 960, "height": 540 },
+  { "page": "settlement", "sample": "loot" },
+  { "page": "defeat" },
+  { "page": "ending" },
+  { "page": "confirm", "sample": "danger", "locale": "zh-Hant" },
+  { "page": "hint" },
+  { "page": "toast" }
+]

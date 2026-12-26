@@ -14,8 +14,8 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 [application]
 
-config/name="金庸群侠传XR"
-config/description="金庸群侠传x Godot C# 重置版"
+config/name="JYXR"
+config/description="JYXR Runtime"
 config/version="1.1.0"
 run/main_scene="res://scenes/ui/mod_launcher/mod_launcher_panel.tscn"
 config/features=PackedStringArray("4.8", "C#")

@@ -27,6 +27,7 @@ public partial class LargeMapMarker : Control
 		_overflowAvatar = GetNode<OverflowTextureRect>("%OverflowAvatar");
 		_nameLabel = GetNode<Label>("%NameLabel");
 		_notice = GetNode<TextureRect>("%Notice");
+		Game.OnLanguageChanged(this, Refresh);
 		Refresh();
 	}
 

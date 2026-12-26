@@ -19,12 +19,14 @@ public static class CharacterMapper
             Id = id,
             Definition = definition,
             Name = definition.Name,
+            UsesDefinitionName = true,
             Portrait = definition.Portrait,
             Model = definition.Model,
             GrowTemplateId = definition.GrowTemplate
         };
         character.SetGender(definition.Gender);
         character.SetLevel(definition.Level);
+        character.InitializeGrowth();
         EnsureMinimumExperienceForCurrentLevel(character);
         CopyStats(definition.Stats, character.BaseStats);
 
@@ -69,15 +71,18 @@ public static class CharacterMapper
             Id = record.Id,
             Definition = contentRepository.GetCharacter(record.DefinitionId),
             Name = record.Name,
+            UsesDefinitionName = record.UsesDefinitionName,
             Portrait = record.Portrait,
             Model = record.Model,
             GrowTemplateId = record.GrowTemplateId,
         };
+        character.RestoreMarks(record.Marks);
         character.SetGender(record.Gender ?? character.Definition.Gender);
         character.SetAiType(record.AiType);
         
         character.SetLevel(record.Level);
         character.GrantExperience(record.Experience);
+        character.RestoreGrowth(record.Growth);
         character.SetUnspentStatPoints(record.UnspentStatPoints);
         CopyStats(record.BaseStats, character.BaseStats);
 
@@ -108,6 +113,18 @@ public static class CharacterMapper
                 Exp = skill.Exp,
             }));
 
+        static void CheckPlan(SkillInstance skill, string? id)
+        {
+            if (skill.Mastery?.Id != id || skill.Mastery is { } plan &&
+                (skill.Level > plan.MaxLevel || skill.Exp > plan.Cost(skill.Level) ||
+                skill.Level == plan.MaxLevel && !plan.KeepAtCap && skill.Exp > 0))
+                throw new InvalidDataException($"武学 {skill.Id} 方案、等级或经验无效。");
+        }
+        for (int i = 0; i < character.ExternalSkills.Count; i++)
+            CheckPlan(character.ExternalSkills[i], record.ExternalSkills[i].Mastery);
+        for (int i = 0; i < character.InternalSkills.Count; i++)
+            CheckPlan(character.InternalSkills[i], record.InternalSkills[i].Mastery);
+
         var equippedInternalSkill = record.InternalSkills.FirstOrDefault(skill => skill.Equipped);
         if (equippedInternalSkill is not null)
         {
@@ -116,7 +133,10 @@ public static class CharacterMapper
 
         foreach (var equipment in record.EquippedItems)
         {
-            character.AddEquipmentInstance(EquipmentMapper.FromRecord(equipment.Value, contentRepository));
+            var instance = EquipmentMapper.FromRecord(equipment.Value, contentRepository);
+            if ((instance.GrantedSkill != null || instance.Definition.Practice != null) && instance.Definition.SlotType != equipment.Key)
+                throw new InvalidDataException($"装备 {instance.Id} 的借招部位与定义不符。");
+            character.AddEquipmentInstance(instance);
         }
 
         character.RebuildSnapshot();
@@ -137,13 +157,18 @@ public static class CharacterMapper
             new Dictionary<StatType, int>(character.BaseStats),
             character.UnlockedTalents.Select(talent => talent.Id).ToList(),
             character.SpecialSkills.Select(skill => new SpecialSkillRecord(skill.Definition.Id, skill.IsActive)).ToList(),
-            character.ExternalSkills.Select(skill => new ExternalSkillRecord(skill.Definition.Id, skill.Level, skill.Exp, skill.IsActive, skill.DisabledFormSkillIds.ToList())).ToList(),
-            character.InternalSkills.Select(skill => new InternalSkillRecord(skill.Definition.Id, skill.Level, skill.Exp, skill.IsEquipped, skill.DisabledFormSkillIds.ToList())).ToList(),
+            character.ExternalSkills.Select(skill => new ExternalSkillRecord(skill.Definition.Id, skill.Level, skill.Exp, skill.IsActive, skill.DisabledFormSkillIds.ToList()) { Mastery = skill.Mastery?.Id }).ToList(),
+            character.InternalSkills.Select(skill => new InternalSkillRecord(skill.Definition.Id, skill.Level, skill.Exp, skill.IsEquipped, skill.DisabledFormSkillIds.ToList()) { Mastery = skill.Mastery?.Id }).ToList(),
             character.EquippedItems.ToDictionary(
                 entry => entry.Key,
                 entry => EquipmentMapper.ToRecord(entry.Value)),
             character.Gender,
-            character.AiType);
+            character.AiType)
+        {
+            UsesDefinitionName = character.UsesDefinitionName,
+            Marks = character.SaveMarks(),
+            Growth = character.SaveGrowth()
+        };
 
     private static void CopyStats(IReadOnlyDictionary<StatType, int> source, Dictionary<StatType, int> target)
     {
@@ -179,7 +204,8 @@ public static class CharacterMapper
 
     private static void EnsureMinimumExperienceForCurrentLevel(CharacterInstance character)
     {
-        var requiredExperience = CharacterLevelProgression.GetTotalExperienceRequiredForLevel(character.Level);
+        var requiredExperience = character.Growth?.Minimum(character.Level)
+            ?? CharacterLevelProgression.GetTotalExperienceRequiredForLevel(character.Level);
         if (character.Experience < requiredExperience)
         {
             character.GrantExperience(requiredExperience - character.Experience);

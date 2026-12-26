@@ -28,7 +28,7 @@ internal sealed class FlyingSkywardBattleEffectHandler
             return;
         }
 
-        context.RequestSpeech(source, "看这招，借势送客！");
+        context.RequestSpeech(source, "看这招，借势送客！", "flying");
 
         var directionX = Math.Sign(target.Position.X - source.Position.X);
         var directionY = Math.Sign(target.Position.Y - source.Position.Y);

@@ -3,9 +3,35 @@ using Game.Core.Story;
 
 namespace Game.Core.Model;
 
-public sealed class StoryState
+public sealed partial class StoryState
 {
     private readonly Dictionary<string, ExpressionValue> _variables = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ExchangeRecord> _exchanges = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ResourceChangeRecord> _resourceChanges = new(StringComparer.Ordinal);
+
+    public ResourceChangeRecord? ResourceChange(string key) => _resourceChanges.GetValueOrDefault(key);
+
+    public void RecordResourceChange(ResourceChangeRecord receipt)
+    {
+        if (receipt == null || string.IsNullOrWhiteSpace(receipt.Key) || receipt.Key.Trim() != receipt.Key ||
+            receipt.Kind is not ("silver" or "item") ||
+            (receipt.Kind == "silver" ? receipt.Target != "" : string.IsNullOrWhiteSpace(receipt.Target)) ||
+            receipt.Before < 0 || receipt.Actual == 0 || (long)receipt.Before + receipt.Actual is < 0 or > int.MaxValue ||
+            receipt.Actual != (receipt.AllowPartial ? Math.Max(-receipt.Before, receipt.Requested) : receipt.Requested) ||
+            _exchanges.ContainsKey(receipt.Key) || !_resourceChanges.TryAdd(receipt.Key, receipt))
+            throw new InvalidDataException($"无效或重复的收支凭据：{receipt?.Key}。");
+    }
+
+    public ExchangeRecord? Exchange(string key) => _exchanges.GetValueOrDefault(key);
+    public void RecordExchange(ExchangeRecord receipt)
+    {
+        if (string.IsNullOrWhiteSpace(receipt.Key) || string.IsNullOrWhiteSpace(receipt.Table) ||
+            receipt.Count <= 0 || receipt.Count > receipt.Requested || receipt.Level < 0 || receipt.Silver < 0 ||
+            receipt.Cost < 0 || receipt.Yield < 0 || receipt.Hp < 0 || receipt.Mp < 0 ||
+            _resourceChanges.ContainsKey(receipt.Key) || !_exchanges.TryAdd(receipt.Key, receipt))
+            throw new InvalidDataException($"无效或重复的结算凭据：{receipt.Key}。");
+    }
+
     private readonly HashSet<string> _completedStoryIds = new(StringComparer.Ordinal);
     private readonly Dictionary<string, StoryTimeKeyState> _timeKeys = new(StringComparer.Ordinal);
 
@@ -44,6 +70,10 @@ public sealed class StoryState
             state._timeKeys.Add(timeKey.Key, timeKey);
         }
 
+        foreach (var task in record.Tasks ?? []) state.RestoreTask(task);
+        foreach (var encounter in record.Encounters ?? []) state.Encounters.Record(encounter);
+        foreach (var receipt in record.Exchanges ?? []) state.RecordExchange(receipt);
+        foreach (var receipt in record.ResourceChanges ?? []) state.RecordResourceChange(receipt);
         state.LastStoryId = string.IsNullOrWhiteSpace(record.LastStoryId)
             ? null
             : record.LastStoryId;
@@ -100,6 +130,15 @@ public sealed class StoryState
         return timeKey;
     }
 
+    public void SetSlotDeadline(string key, ClockState clock, int slots, string storyId, bool inclusive)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(slots);
+        var start = clock.ToRecord();
+        var end = ClockState.Restore(start);
+        end.AdvanceTimeSlots(slots);
+        _timeKeys[key] = new StoryTimeKeyState(key, start, 0, end.ToRecord(), storyId, slots, inclusive);
+    }
+
     public bool RemoveTimeKey(string key)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
@@ -144,7 +183,15 @@ public sealed class StoryState
             _timeKeys.Values
                 .OrderBy(static timeKey => timeKey.Key, StringComparer.Ordinal)
                 .Select(static timeKey => timeKey.ToRecord())
-                .ToArray());
+                .ToArray())
+        {
+            Encounters = Encounters.Snapshot(),
+            Tasks = _tasks.Count == 0 ? null : _tasks.Values.OrderBy(t => t.Key, StringComparer.Ordinal)
+                .Select(t => t.ToRecord()).ToArray(),
+            ResourceChanges = _resourceChanges.Count == 0 ? null :
+                _resourceChanges.Values.OrderBy(r => r.Key, StringComparer.Ordinal).ToArray(),
+            Exchanges = _exchanges.Count == 0 ? null : _exchanges.Values.OrderBy(r => r.Key, StringComparer.Ordinal).ToArray(),
+        };
 }
 
 public sealed class StoryTimeKeyState
@@ -154,11 +201,24 @@ public sealed class StoryTimeKeyState
         ClockRecord startedAt,
         int limitDays,
         ClockRecord deadlineAt,
-        string targetStoryId)
+        string targetStoryId, int? limitSlots = null, bool inclusive = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentNullException.ThrowIfNull(startedAt);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limitDays);
+        if (limitSlots.HasValue)
+        {
+            if (limitSlots.Value <= 0 || limitDays != 0) throw new InvalidDataException("时辰期限无效。");
+            var expected = ClockState.Restore(startedAt);
+            expected.AdvanceTimeSlots(limitSlots.Value);
+            if (expected.ToRecord() != deadlineAt) throw new InvalidDataException("时辰期限与起算点不符。");
+        }
+        else
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limitDays);
+            if (inclusive) throw new InvalidDataException("旧按天期限不能更改端点。");
+        }
+        LimitSlots = limitSlots;
+        Inclusive = inclusive;
         ArgumentNullException.ThrowIfNull(deadlineAt);
 
         Key = key;
@@ -173,6 +233,8 @@ public sealed class StoryTimeKeyState
     public ClockRecord StartedAt { get; }
 
     public int LimitDays { get; }
+    public int? LimitSlots { get; }
+    public bool Inclusive { get; }
 
     public ClockRecord DeadlineAt { get; }
 
@@ -188,9 +250,9 @@ public sealed class StoryTimeKeyState
             record.StartedAt,
             record.LimitDays,
             record.DeadlineAt,
-            record.TargetStoryId);
+            record.TargetStoryId, record.LimitSlots, record.Inclusive);
     }
 
     public StoryTimeKeyRecord ToRecord() =>
-        new(Key, StartedAt, LimitDays, DeadlineAt, TargetStoryId);
+        new(Key, StartedAt, LimitDays, DeadlineAt, TargetStoryId) { LimitSlots = LimitSlots, Inclusive = Inclusive };
 }

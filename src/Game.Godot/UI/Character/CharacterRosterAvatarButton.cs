@@ -21,6 +21,10 @@ public partial class CharacterRosterAvatarButton : Button
 		_avatar.Texture = null;
 		_nameLabel = GetNode<Label>("%NameLabel");
 		_selectedFrame = GetNode<Control>("%SelectedFrame");
+		FocusMode = FocusModeEnum.All;
+		var focus = new StyleBoxFlat { DrawCenter = false, BorderColor = new Color("FCD482") };
+		focus.SetBorderWidthAll(4);
+		AddThemeStyleboxOverride("focus", focus);
 		Pressed += OnPressed;
 		RefreshView();
 	}
@@ -40,8 +44,8 @@ public partial class CharacterRosterAvatarButton : Button
 			return;
 		}
 
-		TooltipText = _character.Name;
-		_nameLabel.Text = _character.Name;
+		TooltipText = Game.Display.Name(_character);
+		_nameLabel.Text = Game.Display.Name(_character);
 		_selectedFrame.Visible = _isSelected;
 
 		_avatar.Texture = AssetResolver.LoadTexture(_character.Portrait);

@@ -3,21 +3,25 @@ using Game.Core.Model;
 
 namespace Game.Presentation.Items;
 
-public sealed record ItemCategoryOption(string Key, string DisplayName, ItemType? ItemType);
+public sealed record ItemCategoryOption(string Key, string LabelKey, ItemType? ItemType)
+{
+    public string DisplayName => Label(default);
+    public string Label(DataText display) => display.Ui(LabelKey);
+}
 
 public static class ItemCatalogPresentation
 {
     public static IReadOnlyList<ItemCategoryOption> Categories { get; } =
     [
-        new("All", "全部", null),
-        new("Equipment", "装备", ItemType.Equipment),
-        new("SkillBook", "秘籍", ItemType.SkillBook),
-        new("SpecialSkillBook", "特技书", ItemType.SpecialSkillBook),
-        new("TalentBook", "天赋书", ItemType.TalentBook),
-        new("Consumable", "消耗品", ItemType.Consumable),
-        new("Booster", "强化道具", ItemType.Booster),
-        new("Utility", "功能道具", ItemType.Utility),
-        new("QuestItem", "剧情物品", ItemType.QuestItem),
+        new("All", "bag.all", null),
+        new("Equipment", "bag.equipment", ItemType.Equipment),
+        new("SkillBook", "bag.skillbook", ItemType.SkillBook),
+        new("SpecialSkillBook", "bag.specialbook", ItemType.SpecialSkillBook),
+        new("TalentBook", "bag.talentbook", ItemType.TalentBook),
+        new("Consumable", "bag.consumable", ItemType.Consumable),
+        new("Booster", "bag.booster", ItemType.Booster),
+        new("Utility", "bag.utility", ItemType.Utility),
+        new("QuestItem", "bag.questitem", ItemType.QuestItem),
     ];
 
     public static IReadOnlyList<ItemTagDefinition> GetAvailableTags(
@@ -46,10 +50,10 @@ public static class ItemCatalogPresentation
                (tagId is null || item.Tags.Any(tag => string.Equals(tag.Id, tagId, StringComparison.Ordinal)));
     }
 
-    public static string FormatCategory(ItemDefinition item)
+    public static string FormatCategory(ItemDefinition item, DataText display = default)
     {
         ArgumentNullException.ThrowIfNull(item);
-        var itemTypeName = GetItemTypeName(item.Type);
+        var itemTypeName = GetItemTypeName(item.Type, display);
         if (item.Tags.Count == 0)
         {
             return itemTypeName;
@@ -58,10 +62,19 @@ public static class ItemCatalogPresentation
         var tagNames = item.Tags
             .OrderBy(tag => tag.Order)
             .ThenBy(tag => tag.Id, StringComparer.Ordinal)
-            .Select(tag => tag.Name);
+            .Select(tag => display.Name(tag));
         return $"{itemTypeName} · {string.Join(" / ", tagNames)}";
     }
 
-    public static string GetItemTypeName(ItemType itemType) =>
-        Categories.First(category => category.ItemType == itemType).DisplayName;
+    public static string FormatSlotName(EquipmentSlotType slotType, DataText display) =>
+        slotType switch
+        {
+            EquipmentSlotType.Weapon => display.Ui("bag.weapon"),
+            EquipmentSlotType.Armor => display.Ui("bag.armor"),
+            EquipmentSlotType.Accessory => display.Ui("bag.accessory"),
+            _ => slotType.ToString(),
+        };
+
+    public static string GetItemTypeName(ItemType itemType, DataText display = default) =>
+        Categories.First(category => category.ItemType == itemType).Label(display);
 }

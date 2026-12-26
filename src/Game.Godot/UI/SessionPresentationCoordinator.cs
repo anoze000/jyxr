@@ -1,5 +1,6 @@
 using Game.Application;
 using Game.Core.Story;
+using Game.Core.Definitions;
 using Game.Godot.Map;
 
 namespace Game.Godot.UI;
@@ -51,6 +52,7 @@ internal sealed class SessionPresentationCoordinator(UIRoot ui, DetailPanelHost 
 
 		_session = session;
 		_sessionEvents = session.Events;
+		_sessionSubscriptions.Add(_sessionEvents.Subscribe<Game.LanguageChanged>(_ => ui.RefreshHud()));
 		_sessionSubscriptions.Add(_sessionEvents.Subscribe<MapChangedEvent>(OnMapChanged));
 		_sessionSubscriptions.Add(_sessionEvents.Subscribe<MapReturnedEvent>(OnMapReturned));
 		_sessionSubscriptions.Add(_sessionEvents.Subscribe<ClockChangedEvent>(OnClockChanged));
@@ -74,8 +76,11 @@ internal sealed class SessionPresentationCoordinator(UIRoot ui, DetailPanelHost 
 		if (GameFlow.IsMainMenuActive || string.IsNullOrWhiteSpace(returned.MapId)) return;
 		World.Instance.RefreshCurrentMap();
 		var music = Game.ContentRepository.GetMap(returned.MapId).Musics;
-		if (music.Count == 0) Game.Audio.StopBgm();
-		else Game.Audio.PlayBgm(music);
+		if (!Game.Audio.TrySceneMusic(SoundEvent.Map, returned.MapId))
+		{
+			if (music.Count == 0) Game.Audio.StopBgm();
+			else Game.Audio.PlayBgm(music);
+		}
 		ui.RefreshHud();
 	}
 
@@ -90,7 +95,7 @@ internal sealed class SessionPresentationCoordinator(UIRoot ui, DetailPanelHost 
 		var quantitySuffix = sessionEvent.Quantity > 1
 			? $" x{sessionEvent.Quantity}"
 			: string.Empty;
-		ui.ShowToast($"获得物品【{sessionEvent.ItemName}】{quantitySuffix}", soundEffectId: "音效.升级");
+		ui.ShowToast(Game.Display.Ui("hud.acquire", sessionEvent.ItemName, quantitySuffix), soundEffectId: "音效.升级");
 	}
 
 	private void OnToastRequested(ToastRequestedEvent sessionEvent) =>
@@ -100,9 +105,9 @@ internal sealed class SessionPresentationCoordinator(UIRoot ui, DetailPanelHost 
 	{
 		if (sessionEvent.PresentedInBattle) return;
 		var characterName = _session!.State.Party.TryGetMember(sessionEvent.CharacterId, out var character) && character is not null
-			? character.Name
+			? Game.Display.Name(character)
 			: sessionEvent.CharacterId;
-		ui.ShowToast($"【{characterName}】升到{sessionEvent.NewLevel}级", ToastTone.Important);
+		ui.ShowToast(Game.Display.Ui("hud.level", characterName, sessionEvent.NewLevel), ToastTone.Important);
 	}
 
 	private void OnSaveLoaded(SaveLoadedEvent _)
@@ -114,7 +119,10 @@ internal sealed class SessionPresentationCoordinator(UIRoot ui, DetailPanelHost 
 
 	private void OnAchievementUnlocked(AchievementUnlockedEvent sessionEvent)
 	{
-		ui.ShowToast($"获得称号【{sessionEvent.AchievementId}】", ToastTone.Important);
+		var id = sessionEvent.AchievementId;
+		var title = Game.ContentRepository.TryGetResource("nick." + id, out var resource)
+			? Game.Display.Read(resource, "displayName", id) : id;
+		ui.ShowToast(Game.Display.Ui("hud.title", title), ToastTone.Important);
 	}
 
 	private void OnProfileChanged(ProfileChangedEvent _)

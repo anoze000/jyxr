@@ -19,8 +19,9 @@ public interface IBattleEffectContext
     IRandomService Random { get; }
     bool IsPreview { get; }
     BattleExecutionScope? ExecutionScope { get; }
-    void RequestSpeech(BattleUnit speaker, string text);
-    void RequestFloatText(BattleUnit target, string text, BattleFloatTextStyle style = BattleFloatTextStyle.Normal);
+    void RequestSpeech(BattleUnit speaker, string text, string field = "parameters/speech");
+    void RequestFloatText(BattleUnit target, string text, BattleFloatTextStyle style = BattleFloatTextStyle.Normal,
+        string field = "parameters/floatText", int? amount = null);
 }
 
 public interface IBattleAbilityEffectContext

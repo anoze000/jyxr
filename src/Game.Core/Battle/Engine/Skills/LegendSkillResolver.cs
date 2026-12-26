@@ -18,6 +18,22 @@ public interface ILegendSkillResolver
 
 public sealed class LegendSkillResolver : ILegendSkillResolver
 {
+    private readonly IReadOnlyDictionary<string, RollPolicy>? _policies;
+    private readonly RuleSampling? _sampling;
+
+    public LegendSkillResolver() { }
+
+    public LegendSkillResolver(IReadOnlyDictionary<string, RollPolicy> policies, RuleSampling sampling)
+    {
+        _policies = policies;
+        _sampling = sampling;
+    }
+
+    public IReadOnlyList<LegendSkillDefinition> Preview(IReadOnlyList<LegendSkillDefinition> definitions, SkillInstance skill) =>
+        definitions.OrderByDescending(d => d.Priority)
+            .Where(d => Matches(d, skill) && (_policies?.GetValueOrDefault(d.Id)?.AfterRoll == true ||
+                MeetsConditions(d, skill))).ToArray();
+
     public SkillInstance Resolve(
         IReadOnlyList<LegendSkillDefinition> definitions,
         SkillInstance baseSkill,
@@ -32,37 +48,24 @@ public sealed class LegendSkillResolver : ILegendSkillResolver
                      ? definitions.OrderByDescending(static d => d.Priority).AsEnumerable()
                      : definitions)
         {
-            if (!CanTrigger(definition, baseSkill))
-            {
-                continue;
-            }
-
-            var triggerChance = ResolveTriggerChance(definition, baseSkill.Owner);
-            if (!Probability.RollChance(random, triggerChance))
-            {
-                continue;
-            }
-
-            return new LegendSkillInstance(definition, baseSkill);
+            if (!Matches(definition, baseSkill)) continue;
+            var policy = _policies?.GetValueOrDefault(definition.Id);
+            if (policy?.AfterRoll != true && !MeetsConditions(definition, baseSkill)) continue;
+            var chance = ResolveTriggerChance(definition, baseSkill.Owner);
+            var hit = policy is null ? Probability.RollChance(random, chance) :
+                _sampling!.Roll(random, definition.Id, chance, policy);
+            if (hit && (policy?.AfterRoll != true || MeetsConditions(definition, baseSkill)))
+                return new LegendSkillInstance(definition, baseSkill);
         }
 
         return baseSkill;
     }
 
-    private static bool CanTrigger(LegendSkillDefinition definition, SkillInstance baseSkill)
-    {
-        if (!string.Equals(definition.StartSkill, baseSkill.Id, StringComparison.Ordinal))
-        {
-            return false;
-        }
+    private static bool Matches(LegendSkillDefinition definition, SkillInstance skill) =>
+        string.Equals(definition.StartSkill, skill.Id, StringComparison.Ordinal) && skill.Level >= definition.RequiredLevel;
 
-        if (baseSkill.Level < definition.RequiredLevel)
-        {
-            return false;
-        }
-
-        return definition.Conditions.All(condition => IsConditionSatisfied(baseSkill.Owner, condition));
-    }
+    private static bool MeetsConditions(LegendSkillDefinition definition, SkillInstance skill) =>
+        definition.Conditions.All(condition => IsConditionSatisfied(skill.Owner, condition));
 
     private static double ResolveTriggerChance(LegendSkillDefinition definition, CharacterInstance owner)
     {
@@ -86,7 +89,7 @@ public sealed class LegendSkillResolver : ILegendSkillResolver
                     string.Equals(skill.Id, internalSkill.TargetId, StringComparison.Ordinal) &&
                     skill.Level >= internalSkill.Level),
             RequiredSpecialSkillLegendConditionDefinition specialSkill =>
-                owner.GetSpecialSkills().Any(skill =>
+                owner.GetBattleSpecialSkills().Any(skill =>
                     string.Equals(skill.Id, specialSkill.TargetId, StringComparison.Ordinal)),
             RequiredTalentLegendConditionDefinition talent =>
                 owner.HasCandidateTalent(talent.TargetId),

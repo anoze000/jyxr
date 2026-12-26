@@ -15,29 +15,106 @@ public sealed partial class BattleEngine
     internal void ExecuteSkillDamageStep(
         BattleState state,
         BattleUnit source,
-        IReadOnlyList<BattleUnit> targets,
-        SkillInstance skill)
+        IEnumerable<BattleUnit> targets,
+        SkillInstance skill, BattleSkillExecutionResult result, BattleSkillPayment? payment, Displacement? move,
+        SkillDamagePlan? damage, BattleTargetPlan? space, ImpactOpening? opening)
     {
         foreach (var target in targets)
         {
-            var hit = ApplyDamage(state, source, target, BattleDamageSpec.Ordinary, skill);
-            if (hit.IsHitConfirmed)
+            var generation = target.LifeGeneration;
+            DamageSample? sample = null;
+            int previous = 0;
+            int count = damage?.Hits.Count ?? 1;
+            for (int i = 0; i < count; i++)
             {
-                TriggerHooks(state, HookTiming.OnHitConfirmed, source, context =>
+                if (!state.IsCastLifeCurrent) return;
+                if (target.HasFallen || target.LifeGeneration != generation) break;
+                if (damage != null && (!source.IsAlive || !state.IsCastSourceCurrent() ||
+                    space?.StillEligible(target) != true)) break;
+                if (payment?.Reserve(target.Id) != null) return;
+                result.RecordTarget(target);
+                using var frame = EnterHit(state);
+                // The selected first hit follows the target; subsequent stages recheck geometry.
+                if (i == 0 && opening != null)
                 {
-                    context.Source = source;
-                    context.Target = hit.Target;
-                    context.Skill = skill;
-                    context.DamageAmount = hit.ActualAmount;
-                    context.IsCritical = hit.IsCritical;
-                });
-            }
-
-            if (!hit.SuppressHitEffects)
-            {
-                ApplySkillBuffs(state, source, hit.Target, skill.Buffs);
+                    opening.Apply(this, state, source, target, skill);
+                    if (!state.IsCastLifeCurrent || !state.IsCastSourceCurrent()) return;
+                    if (!target.IsAlive || target.LifeGeneration != generation) break;
+                }
+                var stage = damage?.Hits[i];
+                var hit = damage == null
+                    ? ResolveDamage(state, source, target, BattleDamageSpec.Ordinary, skill, payment: payment)
+                    : ResolveStage(state, source, target, skill, damage, i, ref sample, previous, payment);
+                previous = hit.ActualAmount;
+                if (!state.IsCastLifeCurrent) return;
+                if (hit.LifeChanged) break;
+                var hitGeneration = hit.Target.LifeGeneration;
+                if (hit.IsHitConfirmed && stage?.Confirm != false)
+                {
+                    TriggerHooks(state, HookTiming.OnHitConfirmed, source, context =>
+                    {
+                        context.Source = source;
+                        context.Target = hit.Target;
+                        context.Skill = skill;
+                        context.DamageAmount = hit.ActualAmount;
+                        context.IsCritical = hit.IsCritical;
+                    });
+                }
+                if (!hit.IsHitConfirmed && stage != null)
+                {
+                    if (stage.StopOnMiss) break;
+                    continue;
+                }
+                if (!state.IsCastLifeCurrent) return;
+                if (hit.SuppressHitEffects || hit.Target.HasFallen || hit.Target.LifeGeneration != hitGeneration) continue;
+                if (stage?.ApplyBuffs != false)
+                    ApplySkillBuffs(state, source, hit.Target, skill.Buffs, payment, hit.ClearPendingDebuffs);
+                if (move != null && stage?.Move != false && hit.IsHitConfirmed &&
+                    hit.Target == target && target.LifeGeneration == generation && state.IsCastSourceCurrent())
+                    BattleSpace.Displace(state, source, target, move);
             }
         }
+    }
+
+    private BattleDamageApplicationResult ResolveStage(BattleState state, BattleUnit source, BattleUnit target,
+        SkillInstance skill, SkillDamagePlan plan, int i, ref DamageSample? sample, int previous,
+        BattleSkillPayment? payment)
+    {
+        var stage = plan.Hits[i];
+        if (stage.Refresh) sample = null;
+        var check = stage.Spec.Hit == BattleHitMode.Roll ? ResolveSkillHit(state, source, target, skill) : default;
+        if (check.IsCancelled)
+        {
+            AddMessage(state, new BattleFact(BattleFactKind.Damaged, target.Id, detail: source.Id,
+                damage: new BattleDamageEvent(0, false, source.Id, stage.Spec.Origin, skill.Id)
+                {
+                    Stage = new(plan.Id, i + 1, stage.Spec.Mitigation, false, false, 0, 0, 0, null)
+                }));
+            return new(target, 0, true, false, false);
+        }
+        if (sample == null)
+        {
+            var calculation = _damageCalculator.CreateSkillDamageContext(new(source, target, skill, state.RuleSettings));
+            ConfigureDamageCalculationHooks(state, source, target, skill, calculation);
+            sample = new(calculation, i + 1);
+        }
+        var inputs = sample.Read(stage.Formula, _damageCalculator, preview: false);
+        var multiplier = BattleDamageRules.GetSkillDamageMultiplier(source, target);
+        var requested = stage.Formula.Evaluate(inputs, i + 1, previous, multiplier);
+        var energy = stage.Energy?.Evaluate(inputs, i + 1, previous, multiplier) ?? 0;
+        var defence = stage.Defence;
+        bool eligible = requested > 0 && (defence == null || defence.Eligible(source, target, skill, requested));
+        bool parried = eligible && defence != null && defence.TryParry(this, state, target, requested, plan.Id);
+        bool blocked = eligible && !parried && Probability.RollChance(_random, stage.BlockChance);
+        if ((parried || blocked) && defence is { GaugeLoss: > 0 })
+            BattleResourceResolver.AddActionGauge(state, target, -defence.GaugeLoss);
+        var amount = parried ? 0 : stage.Resolve(requested, blocked);
+        var trace = new DamageStageResult(plan.Id, i + 1, stage.Spec.Mitigation, true, blocked, requested, amount, 0,
+            inputs, parried ? 0 : energy, parried);
+        var applied = _damageResolver.Apply(state, source, target, amount, stage.Spec, skill,
+            stage.Formula.NeedsRoll && inputs.Critical, inputs.Lifesteal, null, null, payment, trace, stage.Observe);
+        if (parried) applied = applied with { ClearPendingDebuffs = true };
+        return check.SuppressHitEffects ? applied with { SuppressHitEffects = true } : applied;
     }
 
     internal BattleDamageApplicationResult ApplyDamage(
@@ -49,7 +126,20 @@ public sealed partial class BattleEngine
         int amount = 0,
         bool isCritical = false,
         HookTiming? eventTiming = null,
-        string? detail = null)
+        string? detail = null,
+        BattleSkillPayment? payment = null)
+    {
+        using var frame = EnterHit(state);
+        return ResolveDamage(state, source, target, spec, skill, amount, isCritical, eventTiming, detail, payment);
+    }
+
+    private IDisposable? EnterHit(BattleState state) =>
+        RuleWindows is IBattleEventWindows windows ? state.BeginHit(windows.EnterHit()) : null;
+
+    private BattleDamageApplicationResult ResolveDamage(
+        BattleState state, BattleUnit source, BattleUnit target, BattleDamageSpec spec, SkillInstance? skill,
+        int amount = 0, bool isCritical = false, HookTiming? eventTiming = null, string? detail = null,
+        BattleSkillPayment? payment = null)
     {
         var hitCheck = spec.Hit == BattleHitMode.Roll
             ? ResolveSkillHit(state, source, target, skill ?? throw new ArgumentNullException(nameof(skill)))
@@ -79,7 +169,7 @@ public sealed partial class BattleEngine
         }
 
         var applied = _damageResolver.Apply(
-            state, source, target, amount, spec, skill, isCritical, lifestealBonus, eventTiming, detail);
+            state, source, target, amount, spec, skill, isCritical, lifestealBonus, eventTiming, detail, payment);
         return hitCheck.SuppressHitEffects ? applied with { SuppressHitEffects = true } : applied;
     }
 
@@ -116,22 +206,28 @@ public sealed partial class BattleEngine
         Apply(TriggerHooks(state, HookTiming.BeforeHitResolved, target, Configure));
         if (!string.Equals(source.Id, target.Id, StringComparison.Ordinal))
         {
-            Apply(TriggerHooks(
-                state,
-                HookTiming.BeforeHitResolved,
-                source,
-                Configure,
-                hookFilter: static hook => hook.Conditions
-                    .OfType<ContextHitStateBattleHookConditionDefinition>()
-                    .Any(condition => condition.State == BattleHitState.Miss)));
-            Apply(TriggerHooks(
-                state,
-                HookTiming.BeforeHitResolved,
-                source,
-                Configure,
-                hookFilter: static hook => !hook.Conditions
-                    .OfType<ContextHitStateBattleHookConditionDefinition>()
-                    .Any()));
+            // The two source passes have distinct hit predicates but share a single event.
+            var candidates = state.ProjectionResolver.GetHooks(source, HookTiming.BeforeHitResolved);
+            var window = candidates.Count == 0 ? null : new HookWindow(candidates);
+            if (window != null)
+            {
+                Apply(TriggerHooks(
+                    state,
+                    HookTiming.BeforeHitResolved,
+                    source,
+                    Configure,
+                    hookFilter: static hook => hook.Conditions
+                        .OfType<ContextHitStateBattleHookConditionDefinition>()
+                        .Any(condition => condition.State == BattleHitState.Miss), window: window));
+                Apply(TriggerHooks(
+                    state,
+                    HookTiming.BeforeHitResolved,
+                    source,
+                    Configure,
+                    hookFilter: static hook => !hook.Conditions
+                        .OfType<ContextHitStateBattleHookConditionDefinition>()
+                        .Any(), window: candidates.Any(e => e.Hook.EventRule != null) ? window : null));
+            }
         }
 
         if (hitState == BattleHitState.Miss && Probability.RollChance(_random, source.GetStat(StatType.Accuracy)))
@@ -169,10 +265,11 @@ public sealed partial class BattleEngine
         BattleState state,
         BattleUnit source,
         BattleUnit target,
-        IReadOnlyList<SkillBuffDefinition> buffs)
+        IReadOnlyList<SkillBuffDefinition> buffs, BattleSkillPayment? payment = null, bool clearDebuffs = false)
     {
         foreach (var buff in buffs)
         {
+            if (clearDebuffs && buff.Buff.IsDebuff) continue;
             var chance = BattleSkillBuffChanceResolver.Resolve(buff, source, target);
             if (!Probability.RollChance(_random, chance))
             {
@@ -180,7 +277,8 @@ public sealed partial class BattleEngine
             }
 
             var buffTarget = BattleSkillBuffChanceResolver.Recipient(buff, source, target);
-            _battleBuffResolver.Apply(state, source, buffTarget, buff.Buff, buff.Level, buff.Duration);
+            if (_battleBuffResolver.Apply(state, source, buffTarget, buff.Buff, buff.Level, buff.Duration))
+                payment?.OnSuccess(buffTarget.Id);
         }
     }
 
@@ -207,9 +305,11 @@ public sealed partial class BattleEngine
             return;
         }
 
+        long targetGeneration = target.LifeGeneration;
         foreach (var factor in effect.DamageFactors)
         {
-            if (!target.IsAlive)
+            if (!target.IsAlive || target.LifeGeneration != targetGeneration || !context.IsHitCurrent ||
+                context.Chain?.IsCurrent() == false)
             {
                 return;
             }
@@ -242,7 +342,7 @@ public sealed partial class BattleEngine
         BattleState state,
         BattleUnit source,
         BattleUnit target,
-        IReadOnlyList<ItemUseEffectDefinition> effects)
+        IReadOnlyList<ItemUseEffectDefinition> effects, string itemId)
     {
         foreach (var effect in effects)
         {
@@ -254,7 +354,7 @@ public sealed partial class BattleEngine
                         source,
                         target,
                         BattleRecoveryKind.Hp,
-                        hp.Value);
+                        hp.Value, itemId);
                     break;
                 case AddMpItemUseEffectDefinition mp:
                     _recoveryResolver.Apply(
@@ -270,7 +370,7 @@ public sealed partial class BattleEngine
                         source,
                         target,
                         BattleRecoveryKind.Hp,
-                        target.MaxHp * hpPercent.Value / 100);
+                        target.MaxHp * hpPercent.Value / 100, itemId);
                     break;
                 case AddMpPercentItemUseEffectDefinition mpPercent:
                     _recoveryResolver.Apply(
@@ -308,22 +408,47 @@ public sealed partial class BattleEngine
         }
     }
 
-    private void AdvanceBuffTimelines(BattleState state, BattleUnit unit)
+    private void AdvanceBuffTimelines(BattleState state, BattleUnit unit, string clock = "timeline", bool skipped = false)
     {
-        foreach (var buff in unit.ActiveBuffs)
+        var snapshot = unit.ActiveBuffs;
+        if (clock != "timeline" && !snapshot.Any(b => b.Definition.BuffRules?.Clock == clock)) return;
+        foreach (var buff in snapshot)
         {
-            if (!buff.AdvanceTimeline())
+            var rules = buff.Definition.BuffRules;
+            if ((rules?.Clock ?? "timeline") != clock || buff.IsExpired || !unit.Buffs.Contains(buff)) continue;
+            if (rules?.RequiresSource == true && state.TryGetUnit(buff.SourceUnitId) is not { IsAlive: true })
             {
+                _battleBuffResolver.Remove(state, state.TryGetUnit(buff.SourceUnitId) ?? unit, unit,
+                    other => ReferenceEquals(other, buff), reason: "sourceLost");
+                continue;
+            }
+            if (state.RuleSettings.EnableGuardRules && rules?.SkipCurrentAction == true &&
+                (skipped || state.ActionSerial == buff.AppliedAtActionSerial)) continue;
+            if (clock == "timeline" && !buff.AdvanceTimeline() || buff.SkipEdge()) continue;
+
+            ApplyPeriodicBuffEffect(state, unit, buff);
+            if (buff.IsExpired || !unit.Buffs.Contains(buff)) continue;
+            if (rules == null)
+            {
+                // Legacy observers see the post-decrement state, including expiry.
+                Consume();
+                NotifyRound();
                 continue;
             }
 
-            ApplyPeriodicBuffEffect(state, unit, buff);
-            buff.ConsumeRound();
-            if (buff.IsExpired)
+            // Configured periodic effects get their last tick. Test the pause condition
+            // against membership at the edge, even if its source expired earlier in this batch.
+            NotifyRound();
+            if (!buff.IsExpired && unit.Buffs.Contains(buff) &&
+                (rules.PauseWhile == null || !snapshot.Any(b => b.Definition.Id == rules.PauseWhile)))
+                Consume();
+
+            void Consume()
             {
-                unit.InvalidateLocalBattleProjection();
+                buff.ConsumeRound();
+                if (buff.IsExpired) unit.InvalidateLocalBattleProjection();
             }
-            TriggerHooks(state, HookTiming.AfterBuffRound, unit, context =>
+            void NotifyRound() => TriggerHooks(state, HookTiming.AfterBuffRound, unit, context =>
             {
                 context.Source = state.TryGetUnit(buff.SourceUnitId) ?? unit;
                 context.Target = unit;
@@ -331,8 +456,7 @@ public sealed partial class BattleEngine
             });
         }
 
-        var expired = unit.RemoveExpiredBuffs();
-        foreach (var buff in expired)
+        foreach (var buff in unit.RemoveExpiredBuffs())
         {
             var source = state.TryGetUnit(buff.SourceUnitId) ?? unit;
             _battleBuffResolver.NotifyRemoved(state, source, unit, buff);
@@ -393,7 +517,7 @@ public sealed partial class BattleEngine
             source,
             unit,
             BattleRecoveryKind.Hp,
-            amount).ActualAmount;
+            amount, buff.Definition.Id).ActualAmount;
         AddMessage(state, new BattleFact(BattleFactKind.Healed, unit.Id, detail: BattleFact.FormatAmount(restored, buff.Definition.Id)));
     }
 

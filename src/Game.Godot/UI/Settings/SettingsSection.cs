@@ -9,17 +9,17 @@ public partial class SettingsSection : Control
 {
 	private const int MinBattleSpeedMultiplier = 1;
 	private const int MaxBattleSpeedMultiplier = 5;
-	private static readonly IReadOnlyList<(string Label, ScreenAspectMode Value)> ScreenAspectOptions =
+	private static IReadOnlyList<(string Label, ScreenAspectMode Value)> ScreenAspectOptions =>
 	[
-		("无限制", ScreenAspectMode.Unlimited),
+		(Game.Ui["settings.free"], ScreenAspectMode.Unlimited),
 		("16:9", ScreenAspectMode.Ratio16x9),
 		("18:9", ScreenAspectMode.Ratio18x9),
 		("20:9", ScreenAspectMode.Ratio20x9),
 	];
-	private static readonly IReadOnlyList<(string Label, WindowDisplayMode Value)> WindowDisplayOptions =
+	private static IReadOnlyList<(string Label, WindowDisplayMode Value)> WindowDisplayOptions =>
 	[
-		("窗口", WindowDisplayMode.Windowed),
-		("全屏", WindowDisplayMode.Fullscreen),
+		(Game.Ui["settings.window"], WindowDisplayMode.Windowed),
+		(Game.Ui["settings.fullscreen"], WindowDisplayMode.Fullscreen),
 	];
 
 	private CheckBox _showBattleBoardCheckBox = null!;
@@ -57,6 +57,48 @@ public partial class SettingsSection : Control
 		_musicCheckBox = GetNode<CheckBox>("%MusicCheckBox");
 		_sfxCheckBox = GetNode<CheckBox>("%SfxCheckBox");
 
+		var combat = GetNode<VBoxContainer>("CombatCard/CombatContent");
+		var display = GetNode<VBoxContainer>("ExperienceCard/ExperienceContent");
+		var language = new Button { Name = "RuntimeLanguageButton" };
+		language.AddThemeFontSizeOverride("font_size", 28);
+		_typewriterDialogCheckBox.GetParent().AddChild(language);
+		language.Pressed += () => ModLauncher.LanguageWindow.OpenRuntime(UIRoot.Instance);
+		var themes = new Button { Name = "RuntimeThemeButton" };
+		themes.AddToGroup("theme_recovery");
+		themes.AddThemeFontSizeOverride("font_size", 28);
+		_typewriterDialogCheckBox.GetParent().AddChild(themes);
+		themes.Pressed += () => ModLauncher.ThemeWindow.OpenRuntime(UIRoot.Instance);
+		void Localize()
+		{
+			GetNode<Label>("SettingsTitle").Text = Game.Ui["ui.settings_section.text_0001"];
+			combat.GetNode<Label>("CombatTitle").Text = Game.Ui["ui.settings_section.text_0002"];
+			_showBattleBoardCheckBox.Text = Game.Ui["ui.settings_section.text_0003"];
+			_showBattleHpCheckBox.Text = Game.Ui["ui.settings_section.text_0004"];
+			_autoBattleCheckBox.Text = Game.Ui["ui.settings_section.text_0005"];
+			_battleSpeedUpCheckBox.Text = Game.Ui["ui.settings_section.text_0006"];
+			_hideBattleHudDuringAutomatedTurnsCheckBox.Text = Game.Ui["ui.settings_section.text_0007"];
+			combat.GetNode<Label>("BattleSpeedMultiplierRow/BattleSpeedMultiplierTitle").Text = Game.Ui["ui.settings_section.text_0008"];
+			_hideBattleHudDuringAutomatedTurnsCheckBox.TooltipText = Game.Ui["ui.settings_section.tooltip_text_0001"];
+			display.GetNode<Label>("ExperienceTitle").Text = Game.Ui["ui.settings_section.text_0010"];
+			_musicCheckBox.Text = Game.Ui["ui.settings_section.text_0011"];
+			_sfxCheckBox.Text = Game.Ui["ui.settings_section.text_0012"];
+			_autoSaveCheckBox.Text = Game.Ui["ui.settings_section.text_0013"];
+			_largeMapMovementAnimationCheckBox.Text = Game.Ui["ui.settings_section.text_0014"];
+			_typewriterDialogCheckBox.Text = Game.Ui["ui.settings_section.text_0015"];
+			display.GetNode<Label>("ScreenAspectRow/ScreenAspectTitle").Text = Game.Ui["ui.settings_section.text_0016"];
+			display.GetNode<Label>("WindowDisplayRow/WindowDisplayTitle").Text = Game.Ui["ui.settings_section.text_0017"];
+			language.Text = Game.Display.Ui("language.runtime") + "  (F8)";
+			themes.Text = new ModLauncher.LauncherText(Game.Ui.Language).Get("themes.title") + "  (F7)";
+			if (_typewriterDialogCheckBox.GetParent().GetNodeOrNull<Button>("ReadingSettings") is { } reading)
+				reading.Text = Game.Ui["code.settingssection_0016"];
+			OptionButtonBinder.PopulateEnum(_screenAspectOptionButton, ScreenAspectOptions);
+			OptionButtonBinder.PopulateEnum(_windowDisplayOptionButton, WindowDisplayOptions);
+			ApplySettingsToControls(Game.UserSettings.Current);
+			ApplyNoRegretRestrictions();
+		}
+		Localize();
+		Game.OnLanguageChanged(this, Localize);
+
 		_showBattleBoardCheckBox.Toggled += _ => UpdateSettings("战斗棋盘显示");
 		_showBattleHpCheckBox.Toggled += _ => UpdateSettings("战斗血条显示");
 		_autoSaveCheckBox.Toggled += _ => UpdateSettings("自动存档");
@@ -71,12 +113,71 @@ public partial class SettingsSection : Control
 		_screenAspectOptionButton.ItemSelected += _ => UpdateSettings("画面尺寸");
 		_windowDisplayOptionButton.ItemSelected += _ => UpdateSettings("窗口模式");
 
-		OptionButtonBinder.PopulateEnum(_screenAspectOptionButton, ScreenAspectOptions);
-		OptionButtonBinder.PopulateEnum(_windowDisplayOptionButton, WindowDisplayOptions);
 		_windowDisplayRow.Visible = Game.IsDesktopPlatform;
-		ApplySettingsToControls(Game.UserSettings.Current);
-		ApplyNoRegretRestrictions();
+		if (Game.ContentRepository.ReadingTexts.Entries.Count > 0 || Game.UserSettings.Reading.ReadableFont ||
+			Game.ActiveModLoadout.Capabilities.Supports(global::Game.Application.Mods.ModCapabilities.Fonts))
+		{
+			var reading = new Button { Name = "ReadingSettings", Text = Game.Ui["code.settingssection_0016"] };
+			reading.AddThemeFontSizeOverride("font_size", 28);
+			_typewriterDialogCheckBox.GetParent().AddChild(reading);
+			reading.Pressed += () => ReadingPreferencesPanel.Open(this);
+		}
+		StyleSection(combat, display);
 		_adventureStateSubscription = Game.Session.Events.Subscribe<AdventureStateChangedEvent>(_ => ApplyNoRegretRestrictions());
+	}
+
+	private void StyleSection(VBoxContainer combat, VBoxContainer display)
+	{
+		// Keep the native controls and no-signal updates. A long translation or
+		// an optional reading entry may enlarge one leaf, never the footer.
+		var gold = new Color("D6AF69");
+		foreach (var column in new[] { combat, display })
+		{
+			var card = column.GetParent<PanelContainer>();
+			JianghuBook.Place(card, column == combat ? 168 : 974, 148, 778, 650);
+			card.AddThemeStyleboxOverride("panel", JianghuTheme.Flat(new("182420ED"), gold, 2, 28));
+			var scroll = new ScrollContainer { Name = "Options", FollowFocus = true,
+				HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+			card.AddChild(scroll);
+			column.Reparent(scroll, false);
+			column.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+			column.AddThemeConstantOverride("separation", 9);
+			JianghuTheme.Caption(column.GetChild<Label>(0), 38, true);
+		}
+		JianghuTheme.Caption(GetNode<Label>("SettingsTitle"), 52, true);
+		var focus = JianghuTheme.Flat(Colors.Transparent, gold, 3, 0);
+		foreach (var node in FindChildren("*", "Button", true, false).OfType<Button>())
+		{
+			node.AddThemeStyleboxOverride("focus", focus);
+			if (node is OptionButton option)
+			{
+				option.FitToLongestItem = false;
+				option.CustomMinimumSize = new(390, 64);
+				option.GetPopup().AddThemeFontSizeOverride("font_size", 30);
+				continue;
+			}
+			node.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+			node.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+			node.CustomMinimumSize = new(0, 64);
+			if (node is not CheckBox) continue;
+			foreach (var state in new[] { "normal", "pressed", "hover", "hover_pressed", "disabled" })
+			{
+				var fill = state switch
+				{
+					"hover" or "hover_pressed" => new Color("79532C"),
+					"pressed" => new Color("244843"),
+					_ => new Color("19191487")
+				};
+				node.AddThemeStyleboxOverride(state, JianghuTheme.Flat(fill, gold, 0, 7));
+			}
+			node.AddThemeFontSizeOverride("font_size", 30);
+			node.AddThemeColorOverride("font_color", new Color("FFF0D3"));
+			node.AddThemeColorOverride("font_focus_color", gold);
+			node.AddThemeColorOverride("font_pressed_color", new Color("F3DDAD"));
+		}
+		_battleSpeedMultiplierSlider.AddThemeStyleboxOverride("focus", focus);
+		JianghuTheme.Field(this, "settings");
+		_showBattleBoardCheckBox.GrabFocus();
 	}
 
 	public override void _ExitTree()
@@ -97,7 +198,7 @@ public partial class SettingsSection : Control
 			Game.Logger.Error($"Failed to apply setting '{displayName}'.", exception);
 			ApplySettingsToControls(Game.UserSettings.Current);
 			ApplyNoRegretRestrictions();
-			UIRoot.Instance.ShowSuggestion(exception.Message);
+			UIRoot.Instance.ShowSuggestion(Game.Ui["settings.failed"]);
 		}
 	}
 
@@ -158,11 +259,11 @@ public partial class SettingsSection : Control
 		var noRegret = Game.State.Adventure.NoRegret;
 		_autoSaveCheckBox.Disabled = noRegret;
 		_autoSaveCheckBox.SetPressedNoSignal(noRegret || Game.UserSettings.Current.AutoSave);
-		_autoSaveCheckBox.TooltipText = noRegret ? "无悔周目强制开启自动存档。" : string.Empty;
+		_autoSaveCheckBox.TooltipText = noRegret ? Game.Ui["code.settingssection_0019"] : string.Empty;
 	}
 
 	private void UpdateBattleSpeedMultiplierLabel(int multiplier) =>
-		_battleSpeedMultiplierValueLabel.Text = $"{multiplier}倍";
+		_battleSpeedMultiplierValueLabel.Text = Game.Ui["code.settingssection_0020", multiplier];
 
 	private static int ClampBattleSpeedMultiplier(int multiplier) =>
 		Math.Clamp(multiplier, MinBattleSpeedMultiplier, MaxBattleSpeedMultiplier);

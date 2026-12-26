@@ -1,6 +1,13 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <EmbeddedResource Include="Themes/theme-catalog.json" LogicalName="Game.Content.Themes.catalog.json" />
+    <EmbeddedResource Include="Language/zh-Hans/launcher.yml" WithCulture="false" LogicalName="launcher.zh-Hans.yml" />
+    <EmbeddedResource Include="Language/zh-Hant/launcher.yml" WithCulture="false" LogicalName="launcher.zh-Hant.yml" />
+    <EmbeddedResource Include="Language/en/launcher.yml" WithCulture="false" LogicalName="launcher.en.yml" />
+    <EmbeddedResource Include="Language/zh-Hans/system.yml" WithCulture="false" LogicalName="system.zh-Hans.yml" />
+    <EmbeddedResource Include="Language/zh-Hant/system.yml" WithCulture="false" LogicalName="system.zh-Hant.yml" />
+    <EmbeddedResource Include="Language/en/system.yml" WithCulture="false" LogicalName="system.en.yml" />
     <ProjectReference Include="..\Game.Core\Game.Core.csproj" />
     <ProjectReference Include="..\Game.Expressions\Game.Expressions.csproj" />
     <ProjectReference Include="..\Game.StoryDsl\Game.StoryDsl.csproj" />

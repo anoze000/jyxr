@@ -50,8 +50,9 @@ public sealed partial class BattleEngine
         Action<BattleHookContext>? configure = null,
         BattleHookExecutionMode executionMode = BattleHookExecutionMode.Execute,
         bool recordEvents = true,
-        Func<HookAffix, bool>? hookFilter = null)
-        => _hookRunner.Run(state, timing, unit, configure, executionMode, recordEvents, hookFilter);
+        Func<HookAffix, bool>? hookFilter = null,
+        HookWindow? window = null)
+        => _hookRunner.Run(state, timing, unit, configure, executionMode, recordEvents, hookFilter, window);
 
     private int ResolveSkillMpCostPreview(BattleState state, BattleUnit unit, SkillInstance skill) =>
         ResolveSkillMpCost(state, unit, skill, BattleHookExecutionMode.Preview);
@@ -65,6 +66,8 @@ public sealed partial class BattleEngine
         SkillInstance skill,
         BattleHookExecutionMode executionMode)
     {
+        var budget = SkillBudget.For(skill);
+        var initial = budget?.PowerCost?.Calculate(skill) ?? skill.MpCost;
         var context = TriggerHooks(
             state,
             HookTiming.BeforeSkillCost,
@@ -72,11 +75,12 @@ public sealed partial class BattleEngine
             hookContext =>
             {
                 hookContext.Skill = skill;
-                hookContext.MpCost = skill.MpCost;
+                hookContext.MpCost = initial;
             },
             executionMode,
             recordEvents: false);
-        return Math.Max(0, context.MpCost ?? skill.MpCost);
+        var cost = Math.Max(0, context.MpCost ?? initial);
+        return budget?.Price(skill, initial, cost) ?? cost;
     }
 
 }

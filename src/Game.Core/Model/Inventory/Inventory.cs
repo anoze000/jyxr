@@ -211,6 +211,7 @@ public abstract class InventoryEntry
 
     public long EntryNumber { get; }
 
+    public virtual long Revision => 0;
     public abstract ItemDefinition Definition { get; }
 }
 
@@ -228,6 +229,8 @@ public sealed class StackInventoryEntry : InventoryEntry
 
     public ItemDefinition Item { get; }
 
+    private long _revision;
+    public override long Revision => _revision;
     public int Quantity { get; private set; }
 
     public override ItemDefinition Definition => Item;
@@ -238,6 +241,7 @@ public sealed class StackInventoryEntry : InventoryEntry
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
         Quantity = checked(Quantity + quantity);
+        _revision++;
     }
 
     public void RemoveQuantity(int quantity)
@@ -249,6 +253,7 @@ public sealed class StackInventoryEntry : InventoryEntry
         }
 
         Quantity -= quantity;
+        _revision++;
     }
 }
 
@@ -263,5 +268,6 @@ public sealed class EquipmentInstanceInventoryEntry : InventoryEntry
 
     public EquipmentInstance Equipment { get; }
 
+    public override long Revision => Equipment.Revision;
     public override ItemDefinition Definition => Equipment.Definition;
 }

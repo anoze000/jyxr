@@ -8,6 +8,59 @@ namespace Game.Content.Loading;
 
 public sealed class InMemoryContentRepository : IContentRepository
 {
+	public ReadingConditionCatalog ReadingConditions { get; internal set; } = ReadingConditionCatalog.Empty;
+	internal IReadOnlyDictionary<string, ReadingConditionSource> ConditionSources { get; set; } =
+		new Dictionary<string, ReadingConditionSource>(StringComparer.Ordinal);
+	public ReadingTextCatalog ReadingTexts { get; internal set; } = ReadingTextCatalog.Empty;
+	public TaskReminderCatalog TaskReminders { get; internal set; } = TaskReminderCatalog.Empty;
+	public EncounterCatalog Encounters { get; internal set; } = EncounterCatalog.Empty;
+	public StoryPreviewCatalog StoryPreviews { get; internal set; } = StoryPreviewCatalog.Empty;
+	public StoryOptionCatalog StoryOptions { get; internal set; } = StoryOptionCatalog.Empty;
+	public ReadingDocumentCatalog ReadingDocuments { get; internal set; } = ReadingDocumentCatalog.Empty;
+	public ReadingButtonCatalog ReadingButtons { get; internal set; } = ReadingButtonCatalog.Empty;
+	public RuleTextCatalog Texts { get; internal set; } = RuleTextCatalog.Empty;
+	public IReadOnlyList<LanguagePack> LanguagePacks { get; internal set; } = [];
+	public GameLanguages? PrimaryLanguages { get; internal set; }
+	public ILanguageCatalog? Languages { get; internal set; }
+	public DataTextCatalog DataTexts { get; internal set; } = DataTextCatalog.Empty;
+	public InfoPanelCatalog Panels { get; internal set; } = InfoPanelCatalog.Empty;
+	public BattleFeedbackCatalog Feedback { get; internal set; } = BattleFeedbackCatalog.Empty;
+	public BattleVisualCatalog Visuals { get; internal set; } = BattleVisualCatalog.Empty;
+	public SoundCatalog Sounds { get; internal set; } = SoundCatalog.Empty;
+	public PresentationTiming Timing { get; internal set; } = PresentationTiming.Default;
+	public RuleCatalog Tables { get; internal set; } = RuleCatalog.Empty;
+	internal IReadOnlyDictionary<string, Version>? FlowReaders { get; set; }
+	internal IReadOnlySet<string>? ForgeReaders { get; set; }
+    internal IReadOnlySet<string>? ForgeKeys { get; set; }
+    internal IReadOnlySet<string>? MasteryReaders { get; set; }
+    internal IReadOnlySet<string>? CompanionsReaders { get; set; }
+    internal IReadOnlySet<string>? PaymentsReaders { get; set; }
+    internal IReadOnlySet<string>? GrowthReaders { get; set; }
+    internal IReadOnlySet<string>? FoundationMarks { get; set; }
+    internal IReadOnlySet<string>? FoundationReaders { get; set; }
+	internal IReadOnlySet<string>? ContextReaders { get; set; }
+	internal IReadOnlySet<string>? PulseOwners { get; set; }
+	internal IReadOnlySet<string>? TrainingOwners { get; set; }
+	internal IReadOnlySet<string>? SkillRecordReaders { get; set; }
+	internal IReadOnlySet<string>? TableReaders { get; set; }
+	internal IReadOnlySet<string>? ConstantReaders { get; set; }
+	public IReadOnlyDictionary<string, GameConstant> Constants { get; internal set; } =
+		System.Collections.Frozen.FrozenDictionary<string, GameConstant>.Empty;
+	internal IReadOnlySet<string>? BattleModeReaders { get; set; }
+	internal IReadOnlySet<string>? DeploymentReaders { get; set; }
+	internal IReadOnlySet<string>? EncounterReaders { get; set; }
+	internal IReadOnlySet<string>? RewardReaders { get; set; }
+	internal IReadOnlySet<string>? StatisticsReaders { get; set; }
+	internal IReadOnlySet<string>? CarryReaders { get; set; }
+	internal IReadOnlySet<string>? SeriesReaders { get; set; }
+	internal IReadOnlySet<string>? CenterValueReaders { get; set; }
+	internal IReadOnlySet<string>? StrategyReaders { get; set; }
+	internal IReadOnlySet<string>? CandidateReaders { get; set; }
+	internal IReadOnlySet<string>? ControlReaders { get; set; }
+	internal IReadOnlySet<string>? ObjectiveReaders { get; set; }
+	internal IReadOnlySet<string>? FieldReaders { get; set; }
+	public IReadOnlyDictionary<string, BattleEntry> BattleEntries { get; internal set; } =
+		System.Collections.Frozen.FrozenDictionary<string, BattleEntry>.Empty;
 	public required Dictionary<string, BattleDefinition> Battles { get; init; }
 	public required Dictionary<string, ScopedBattleEffectDefinition> ScopedBattleEffects { get; init; }
 	public required Dictionary<string, CharacterDefinition> Characters { get; init; }
@@ -23,6 +76,7 @@ public sealed class InMemoryContentRepository : IContentRepository
 	public required Dictionary<string, SpecialSkillDefinition> SpecialSkills { get; init; }
 	public required Dictionary<string, StoryScript> StoryScripts { get; init; }
 	public required Dictionary<string, StorySegmentEntry> StorySegments { get; init; }
+	internal HashSet<string> DialogueKeys { get; } = new(StringComparer.Ordinal);
 	public required Dictionary<string, ItemDefinition> Items { get; init; }
 	public Dictionary<string, ItemTagDefinition> ItemTags { get; init; } = new(StringComparer.Ordinal);
 	public required List<EquipmentRandomAffixTableDefinition> EquipmentRandomAffixTables { get; init; }

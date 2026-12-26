@@ -98,7 +98,7 @@ public sealed partial class BattleEngine
         }
     }
 
-    private static (int Dx, int Dy) ResolvePrimaryDirection(
+    internal static (int Dx, int Dy) ResolvePrimaryDirection(
         GridPosition source, GridPosition target, BattleFacing facing)
     {
         if (source == target) return ((int)facing, 0);

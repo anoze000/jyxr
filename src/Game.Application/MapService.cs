@@ -133,6 +133,7 @@ public sealed class MapService
                 Movement = movement.Result,
                 Execution = execution,
                 MapEventCompletionKey = location.CompletionKey,
+                SharedCompletion = location.Event.SharedCompletion,
             };
         }
         catch
@@ -175,8 +176,13 @@ public sealed class MapService
     {
         foreach (var mapEvent in location.Events)
         {
+            if (mapEvent.SharedCompletion is { } shared &&
+                (!_session.Capabilities.Enabled.Contains(Mods.ModCapabilities.RuleContext) ||
+                    mapEvent.RepeatMode != RepeatMode.Once || string.IsNullOrWhiteSpace(shared)))
+                throw new InvalidOperationException($"事件 {mapId}/{location.Id}/{mapEvent.Id} 需要 rules.context 和一次模式。");
             if (mapEvent.RepeatMode == RepeatMode.Once &&
-                IsOnceEventCompleted(mapId, location.Id, mapEvent.Id))
+                (mapEvent.SharedCompletion is { } key ? State.MapEventProgress.HasShared(key) :
+                    IsOnceEventCompleted(mapId, location.Id, mapEvent.Id)))
             {
                 continue;
             }
@@ -295,7 +301,9 @@ public sealed class MapService
             return false;
         }
 
-        if (interaction.MapEventCompletionKey is { } eventKey)
+        if (interaction.SharedCompletion is { } shared)
+            State.MapEventProgress.MarkShared(shared);
+        else if (interaction.MapEventCompletionKey is { } eventKey)
         {
             State.MapEventProgress.MarkCompleted(eventKey.MapId, eventKey.LocationId, eventKey.EventId);
         }
@@ -326,13 +334,16 @@ public sealed class MapObjectState
         MapId = mapId;
         Location = location;
         Event = mapEvent;
-        if (mapEvent?.RepeatMode == RepeatMode.Once)
+        if (mapEvent?.RepeatMode == RepeatMode.Once && mapEvent.SharedCompletion is null)
             CompletionKey = new MapEventKey(mapId, location.Id, mapEvent.Id);
     }
 
+    public bool IsCurrent(GameState state) =>
+        ReferenceEquals(_owner, state.Location) && MapId == state.Location.CurrentMapId;
+
     internal bool IsAvailable(GameState state) =>
-        Event is not null && ReferenceEquals(_owner, state.Location) &&
-        MapId == state.Location.CurrentMapId &&
+        Event is not null && IsCurrent(state) &&
+        (Event.SharedCompletion is not { } shared || !state.MapEventProgress.HasShared(shared)) &&
         (CompletionKey is not { } key || !state.MapEventProgress.IsCompleted(key.MapId, key.LocationId, key.EventId));
 }
 
@@ -352,6 +363,7 @@ public sealed class MapInteractionResult : IDisposable
     public MapMovementResult? Movement { get; init; }
     public string? Message { get; init; }
     internal SessionExecution? Execution { get; init; }
+    internal string? SharedCompletion { get; init; }
     internal MapEventKey? MapEventCompletionKey { get; init; }
 
     internal bool TryStart(GameState state)

@@ -5,6 +5,7 @@ public enum BattleOutcomeKind
     Ongoing,
     Winner,
     Draw,
+    Timeout,
 }
 
 public sealed record BattleOutcome(BattleOutcomeKind Kind, int? WinningTeam = null)
@@ -18,6 +19,14 @@ public static class BattleOutcomeEvaluator
     public static BattleOutcome Evaluate(BattleState state)
     {
         ArgumentNullException.ThrowIfNull(state);
+        if (state.Decision is { } decision) return decision.Outcome;
+        if (state.Objectives != null) return BattleOutcome.Ongoing;
+        if (state.ResolvingDefeatBatch) return BattleOutcome.Ongoing;
+        return EvaluateSurvivors(state);
+    }
+
+    internal static BattleOutcome EvaluateSurvivors(BattleState state)
+    {
         var livingTeams = state.Units
             .Where(static unit => unit.IsAlive)
             .Select(static unit => unit.Team)

@@ -12,7 +12,10 @@ public partial class AutoFitRichTextLabel : RichTextLabel
 	private int _minimumFontSize = DefaultMinimumFontSize;
 	private int _appliedFontSize = -1;
 	private bool _fitScheduled;
+	private bool _active;
 	private bool _isApplyingFontSize;
+	private float _lineBox;
+	internal event Action<float>? WrappedHeight;
 
 	[Export(PropertyHint.Range, "1,256,1")]
 	public int FitMaximumFontSize
@@ -36,6 +39,21 @@ public partial class AutoFitRichTextLabel : RichTextLabel
 		}
 	}
 
+	public override void _EnterTree()
+	{
+		_active = true;
+		if (IsNodeReady()) ScheduleFit();
+	}
+
+	public override void _ExitTree()
+	{
+		// A skin can restore overrides during NodeRemoved, after the process list
+		// has already released this label but before IsInsideTree becomes false.
+		_active = false;
+		_fitScheduled = false;
+		SetProcess(false);
+	}
+
 	public override void _Ready()
 	{
 		Threaded = false;
@@ -44,6 +62,7 @@ public partial class AutoFitRichTextLabel : RichTextLabel
 		AutowrapMode = TextServer.AutowrapMode.Off;
 		ScrollActive = false;
 		ClipContents = true;
+		_lineBox = Size.Y;
 
 		Resized += ScheduleFit;
 		SetProcess(false);
@@ -79,7 +98,7 @@ public partial class AutoFitRichTextLabel : RichTextLabel
 
 	private void ScheduleFit()
 	{
-		if (!IsInsideTree())
+		if (!_active || !IsInsideTree())
 		{
 			return;
 		}
@@ -97,6 +116,7 @@ public partial class AutoFitRichTextLabel : RichTextLabel
 
 		var minimum = FitMinimumFontSize;
 		var maximum = Math.Max(minimum, FitMaximumFontSize);
+		if (WrappedHeight != null) AutowrapMode = TextServer.AutowrapMode.Off;
 		var bestFit = minimum;
 		var lowerBound = minimum;
 		var upperBound = maximum;
@@ -106,7 +126,7 @@ public partial class AutoFitRichTextLabel : RichTextLabel
 			var candidate = lowerBound + ((upperBound - lowerBound) / 2);
 			ApplyFontSize(candidate);
 
-			if (GetContentWidth() <= Size.X && GetContentHeight() <= Size.Y)
+			if (GetContentWidth() <= Size.X && GetContentHeight() <= (WrappedHeight != null ? _lineBox : Size.Y))
 			{
 				bestFit = candidate;
 				lowerBound = candidate + 1;
@@ -118,6 +138,12 @@ public partial class AutoFitRichTextLabel : RichTextLabel
 		}
 
 		ApplyFontSize(bestFit);
+		if (WrappedHeight != null)
+		{
+			bool wrap = GetContentWidth() > Size.X || GetContentHeight() > _lineBox;
+			if (wrap) AutowrapMode = TextServer.AutowrapMode.WordSmart;
+			WrappedHeight(wrap ? Math.Max(_lineBox, GetContentHeight() + 8) : _lineBox);
+		}
 	}
 
 	private void ApplyFontSize(int fontSize)

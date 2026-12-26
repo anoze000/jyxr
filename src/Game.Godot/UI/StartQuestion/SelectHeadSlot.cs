@@ -1,4 +1,3 @@
-using Game.Godot.Resources;
 using Godot;
 
 namespace Game.Godot.UI;
@@ -17,11 +16,12 @@ public partial class SelectHeadSlot : JyButton
 		_tickMark = GetNode<TextureRect>("%TickMark");
 	}
 
-	public void Setup(string portraitId, bool selected)
+	public void Setup(string portraitId, Texture2D? image, bool selected, bool local)
 	{
 		PortraitId = portraitId;
 		Modulate = Colors.White;
-		_textureRect.Texture = AssetResolver.LoadTexture(portraitId);
+		_textureRect.Texture = image;
+		Disabled = local && image == null;
 		_tickMark.Visible = selected;
 	}
 }

@@ -12,4 +12,5 @@ public sealed record BattleSkillAiContext(
     IReadOnlyList<BattleUnit> Targets)
 {
     internal BattleSkillExecutionPlan? Plan { get; init; }
+    internal BattleTargetValues? Values { get; init; }
 }

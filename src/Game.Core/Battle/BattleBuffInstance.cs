@@ -23,7 +23,8 @@ public sealed class BattleBuffInstance
         RemainingTurns = remainingTurns;
         SourceUnitId = sourceUnitId;
         AppliedAtActionSerial = appliedAtActionSerial;
-        TicksUntilRound = TimelineTicksPerRound;
+        TicksUntilRound = Interval;
+        _skip = definition.BuffRules?.SkipFirst == true;
     }
 
     public BuffDefinition Definition { get; }
@@ -37,6 +38,44 @@ public sealed class BattleBuffInstance
     public long AppliedAtActionSerial { get; }
 
     public int TicksUntilRound { get; private set; }
+
+    private int Interval => Definition.BuffRules?.IntervalTicks ?? TimelineTicksPerRound;
+    private bool _skip;
+    internal bool SkipPending => _skip;
+    internal void ResumeClock(int ticks, bool skip)
+    {
+        TicksUntilRound = ticks;
+        _skip = skip;
+    }
+    internal bool HasClockProgress => TicksUntilRound != Interval || !_skip && Definition.BuffRules?.SkipFirst == true;
+
+    internal BattleBuffInstance ForecastCopy() => (BattleBuffInstance)MemberwiseClone();
+
+    internal bool SkipEdge()
+    {
+        if (!_skip) return false;
+        _skip = false;
+        return true;
+    }
+
+    internal BattleBuffInstance Configure(BuffMerge plan, BattleBuffInstance? previous)
+    {
+        // Replace the object even on refresh: a queued edge must never act on its successor.
+        if (previous != null && plan.Result == "refreshed")
+        {
+            var updated = new BattleBuffInstance(Definition, plan.Level, plan.Turns,
+                previous.SourceUnitId, previous.AppliedAtActionSerial);
+            if (Definition.BuffRules!.ResetClock == false)
+            {
+                updated.TicksUntilRound = previous.TicksUntilRound;
+                updated._skip = previous._skip;
+            }
+            return updated;
+        }
+        Level = plan.Level;
+        RemainingTurns = plan.Turns;
+        return this;
+    }
 
     public bool IsExpired => RemainingTurns <= 0;
 
@@ -66,7 +105,7 @@ public sealed class BattleBuffInstance
             return false;
         }
 
-        TicksUntilRound = TimelineTicksPerRound;
+        TicksUntilRound = Interval;
         return true;
     }
 

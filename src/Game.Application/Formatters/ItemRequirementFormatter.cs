@@ -5,7 +5,7 @@ namespace Game.Application.Formatters;
 
 public static class ItemRequirementFormatter
 {
-    public static string FormatCn(ItemRequirementDefinition requirement, IContentRepository contentRepository)
+    public static string FormatCn(ItemRequirementDefinition requirement, IContentRepository contentRepository, DataText display = default)
     {
         ArgumentNullException.ThrowIfNull(requirement);
         ArgumentNullException.ThrowIfNull(contentRepository);
@@ -13,22 +13,22 @@ public static class ItemRequirementFormatter
         return requirement switch
         {
             StatItemRequirementDefinition statRequirement =>
-                $"{FormatterTextCn.GetStatNameCn(statRequirement.StatId)} >= {statRequirement.Value}",
+                $"{display.Stat(statRequirement.StatId)} >= {statRequirement.Value}",
             TalentItemRequirementDefinition talentRequirement =>
-                $"需要天赋「{FormatterTextCn.ResolveTalentName(talentRequirement.TalentId, contentRepository)}」",
+                display.Ui("require.talent", FormatterTextCn.ResolveTalentName(talentRequirement.TalentId, contentRepository, display)),
             GenderItemRequirementDefinition genderRequirement =>
-                $"性别仅限{string.Join("、", genderRequirement.Genders.Select(FormatterTextCn.GetGenderNameCn))}",
+                display.Ui("require.gender", string.Join("、", genderRequirement.Genders.Select(g => FormatterTextCn.GetGenderNameCn(g, display)))),
             _ => throw new NotSupportedException($"Unsupported item requirement type '{requirement.GetType().Name}'.")
         };
     }
 
     public static IReadOnlyList<string> FormatLinesCn(
         IEnumerable<ItemRequirementDefinition> requirements,
-        IContentRepository contentRepository)
+        IContentRepository contentRepository, DataText display = default)
     {
         ArgumentNullException.ThrowIfNull(requirements);
         ArgumentNullException.ThrowIfNull(contentRepository);
 
-        return requirements.Select(requirement => FormatCn(requirement, contentRepository)).ToList();
+        return requirements.Select(requirement => FormatCn(requirement, contentRepository, display)).ToList();
     }
 }

@@ -42,6 +42,8 @@ public partial class StrengthTrainingScreen : Control
 
 	public override void _Ready()
 	{
+		GetNode<Label>("Header/TitleLabel").Text = Game.Display.Ui("panel.strength");
+		GetNode<Label>("Header/HintLabel").Text = Game.Display.Ui("panel.strength_hint");
 		GetNode<TextureRect>("%Background").Texture = AssetResolver.LoadTexture("地图.客栈");
 		_playArea = GetNode<Control>("%PlayArea");
 		_hitEffect = GetNode<TextureRect>("%HitEffect");
@@ -56,6 +58,13 @@ public partial class StrengthTrainingScreen : Control
 		_targets.Add(CreatePointTarget("%ThreePointTarget", 3, MaleHitSfxId, ThreePointTargetPortraitId));
 		_targets.Add(CreateItemTarget("%ItemTarget"));
 
+		JianghuTheme.Training(this, "strength");
+		Game.OnLanguageChanged(this, () =>
+		{
+			GetNode<Label>("Header/TitleLabel").Text = Game.Display.Ui("panel.strength");
+			GetNode<Label>("Header/HintLabel").Text = Game.Display.Ui("panel.strength_hint");
+			RefreshLabels();
+		});
 		_isRunning = true;
 		foreach (var target in _targets)
 		{
@@ -239,8 +248,8 @@ public partial class StrengthTrainingScreen : Control
 	private void RefreshLabels()
 	{
 		var remainingSeconds = Math.Max(0, (int)Math.Ceiling(DurationSeconds - _elapsedSeconds));
-		_timeLabel.Text = $"剩余时间：{remainingSeconds} 秒";
-		_scoreLabel.Text = $"点穴得分：{_score}";
+		_timeLabel.Text = Game.Display.Ui("training.seconds", remainingSeconds);
+		_scoreLabel.Text = Game.Display.Ui("training.points", _score);
 	}
 
 	private static Texture2D? ResolveItemTexture(string itemId)

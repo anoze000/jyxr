@@ -7,16 +7,26 @@ internal static class BattleHookEvaluator
     public static bool Evaluate(BattleHookContext context, BattleHookConditionDefinition condition) =>
         condition switch
         {
-            ChanceBattleHookConditionDefinition chance => Probability.RollChance(context.Random, chance.Value),
-            UnitLevelChanceBattleHookConditionDefinition chance => Probability.RollChance(
-                context.Random,
-                Math.Clamp(
+            BattleConditionGroup group => group.Op switch
+            {
+                "all" => group.Items.All(item => Evaluate(context, item)),
+                "any" => group.Items.Any(item => Evaluate(context, item)),
+                "not" => !Evaluate(context, group.Items.Single()),
+                _ => throw new InvalidOperationException($"Unknown battle condition group '{group.Op}'."),
+            },
+            BattleUnitCountCondition count => InRange(
+                BattleUnitSelectorResolver.ResolveHook(context, count.Selector).Count, count.Min, count.Max),
+            BattleSuccessCountCondition history => InRange(
+                context.Unit.GetAbilityUsageCount("hook:success:" + history.Counter), history.Min, history.Max),
+            ChanceBattleHookConditionDefinition chance => context.Roll(chance.Value),
+            UnitLevelChanceBattleHookConditionDefinition chance => context.Roll(Math.Clamp(
                     chance.BaseValue + chance.ValuePerLevel * context.Unit.Character.Level,
                     0d,
                     chance.MaxValue)),
             DamagePositiveBattleHookConditionDefinition => context.DamageAmount is > 0,
             ContextBuffIdBattleHookConditionDefinition buffId => context.Buff is not null &&
-                string.Equals(context.Buff.Definition.Id, buffId.BuffId, StringComparison.Ordinal),
+                string.Equals(context.Buff.Definition.Id, buffId.BuffId, StringComparison.Ordinal) &&
+                (buffId.RemovalReason == null || context.RemovalReason == buffId.RemovalReason),
             ContextBuffNegativeBattleHookConditionDefinition => context.Buff?.Definition.IsDebuff == true,
             ContextUnitHpRatioBattleHookConditionDefinition hpRatio => IsContextUnitHpRatio(context, hpRatio),
             ContextUnitEffectiveTalentBattleHookConditionDefinition talent =>
@@ -46,6 +56,8 @@ internal static class BattleHookEvaluator
             ContextRecoveryKindBattleHookConditionDefinition recoveryKind => context.RecoveryKind == recoveryKind.Kind,
             _ => throw new NotSupportedException($"Unsupported battle hook condition '{condition.GetType().Name}'."),
         };
+
+    private static bool InRange(int count, int min, int? max) => count >= min && (max == null || count <= max);
 
     private static string? GetEquippedInternalSkillId(BattleUnit unit) =>
         unit.Character.GetInternalSkills()

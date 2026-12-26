@@ -1,0 +1,8 @@
+{
+  "notice": "本参考包的页面、文字与原创图样随 JYXR 按 GPLv3 提供；随附的 Ma Shan Zheng 字体另遵守 SIL OFL 1.1。主游戏内容不随包提供。",
+  "translations": {
+    "zh-Hant": "本參考包的頁面、文字與原創圖樣隨 JYXR 按 GPLv3 提供；隨附的 Ma Shan Zheng 字型另遵守 SIL OFL 1.1。主遊戲內容不隨包提供。"
+  },
+  "licenseFile": "LICENSE.txt",
+  "creditsFile": "FONTS.txt"
+}

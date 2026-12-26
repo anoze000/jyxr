@@ -16,12 +16,13 @@ public static class DetailPanelContentFactory
 		ArgumentNullException.ThrowIfNull(skill);
 
 		return new DetailPanelContent(
-			skill.Name,
+			Game.Display.Name(skill),
 			ResolveSkillCategory(skill),
 			ResolveSkillIcon(skill),
-			SkillDescriptionFormatter.FormatBbCodeCn(skill, Game.ContentRepository, Game.SkillMaxLevelPolicy),
+			SkillDescriptionFormatter.FormatBbCodeCn(skill, Game.ContentRepository, Game.SkillMaxLevelPolicy, Game.Display),
 			ResolveSkillTitleColor(skill),
-			action);
+			action,
+			Game.ContentRepository.Panels.Has(InfoPage.Skill) ? reader => reader.Skill(skill) : null);
 	}
 
 	public static DetailPanelContent CreateInventoryEntry(
@@ -30,11 +31,18 @@ public static class DetailPanelContentFactory
 	{
 		ArgumentNullException.ThrowIfNull(entry);
 
-		return entry switch
+		var content = entry switch
 		{
 			EquipmentInstanceInventoryEntry equipmentEntry => CreateEquipment(equipmentEntry.Equipment, action),
+			StackInventoryEntry { Item: EquipmentDefinition } stack when Game.ContentRepository.Panels.Has(InfoPage.Equipment)
+				=> CreateItem(entry.Definition, action) with { ReadInfo = reader => reader.Stack(stack) },
+			StackInventoryEntry { IsEquipmentStack: false } item when Game.ContentRepository.Panels.Has(InfoPage.Item)
+				=> CreateItem(item.Item, action) with { ReadInfo = reader => reader.Item(item) },
 			_ => CreateItem(entry.Definition, action),
 		};
+		return entry is EquipmentInstanceInventoryEntry
+			? content with { Category = $"{content.Category}   ◇ {entry.EntryNumber}" }
+			: content;
 	}
 
 	public static DetailPanelContent CreateShopProduct(
@@ -43,27 +51,24 @@ public static class DetailPanelContentFactory
 	{
 		ArgumentNullException.ThrowIfNull(product);
 
-		if (product.Item is null)
-		{
-			var texture = product.Definition.Reward is SkillMaxLevelRewardDefinition
-				? AssetResolver.LoadTexture(product.Picture)
-				: AssetResolver.LoadTexture(product.Picture);
-			return new DetailPanelContent(
-				product.DisplayName,
-				"特殊商品",
-				texture,
-				product.Description,
-				Colors.Gold,
-				action);
-		}
-
 		var item = product.Item;
+		var price = ShopItemBox.FormatProductPrice(product);
+		if (product.Definition.PaymentKey == null && product.Price is int actual && item != null && item.Price > actual)
+			price += $"    {Game.Ui["book.regular"]} {item.Price}";
+		if (product.RemainingClaims is int left) price += $"    {Game.Ui["book.left"]} {left}";
+		var description = item == null ? product.Description : ItemDescriptionFormatter.FormatBbCodeCn(item, Game.ContentRepository, Game.Display);
+		if (product.Definition.PaymentKey != null)
+			description += Game.Display.Ui("shop.combined_hint", product.CombinedPrice);
+		if (product.RemainingClaims == 0) description += "\n" + Game.Display.Ui("shop.sold_out");
+		else if (action is { IsEnabled: false })
+			description += "\n" + Game.Display.Ui(product.Price is int due && !Game.State.Currency.CanSpendSilver(due)
+				? "shop.no_silver" : "shop.no_premium");
 		return new DetailPanelContent(
 			product.DisplayName,
-			ItemCatalogPresentation.FormatCategory(item),
+			item == null ? Game.Display.Ui("shop.special_product") : ItemCatalogPresentation.FormatCategory(item, Game.Display),
 			AssetResolver.LoadTexture(product.Picture),
-			ItemDescriptionFormatter.FormatBbCodeCn(item, Game.ContentRepository),
-			ResolveItemTitleColor(item),
+			$"[color=red]{price}[/color]\n\n{description}",
+			item == null ? Colors.Gold : ResolveItemTitleColor(item),
 			action);
 	}
 
@@ -74,38 +79,40 @@ public static class DetailPanelContentFactory
 		ArgumentNullException.ThrowIfNull(item);
 
 		return new DetailPanelContent(
-			item.Name,
-			ItemCatalogPresentation.FormatCategory(item),
+			Game.Display.Name(item),
+			ItemCatalogPresentation.FormatCategory(item, Game.Display),
 			AssetResolver.LoadTexture(item.Picture),
-			ItemDescriptionFormatter.FormatBbCodeCn(item, Game.ContentRepository),
+			ItemDescriptionFormatter.FormatBbCodeCn(item, Game.ContentRepository, Game.Display),
 			ResolveItemTitleColor(item),
 			action);
 	}
 
 	public static DetailPanelContent CreateEquipment(
 		EquipmentInstance equipment,
-		DetailPanelAction? action = null)
+		DetailPanelAction? action = null,
+		global::Game.Core.Model.Character.CharacterInstance? holder = null)
 	{
 		ArgumentNullException.ThrowIfNull(equipment);
 
 		return new DetailPanelContent(
-			equipment.Definition.Name,
-			ItemCatalogPresentation.FormatCategory(equipment.Definition),
+			Game.Display.Name(equipment.Definition),
+			ItemCatalogPresentation.FormatCategory(equipment.Definition, Game.Display),
 			AssetResolver.LoadTexture(equipment.Definition.Picture),
-			ItemDescriptionFormatter.FormatBbCodeCn(equipment, Game.ContentRepository),
+			ItemDescriptionFormatter.FormatBbCodeCn(equipment, Game.ContentRepository, Game.Display),
 			ResolveEquipmentTitleColor(equipment),
-			action);
+			action,
+			Game.ContentRepository.Panels.Has(InfoPage.Equipment) ? reader => reader.Equipment(equipment, holder) : null);
 	}
 
 	private static string ResolveSkillCategory(SkillInstance skill) =>
 		skill switch
 		{
-			InternalSkillInstance => "内功",
-			ExternalSkillInstance => "外功",
-			FormSkillInstance => "招式",
-			LegendSkillInstance => "奥义",
-			SpecialSkillInstance => "特技",
-			_ => "技能",
+			InternalSkillInstance => Game.Display.Ui("hero.internal"),
+			ExternalSkillInstance => Game.Display.Ui("hero.external"),
+			FormSkillInstance => Game.Display.Ui("hero.form"),
+			LegendSkillInstance => Game.Display.Ui("hero.legend"),
+			SpecialSkillInstance => Game.Display.Ui("hero.special"),
+			_ => Game.Display.Ui("hero.skill"),
 		};
 
 	private static Texture2D? ResolveSkillIcon(SkillInstance skill)

@@ -39,7 +39,7 @@ public sealed partial class BattleEngine
         using var command = state.BeginCommand();
         if (ValidateActingUnit(state, unitId, requireMainActionAvailable: false) is { } failure)
         {
-            return BattleCommandResult.Failed<BattleActionResult>(failure, command.Messages);
+            return BattleCommandResult.Failed<BattleActionResult>(failure, command.Complete());
         }
 
         var unit = state.GetUnit(unitId);
@@ -48,7 +48,7 @@ public sealed partial class BattleEngine
         {
             return BattleCommandResult.Failed<BattleActionResult>(
                 BattleCommandFailureReason.MainActionCommitted,
-                command.Messages);
+                command.Complete());
         }
 
         TriggerHooks(state, HookTiming.BeforeMove, unit);
@@ -58,7 +58,7 @@ public sealed partial class BattleEngine
         {
             return BattleCommandResult.Failed<BattleActionResult>(
                 BattleCommandFailureReason.DestinationUnreachable,
-                command.Messages);
+                command.Complete());
         }
 
         var path = RebuildPath(reachable.Previous, context.CurrentPosition, destination);
@@ -73,7 +73,7 @@ public sealed partial class BattleEngine
         AddMessage(state, battleEvent);
         TriggerHooks(state, HookTiming.AfterMove, unit);
         return BattleCommandResult.Succeeded(
-            new BattleActionResult([unit.Id], []), command.Messages);
+            new BattleActionResult([unit.Id], []), command.Commit(Game.Core.Definitions.ObjectiveCheck.Move));
     }
 
     public static BattleCommandResult<BattleActionResult> RollbackMove(BattleState state, string unitId)
@@ -82,7 +82,7 @@ public sealed partial class BattleEngine
         using var command = state.BeginCommand();
         if (ValidateActingUnit(state, unitId, requireMainActionAvailable: false) is { } failure)
         {
-            return BattleCommandResult.Failed<BattleActionResult>(failure, command.Messages);
+            return BattleCommandResult.Failed<BattleActionResult>(failure, command.Complete());
         }
 
         var unit = state.GetUnit(unitId);
@@ -91,8 +91,12 @@ public sealed partial class BattleEngine
         {
             return BattleCommandResult.Failed<BattleActionResult>(
                 BattleCommandFailureReason.MovementRollbackAfterMainAction,
-                command.Messages);
+                command.Complete());
         }
+
+        if (!unit.IsAlive || !state.Grid.IsWalkable(context.StartPosition) || state.IsOccupied(context.StartPosition, unit.Id))
+            return BattleCommandResult.Failed<BattleActionResult>(
+                BattleCommandFailureReason.DestinationUnreachable, command.Complete());
 
         unit.Position = context.StartPosition;
         unit.Facing = context.StartFacing;
@@ -104,7 +108,7 @@ public sealed partial class BattleEngine
         var battleEvent = new BattleFact(BattleFactKind.MovementRolledBack, unit.Id);
         AddMessage(state, battleEvent);
         return BattleCommandResult.Succeeded(
-            new BattleActionResult([unit.Id], []), command.Messages);
+            new BattleActionResult([unit.Id], []), command.Complete());
     }
 
     private static Reachability FindReachable(

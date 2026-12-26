@@ -65,7 +65,7 @@ internal sealed class HeroSkillMasteryView
 		Render();
 	}
 
-	private void Render()
+	internal void Render()
 	{
 		var skills = _presenter.GetSkills(_filter, _previewHardMaxCheckBox.ButtonPressed);
 		_gridContainer.SetItems(skills, CreateSkillBox,

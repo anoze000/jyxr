@@ -18,7 +18,10 @@ public partial class BattleStatusPanel : Control, IPanelBackHandler
 	{
 		_characterPanel = GetNode<CharacterPanel>("%CharacterPanel");
 		_unitList = GetNode<VirtualGrid>("%UnitList");
+		_characterPanel.ArrangeSheet("battle-status");
+		UIRoot.Instance.Themes.Mount(_unitList, "battle-status");
 		_characterPanel.ClosePanelRequested += QueueFree;
+		Game.OnLanguageChanged(this, Refresh);
 		Refresh();
 	}
 

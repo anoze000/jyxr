@@ -1,0 +1,12 @@
+[
+  {"id":"stats","contexts":["game"],"fallback":"查看","parts":["攻势 · ",{"value":"input_number('attack')"}]},
+  {"id":"gear","contexts":["game"],"fallback":"查看","parts":[{"value":"input_text('name')"},"的装备"]},
+  {"id":"bag","contexts":["game"],"fallback":"查看","parts":[{"value":"input_text('selected')"}," × ",{"value":"input_number('quantity')"}]},
+  {"id":"heading","contexts":["game"],"fallback":"查看","parts":[{"value":"input_text('title')"},"　/　",{"style":"emphasis","value":"input_text('selected')"}]},
+  {"id":"empty","contexts":["game"],"fallback":"暂无物品","parts":["此处暂无物品"]},
+  {"id":"review","contexts":["game"],"fallback":"查看","parts":["查看详情"]},
+  {"id":"locked","contexts":["game"],"fallback":"查看","parts":["暂不可购买"]},
+  {"id":"hint","contexts":["game"],"fallback":"查看","parts":["查看「",{"value":"input_text('selected')"},"」的报价，确认后才会购买。"]},
+  {"id":"note","contexts":["game"],"fallback":"查看","parts":["选定后可查看交易详情。"]},
+  {"id":"why","contexts":["game"],"fallback":"查看","parts":["当前无法购买「",{"value":"input_text('selected')"},"」，请检查余额与限购次数。"]}
+]

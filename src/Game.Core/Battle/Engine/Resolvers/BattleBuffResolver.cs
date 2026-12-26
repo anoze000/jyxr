@@ -21,7 +21,97 @@ internal sealed class BattleBuffResolver(
         BuffDefinition definition,
         int level,
         int duration,
-        HookTiming? timing = null)
+        HookTiming? timing = null,
+        string? mode = null) =>
+        Apply(state, source, target, definition, level, duration, out _, timing, mode);
+
+    internal bool Apply(BattleState state, BattleUnit source, BattleUnit target, BuffDefinition definition,
+        int level, int duration, out int gainedLevels, HookTiming? timing = null, string? mode = null,
+        BattleHookContext? guard = null)
+    {
+        gainedLevels = 0;
+        if (target.HasFallen) return false;
+        var rules = definition.BuffRules;
+        if (rules == null)
+        {
+            var applied = ApplyLegacy(state, source, target, definition, level, duration, timing);
+            if (applied) gainedLevels = level;
+            return applied;
+        }
+
+        bool Reject(string reason)
+        {
+            var current = target.MatchingBuff(definition, source.Id);
+            state.AddMessage(new BattleFact(reason == "resisted" ? BattleFactKind.BuffResisted :
+                BattleFactKind.BuffUnchanged, target.Id, timing, detail: definition.Id)
+            {
+                BuffChange = new(reason, source.Id, current?.SourceUnitId, level, duration,
+                    current?.Level ?? 0, current?.RemainingTurns ?? 0)
+            });
+            return false;
+        }
+
+        var key = (target, definition.Id, rules.PerSource ? source.Id : null);
+        var pending = state.ApplyingBuffs ??= [];
+        if (!pending.Add(key)) return Reject("reentrant");
+        try
+        {
+            if (rules.Blocked(source, target) is { } reason) return Reject(reason);
+            if (definition.IsDebuff && target.HasBuff(BattleContentIds.HolyWar)) return Reject("immune");
+            if (definition.IsDebuff && !rules.IgnoreResistance && RollDebuffResistance(target))
+                return Reject("resisted");
+
+            var request = new BattleBuffInstance(definition, level, duration, source.Id, state.ActionSerial);
+            var check = triggerHooks(state, HookTiming.BeforeBuffApplied, source, context =>
+            {
+                context.Source = source;
+                context.Target = target;
+                context.Buff = request;
+            });
+            if (check.Cancel) return Reject("cancelled");
+            if (rules.Blocked(source, target) is { } blocked) return Reject(blocked);
+            if (definition.IsDebuff && target.HasBuff(BattleContentIds.HolyWar)) return Reject("immune");
+            if (guard != null)
+            {
+                // BeforeBuffApplied can change the provider, recipient, available MP or slot.
+                // Recheck without rolling again; a rejected grant cannot pay or win the window.
+                if (guard.ActiveGuard is not { } entry || !BattleHookRunner.IsCurrent(guard, entry) ||
+                    entry.Hook.Effects is not [LethalGuardEffect effect] ||
+                    !DefeatResolver.Eligible(guard, effect) ||
+                    target.Hp != guard.PreHitHp || target.MaxHp != guard.PreHitMaxHp ||
+                    !state.IsCastSourceCurrent()) return Reject("withdrawn");
+                if (request.Level > rules.MaxLevel || request.RemainingTurns > rules.MaxDuration)
+                    return Reject("capped");
+                if (entry.Hook.EventRule?.Write is { } write && !guard.CanCommitGuardField(write))
+                    return Reject("invalidField");
+            }
+            var applied = target.CommitBuff(request, mode, out var previous, out var plan);
+            if (applied == null) return Reject(plan.Result);
+            gainedLevels = Math.Max(0, applied.Level - (previous?.Level ?? 0));
+            state.AddMessage(new BattleFact(BattleFactKind.BuffApplied, target.Id, timing, detail: definition.Id)
+            {
+                BuffChange = new(plan.Result, source.Id, applied.SourceUnitId, level, duration,
+                    applied.Level, applied.RemainingTurns)
+            });
+            if (plan.Result == "replaced")
+                NotifyRemoved(state, source, target, previous!, timing, "replaced");
+            if (guard != null) guard.GrantedProtection = applied;
+            else if (previous == null) NotifyApplied(state, source, target, applied);
+            return true;
+        }
+        finally { pending.Remove(key); }
+    }
+
+    internal void NotifyApplied(BattleState state, BattleUnit source, BattleUnit target, BattleBuffInstance applied) =>
+        triggerHooks(state, HookTiming.OnBuffApplied, target, context =>
+        {
+            context.Source = source;
+            context.Target = target;
+            context.Buff = applied;
+        });
+
+    private bool ApplyLegacy(BattleState state, BattleUnit source, BattleUnit target, BuffDefinition definition,
+        int level, int duration, HookTiming? timing)
     {
         if (definition.IsDebuff && target.HasBuff(BattleContentIds.HolyWar))
         {
@@ -66,12 +156,18 @@ internal sealed class BattleBuffResolver(
         BattleUnit source,
         BattleUnit target,
         Func<BattleBuffInstance, bool> predicate,
-        HookTiming? timing = null)
+        HookTiming? timing = null,
+        DispelFilter? filter = null,
+        string reason = "dispelled")
     {
-        var removedBuffs = target.RemoveBuffs(predicate);
+        var matches = reason == "dispelled"
+            ? DispelFilter.Select(target, source, predicate, filter).ToArray()
+            : target.ActiveBuffs.Where(predicate).ToArray();
+        if (matches.Length == 0) return [];
+        var removedBuffs = target.RemoveBuffs(buff => matches.Contains(buff));
         foreach (var removedBuff in removedBuffs)
         {
-            NotifyRemoved(state, source, target, removedBuff, timing);
+            NotifyRemoved(state, source, target, removedBuff, timing, reason);
         }
 
         return removedBuffs;
@@ -84,7 +180,8 @@ internal sealed class BattleBuffResolver(
         string buffId,
         int levelReduction,
         int durationReduction,
-        HookTiming? timing = null)
+        HookTiming? timing = null,
+        BattleBuffInstance? exact = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(buffId);
         ArgumentOutOfRangeException.ThrowIfNegative(levelReduction);
@@ -94,8 +191,8 @@ internal sealed class BattleBuffResolver(
             throw new ArgumentException("At least one buff reduction must be positive.");
         }
 
-        var buff = target.TryGetBuff(buffId);
-        if (buff is null)
+        var buff = exact ?? target.TryGetBuff(buffId);
+        if (buff == null || buff.Definition.Id != buffId || buff.IsExpired || !target.Buffs.Contains(buff))
         {
             return null;
         }
@@ -116,7 +213,7 @@ internal sealed class BattleBuffResolver(
                 throw new InvalidOperationException($"Buff '{buff.Definition.Id}' is no longer attached to unit '{target.Id}'.");
             }
 
-            NotifyRemoved(state, source, target, buff, timing);
+            NotifyRemoved(state, source, target, buff, timing, "depleted");
             return reduction;
         }
 
@@ -128,7 +225,12 @@ internal sealed class BattleBuffResolver(
             target.Id,
             timing,
             detail: buff.Definition.Id,
-            buffReduction: reduction));
+            buffReduction: reduction)
+        {
+            BuffChange = buff.Definition.BuffRules == null ? null :
+                new("reduced", source.Id, buff.SourceUnitId, levelReduction, durationReduction,
+                    remainingLevel, remainingDuration)
+        });
         return reduction;
     }
 
@@ -137,19 +239,25 @@ internal sealed class BattleBuffResolver(
         BattleUnit source,
         BattleUnit target,
         BattleBuffInstance removedBuff,
-        HookTiming? timing = null)
+        HookTiming? timing = null,
+        string reason = "expired")
     {
         state.AddMessage(new BattleFact(
             BattleFactKind.BuffRemoved,
             target.Id,
             timing,
-            detail: removedBuff.Definition.Id));
+            detail: removedBuff.Definition.Id)
+        {
+            BuffChange = removedBuff.Definition.BuffRules == null ? null :
+                new(reason, source.Id, removedBuff.SourceUnitId, 0, 0, 0, 0)
+        });
 
         triggerHooks(state, HookTiming.OnBuffRemoved, target, context =>
         {
             context.Source = source;
             context.Target = target;
             context.Buff = removedBuff;
+            context.RemovalReason = reason;
         });
     }
 

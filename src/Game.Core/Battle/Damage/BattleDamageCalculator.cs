@@ -119,7 +119,9 @@ public sealed class BattleDamageCalculator : IBattleDamageCalculator
         var isCritical = Probability.RollChance(_random, criticalChance);
         var rolledAttack = Roll(attackLow, attackHigh);
         var defenceReduction = Math.Clamp(CalculateDefenceReduction(defence), 0d, 0.9d);
-        var baseAmount = rolledAttack * (isCritical ? criticalMultiplier : 1d) * (1d - defenceReduction);
+        context.AttackRoll = rolledAttack;
+        context.CriticalFactor = isCritical ? criticalMultiplier : 1d;
+        var baseAmount = rolledAttack * context.CriticalFactor * (1d - defenceReduction);
         var amount = (int)context.Evaluate(BattleDamageContextField.FinalDamage, baseAmount);
 
         return new BattleDamageResult(
@@ -166,7 +168,9 @@ public sealed class BattleDamageCalculator : IBattleDamageCalculator
         var defence = Math.Max(0d, context.Evaluate(BattleDamageContextField.TargetDefence, context.Defence));
         var averagedAttack = (attackLow + attackHigh) / 2d;
         var defenceReduction = Math.Clamp(CalculateDefenceReduction(defence), 0d, 0.9d);
-        var baseAmount = averagedAttack * (1d + criticalChance * (criticalMultiplier - 1d)) * (1d - defenceReduction);
+        context.AttackRoll = averagedAttack;
+        context.CriticalFactor = 1d + criticalChance * (criticalMultiplier - 1d);
+        var baseAmount = averagedAttack * context.CriticalFactor * (1d - defenceReduction);
         var amount = (int)context.Evaluate(BattleDamageContextField.FinalDamage, baseAmount);
 
         return new BattleDamageResult(

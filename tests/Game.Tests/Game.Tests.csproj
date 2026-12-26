@@ -25,9 +25,12 @@
     <ProjectReference Include="..\..\src\Game.Presentation\Game.Presentation.csproj" />
     <ProjectReference Include="..\..\src\Game.StoryDsl\Game.StoryDsl.csproj" />
     <ProjectReference Include="..\..\tools\StoryXmlConverter\StoryXmlConverter.csproj" />
+    <ProjectReference Include="..\..\tools\ThemeCheck\ThemeCheck.csproj" />
   </ItemGroup>
 
   <ItemGroup>
+    <Content Include="../../tools/ThemeKit/*.json" Link="ThemeKit/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../tools/ThemeCheck/Examples/*.json" Link="ThemeExamples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\src\Game.Content\SampleData\**\*.json" Link="SampleData\%(RecursiveDir)%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

@@ -119,13 +119,14 @@ internal static class CoupleUnityBattleEffect
         BattleUnit partner,
         BattleSpeechDefinition? speech)
     {
-        var line = BattleSpeechRuntime.TryPickLine(speech, context.Random);
+        var line = BattleSpeechRuntime.TryPickLine(speech, context.Random, out int index);
         if (line is null)
         {
             return;
         }
 
-        context.RequestSpeech(context.Unit, line);
-        context.RequestSpeech(partner, line);
+        var field = $"parameters/speech/lines/{index}";
+        context.RequestSpeech(context.Unit, line, field);
+        context.RequestSpeech(partner, line, field);
     }
 }

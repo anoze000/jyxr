@@ -17,6 +17,10 @@ public partial class InventoryItemTooltip : PanelContainer
 	{
 		_nameLabel = GetNode<Label>("%NameLabel");
 		_contentLabel = GetNode<RichTextLabel>("%ContentLabel");
+		Theme = JianghuTheme.Create(Presentation.Reading.VisualArea.Item, ReadingTypography.Current, Game.TextLanguage);
+		RemoveThemeStyleboxOverride("panel");
+		JianghuBook.LabelStyle(_nameLabel, true);
+		_nameLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
 		Refresh();
 	}
 
@@ -49,6 +53,13 @@ public partial class InventoryItemTooltip : PanelContainer
 
 	private void Refresh()
 	{
+		if (!IsInsideTree()) return;
+		Read();
+		_contentLabel.Text = JianghuBook.Ink(_contentLabel.Text);
+	}
+
+	private void Read()
+	{
 		if (!IsInsideTree())
 		{
 			return;
@@ -56,15 +67,15 @@ public partial class InventoryItemTooltip : PanelContainer
 
 		if (_equipment is not null)
 		{
-			_nameLabel.Text = _equipment.Definition.Name;
-			_contentLabel.Text = ItemDescriptionFormatter.FormatBbCodeCn(_equipment, Game.ContentRepository);
+			_nameLabel.Text = Game.Display.Name(_equipment.Definition);
+			_contentLabel.Text = ItemDescriptionFormatter.FormatBbCodeCn(_equipment, Game.ContentRepository, Game.Display);
 			return;
 		}
 
 		if (_item is not null)
 		{
-			_nameLabel.Text = _item.Name;
-			_contentLabel.Text = ItemDescriptionFormatter.FormatBbCodeCn(_item, Game.ContentRepository);
+			_nameLabel.Text = Game.Display.Name(_item);
+			_contentLabel.Text = ItemDescriptionFormatter.FormatBbCodeCn(_item, Game.ContentRepository, Game.Display);
 			return;
 		}
 
@@ -73,11 +84,11 @@ public partial class InventoryItemTooltip : PanelContainer
 			return;
 		}
 
-		_nameLabel.Text = _entry.Definition.Name;
+		_nameLabel.Text = Game.Display.Name(_entry.Definition);
 		_contentLabel.Text = _entry switch
 		{
-			EquipmentInstanceInventoryEntry equipment => ItemDescriptionFormatter.FormatBbCodeCn(equipment.Equipment, Game.ContentRepository),
-			_ => ItemDescriptionFormatter.FormatBbCodeCn(_entry.Definition, Game.ContentRepository),
+			EquipmentInstanceInventoryEntry equipment => ItemDescriptionFormatter.FormatBbCodeCn(equipment.Equipment, Game.ContentRepository, Game.Display),
+			_ => ItemDescriptionFormatter.FormatBbCodeCn(_entry.Definition, Game.ContentRepository, Game.Display),
 		};
 	}
 }

@@ -5,7 +5,7 @@ namespace Game.Core.Battle;
 public static class BattleEffectTimingPolicy
 {
     public static bool SupportsAbility(BattleEffectDefinition effect) =>
-        effect is CustomAbilityBattleEffectDefinition { SupportsAbility: true } || IsShared(effect);
+        effect is ReviveEffect or CustomAbilityBattleEffectDefinition { SupportsAbility: true } || IsShared(effect);
 
     private static bool IsShared(BattleEffectDefinition effect) => effect is
         ApplyBuffBattleEffectDefinition or RemoveBuffBattleEffectDefinition or
@@ -20,7 +20,15 @@ public static class BattleEffectTimingPolicy
         if (!Enum.IsDefined(timing)) return false;
         return effect switch
         {
-            ModifyDamageBattleHookEffectDefinition => timing == HookTiming.BeforeDamageApplied,
+            LethalGuardEffect => timing is HookTiming.BeforeDamageApplied or HookTiming.BeforeLethalDamage or HookTiming.BeforeDefeated,
+            MarkDefeatEffect => timing == HookTiming.BeforeDefeated,
+            ReviveEffect => timing is HookTiming.AfterDefeat or HookTiming.BeforeActionStart or
+                HookTiming.AfterSkillCast or HookTiming.AfterRest or HookTiming.OnHitConfirmed or HookTiming.AfterActionEnd,
+            CooldownEffect => timing is HookTiming.OnKillConfirmed or HookTiming.AfterSkillCast or
+                HookTiming.AfterRest or HookTiming.BeforeActionStart or HookTiming.OnHitConfirmed,
+            ResourceFlowEffect => timing == HookTiming.OnDamageDealt,
+            RouteDamageEffect or AbsorbDamageEffect => timing == HookTiming.BeforeDamageApplied,
+            InterceptHpEffect or NotifyFormEffect or ModifyDamageBattleHookEffectDefinition => timing == HookTiming.BeforeDamageApplied,
             ModifyDamageContextBattleHookEffectDefinition => timing == HookTiming.BeforeDamageCalculation,
             ModifyMpCostBattleHookEffectDefinition => timing == HookTiming.BeforeSkillCost,
             ModifyRecoveryBattleHookEffectDefinition => timing == HookTiming.BeforeRecoveryResolved,
@@ -28,6 +36,7 @@ public static class BattleEffectTimingPolicy
             StrengthenContextBuffBattleHookEffectDefinition => timing == HookTiming.BeforeBuffApplied,
             CancelHitBattleHookEffectDefinition or SetHitSuccessBattleHookEffectDefinition =>
                 timing == HookTiming.BeforeHitResolved,
+            ReactionStrikeBattleEffectDefinition => timing is HookTiming.OnHitConfirmed or HookTiming.OnDamageResolved,
             ExtraStrikeBattleHookEffectDefinition => timing == HookTiming.OnHitConfirmed,
             RemoveContextBuffBattleEffectDefinition => timing == HookTiming.AfterBuffRound,
             GrantScopedBattleEffectDefinition => timing == HookTiming.OnBattleStart,

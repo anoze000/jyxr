@@ -21,6 +21,7 @@ public partial class SkillTab : Control
 
 	public override void _Ready()
 	{
+		GetNode<Label>("%EmptyLabel").Text = Game.Display.Ui("panel.no_skill");
 		_gridContainer = GetNode<VirtualGrid>("%VirtualGrid");
 		_emptyLabel = GetNode<Label>("%EmptyLabel");
 		Refresh();

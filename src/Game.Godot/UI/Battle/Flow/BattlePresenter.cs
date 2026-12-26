@@ -14,19 +14,19 @@ public static class BattlePresenter
 		ArgumentNullException.ThrowIfNull(state);
 		var actingUnit = TryGetActingUnit(state);
 		var title = actingUnit is null
-			? "战场"
-			: $"行动：{actingUnit.Character.Name}";
+			? Game.Display.Ui("battle.field")
+			: Game.Display.Ui("battle.actor", Game.Display.Name(actingUnit.Character));
 		var subtitle = mode switch
 		{
-			BattleFlowStateKind.WaitingTimeline => "等待行动点推进",
-			BattleFlowStateKind.UnitActing => "选择行动",
-			BattleFlowStateKind.SelectingMove => "选择移动目标",
-			BattleFlowStateKind.SelectingSkillTarget => "选择技能目标",
-			BattleFlowStateKind.SelectingItem => "选择物品",
-			BattleFlowStateKind.SelectingItemTarget => "选择物品目标",
-			BattleFlowStateKind.PresentingAction => "行动中",
-			BattleFlowStateKind.AutomatedTurn => "自动行动",
-			BattleFlowStateKind.BattleEnded => "战斗结束",
+			BattleFlowStateKind.WaitingTimeline => Game.Display.Ui("battle.wait"),
+			BattleFlowStateKind.UnitActing => Game.Display.Ui("battle.select_action"),
+			BattleFlowStateKind.SelectingMove => Game.Display.Ui("battle.move"),
+			BattleFlowStateKind.SelectingSkillTarget => Game.Display.Ui("battle.aim_skill"),
+			BattleFlowStateKind.SelectingItem => Game.Display.Ui("battle.item"),
+			BattleFlowStateKind.SelectingItemTarget => Game.Display.Ui("battle.aim_item"),
+			BattleFlowStateKind.PresentingAction => Game.Display.Ui("battle.acting"),
+			BattleFlowStateKind.AutomatedTurn => Game.Display.Ui("battle.auto"),
+			BattleFlowStateKind.BattleEnded => Game.Display.Ui("battle.ended"),
 			_ => string.Empty,
 		};
 		return new BattleHeaderView(title, subtitle, state.Tick);
@@ -74,17 +74,17 @@ public static class BattlePresenter
 		var unit = TryGetActingUnit(state);
 		if (unit is null)
 		{
-			return new BattleUnitPanelView("无行动单位", string.Empty);
+			return new BattleUnitPanelView(Game.Display.Ui("battle.no_actor"), string.Empty);
 		}
 
 		var detail =
 			$"HP {unit.Hp}/{unit.MaxHp}\n" +
 			$"MP {unit.Mp}/{unit.MaxMp}\n" +
-			$"怒气 {unit.Rage}\n" +
-			$"行动 {(int)Math.Round(unit.ActionGauge, MidpointRounding.AwayFromZero)}\n" +
-			$"集气 {unit.ActionSpeed:0.##}\n" +
-			$"移动 {unit.MovePower}";
-		return new BattleUnitPanelView(unit.Character.Name, detail);
+			Game.Display.Ui("battle.rage_meter", unit.Rage) +
+			Game.Display.Ui("battle.action_meter", (int)Math.Round(unit.ActionGauge, MidpointRounding.AwayFromZero)) +
+			Game.Display.Ui("battle.speed_meter", $"{unit.ActionSpeed:0.##}") +
+			Game.Display.Ui("battle.movement", unit.MovePower);
+		return new BattleUnitPanelView(Game.Display.Name(unit.Character), detail);
 	}
 
 	public static IReadOnlyList<BattleSkillOptionView> CreateSkillList(BattleState state, BattleEngine engine, BattleUnit unit)
@@ -97,46 +97,71 @@ public static class BattlePresenter
 			.Select(skill => engine.EvaluateSkillAvailability(state, unit.Id, skill))
 			.Select(availability => new BattleSkillOptionView(
 				availability,
-				$"{availability.Skill.Name}  MP {availability.MpCost}  怒 {availability.Skill.RageCost}"))
+				FormatSkillPrice(availability)))
 			.ToList();
+	}
+
+	internal static string DescribeCost(BattleSkillAvailability quote) => quote.IsAvailable
+		? FormatSkillPrice(quote)
+		: $"{FormatSkillPrice(quote)}\n{ResolveUnavailableSkillText(quote)}";
+
+	private static string ResolveUnavailableSkillText(BattleSkillAvailability availability) => availability.Status switch
+	{
+		BattleSkillAvailabilityStatus.Cooldown => Game.Display.Ui("battle.cooldown", availability.RemainingCooldown),
+		BattleSkillAvailabilityStatus.Disabled => Game.Display.Ui("battle.sealed"),
+		BattleSkillAvailabilityStatus.NotEnoughMp => Game.Display.Ui("battle.insufficient_mp"),
+		BattleSkillAvailabilityStatus.NotEnoughRage => Game.Display.Ui("battle.insufficient_rage"),
+		_ => Game.Display.Ui("battle.ready"),
+	};
+
+	private static string FormatSkillPrice(BattleSkillAvailability option)
+	{
+		var when = option.ChargeAt switch
+		{
+			SkillChargePoint.Hit => Game.Display.Ui("battle.on_first_hit"),
+			SkillChargePoint.Success => Game.Display.Ui("battle.on_success"),
+			SkillChargePoint.EachHit => Game.Display.Ui("battle.on_each_hit"),
+			_ => "",
+		};
+		var uses = option.RemainingUses is int left ? Game.Display.Ui("battle.uses", left) : "";
+		return Game.Display.Ui("battle.price", Game.Display.Name(option.Skill), when, option.MpCost, option.Skill.RageCost, uses);
 	}
 
 	public static IReadOnlyList<BattleItemView> CreateItemList(Inventory inventory)
 	{
 		ArgumentNullException.ThrowIfNull(inventory);
 		return inventory.Entries
-			.Where(static entry =>
-				entry.Definition.Type == ItemType.Consumable &&
-				entry.Definition.UseEffects.Count > 0)
+			.Where(static entry => BattleItemTargeting.IsBattleItem(entry.Definition))
 			.Select(static entry => new BattleItemView(entry, FormatInventoryEntry(entry)))
 			.ToList();
 	}
 
-	public static BattleSettlementView CreateSettlementView(bool isWin, OrdinaryBattleVictorySettlement? settlement)
+	public static BattleSettlementView CreateSettlementView(bool isWin, OrdinaryBattleVictorySettlement? settlement,
+		string title, string? reason)
 	{
 		if (!isWin || settlement is null)
 		{
 			return new BattleSettlementView(
-				"战斗失败",
-				string.Empty,
+				title,
+				reason ?? string.Empty,
 				string.Empty,
 				[],
-				"确定");
+				Game.Display.Ui("battle.accept"));
 		}
 
-		var detail = $"银两：{settlement.Silver}　　每人经验：{settlement.ExperiencePerMember}";
+		var detail = Game.Display.Ui("battle.payment", settlement.Silver, settlement.ExperiencePerMember);
 		var yuanbao = settlement.Rewards.OfType<YuanbaoRewardGrant>().Sum(static reward => reward.Quantity);
 		if (yuanbao > 0)
 		{
-			detail += $"　　元宝：{yuanbao}";
+			detail += Game.Display.Ui("battle.currency", yuanbao);
 		}
 
 		return new BattleSettlementView(
-			"战斗胜利",
-			detail,
-			"获得物品",
+			title,
+			reason == null ? detail : $"{reason}　{detail}",
+			Game.Display.Ui("battle.loot"),
 			CreateRewardItems(settlement.Rewards),
-			"确定");
+			Game.Display.Ui("battle.accept"));
 	}
 
 	public static BattleUnit? TryGetActingUnit(BattleState state) =>
@@ -147,9 +172,9 @@ public static class BattlePresenter
 	private static string FormatInventoryEntry(InventoryEntry entry) =>
 		entry switch
 		{
-			StackInventoryEntry stack => $"{stack.Definition.Name} x{stack.Quantity}",
-			EquipmentInstanceInventoryEntry equipment => equipment.Equipment.Definition.Name,
-			_ => entry.Definition.Name,
+			StackInventoryEntry stack => $"{Game.Display.Name(stack.Definition)} x{stack.Quantity}",
+			EquipmentInstanceInventoryEntry equipment => Game.Display.Name(equipment.Equipment.Definition),
+			_ => Game.Display.Name(entry.Definition),
 		};
 
 	private static List<BattleSettlementRewardView> CreateRewardItems(IReadOnlyList<RewardGrant> rewards)
@@ -177,7 +202,14 @@ public static class BattlePresenter
 					break;
 				case SkillMaxLevelRewardGrant fragment:
 					entries.Add(new BattleSettlementSkillFragmentRewardView(
-						fragment.DisplayName,
+						fragment.Kind switch
+						{
+							SkillFragmentKind.External when Game.ContentRepository.TryGetExternalSkill(fragment.SkillId, out var external)
+								=> Game.Display.Ui("battle.fragment", Game.Display.Name(external)),
+							SkillFragmentKind.Internal when Game.ContentRepository.TryGetInternalSkill(fragment.SkillId, out var inner)
+								=> Game.Display.Ui("battle.fragment", Game.Display.Name(inner)),
+							_ => fragment.DisplayName
+						},
 						fragment.Kind,
 						fragment.SkillId,
 						fragment.Quantity));
@@ -224,7 +256,7 @@ public sealed record BattleSettlementView(
 public abstract record BattleSettlementRewardView(string DisplayName);
 
 public sealed record BattleSettlementInventoryRewardView(InventoryEntry Entry)
-	: BattleSettlementRewardView(Entry.Definition.Name);
+	: BattleSettlementRewardView(Game.Display.Name(Entry.Definition));
 
 public sealed record BattleSettlementSkillFragmentRewardView(
 	string DisplayName,

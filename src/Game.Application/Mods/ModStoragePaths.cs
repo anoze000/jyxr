@@ -9,6 +9,11 @@ public sealed record ModStoragePaths(string RootDirectoryPath, string ModId)
     public string ProfilePath => Path.Combine(ModUserDataDirectoryPath, "profile.json");
     public string SettingsPath => Path.Combine(ModUserDataDirectoryPath, "settings.json");
 
-    public string GetSaveSlotPath(int slotIndex) =>
-        Path.Combine(SaveDirectoryPath, $"save-slot-{slotIndex}.json");
+    public int ManualSlots { get; internal init; } = SavePolicy.DefaultSlots;
+
+    public string GetSaveSlotPath(int slotIndex)
+    {
+        SavePolicy.CheckSlot(slotIndex, ManualSlots);
+        return Path.Combine(SaveDirectoryPath, $"save-slot-{slotIndex}.json");
+    }
 }

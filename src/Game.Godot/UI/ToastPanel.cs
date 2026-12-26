@@ -23,6 +23,15 @@ public partial class ToastPanel : Control
 	[Export]
 	public float BottomMargin { get; set; }
 
+	private bool _obscured;
+	internal void SetObscured(bool obscured)
+	{
+		_obscured = obscured;
+		bool active = !obscured && (_pendingMessages.Count != 0 || _visibleMessages.Count != 0);
+		Visible = active;
+		SetProcess(active);
+	}
+
 	private readonly List<ToastEntry> _pendingMessages = [];
 	private readonly List<ToastView> _visibleMessages = [];
 
@@ -50,17 +59,12 @@ public partial class ToastPanel : Control
 		ArgumentException.ThrowIfNullOrWhiteSpace(text);
 
 		var normalizedText = text.Trim();
-		if (TryMergeVisibleMessage(normalizedText, tone) || TryMergePendingMessage(normalizedText, tone))
+		if (!TryMergeVisibleMessage(normalizedText, tone) && !TryMergePendingMessage(normalizedText, tone))
 		{
-			Show();
-			SetProcess(true);
-			return;
+			_pendingMessages.Add(new ToastEntry(normalizedText, tone));
+			TrimPendingMessages();
 		}
-
-		_pendingMessages.Add(new ToastEntry(normalizedText, tone));
-		TrimPendingMessages();
-		Show();
-		SetProcess(true);
+		SetObscured(_obscured);
 	}
 
 	public void Clear()

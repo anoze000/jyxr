@@ -12,6 +12,21 @@ public partial class BattleSkillView : Node2D
 		_animationPlayer = GetNode<AnimationPlayer>("%AnimationPlayer");
 	}
 
+	internal static async Task WaitForClipAsync(AnimationPlayer player, StringName clip)
+	{
+		// A stopped or looping one-shot must release the caller, even without AnimationFinished.
+		var animation = player.GetAnimation(clip);
+		double remaining = (animation?.Length ?? 0f) + 0.05d;
+		while (IsInstanceValid(player) && player.IsInsideTree() && !player.IsQueuedForDeletion() &&
+			player.IsPlaying() && player.CurrentAnimation == clip && remaining > 0)
+		{
+			var tree = player.GetTree();
+			await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+			if (!IsInstanceValid(player) || !player.IsInsideTree()) break;
+			if (!tree.Paused) remaining -= player.GetProcessDeltaTime() * Math.Max(0.01, Math.Abs(player.SpeedScale));
+		}
+	}
+
 	public void Play(AnimationLibrary? animationLibrary)
 	{
 		_ = PlayAsync(animationLibrary);
@@ -39,8 +54,8 @@ public partial class BattleSkillView : Node2D
 		}
 
 		_animationPlayer.Play(defaultAnimation);
-		await ToSignal(_animationPlayer, AnimationMixer.SignalName.AnimationFinished);
-		if (GodotObject.IsInstanceValid(this))
+		await WaitForClipAsync(_animationPlayer, defaultAnimation);
+		if (GodotObject.IsInstanceValid(this) && !IsQueuedForDeletion())
 		{
 			QueueFree();
 		}

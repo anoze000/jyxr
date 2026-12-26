@@ -121,11 +121,80 @@ public sealed record SkillTargetingModifierAffix(
     }
 }
 
+public sealed record HookContinuation
+{
+    public int Minimum { get; init; } = 1;
+    public string Counter { get; init; } = "";
+    public int? Limit { get; init; }
+    public IReadOnlyList<BattleEffectDefinition> OnSuccess { get; init; } = [];
+    public IReadOnlyList<BattleEffectDefinition> OnMiss { get; init; } = [];
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<BattleEffectDefinition>? OnZero { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CheckOnly { get; init; }
+
+    public string UsageKey() => $"hook:success:{Counter}";
+
+    public int? RemainingUses(BattleUnit unit) =>
+        Limit is int limit ? Math.Max(0, limit - unit.GetAbilityUsageCount(UsageKey())) : null;
+
+    public IEnumerable<BattleEffectDefinition> FollowUps() => OnSuccess.Concat(OnMiss).Concat(OnZero ?? []);
+
+    public void Validate(HookAffix hook)
+    {
+        if (Counter == null || Counter.Trim() != Counter || Limit is <= 0 || (Limit == null) != (Counter == ""))
+            throw new InvalidOperationException("后继次数需要同时声明计数键和正上限。");
+        if (hook.Effects is not [var main] || Minimum <= 0 || OnSuccess == null || OnMiss == null)
+            throw new InvalidOperationException("分支需要一个主效果、正阈值和有效的后继列表。");
+        int count = OnSuccess.Count + OnMiss.Count + (OnZero?.Count ?? 0);
+        if (CheckOnly ? count != 0 || OnZero != null : count is < 1 or > 8)
+            throw new InvalidOperationException("分支需要一至八个后继；checkOnly 仅判定实得，不允许后继。");
+        if (hook.Timing == HookTiming.BeforeDefeated)
+        {
+            if (main is not (CustomBattleEffectDefinition or LethalGuardEffect) || Minimum != 1 || OnMiss.Count != 0 || OnZero != null)
+                throw new InvalidOperationException("防败只能在接管成功后执行后继。");
+        }
+        else if (main is LethalGuardEffect && (Minimum != 1 || OnMiss.Count != 0 || OnZero != null))
+            throw new InvalidOperationException("致命保护只能在成功后执行后继。");
+        else if (main is InterceptHpEffect intercept)
+        {
+            if (hook.Timing != HookTiming.BeforeDamageApplied || Minimum != 1 ||
+                intercept.Below is < 1 or > 10000 || intercept.Damage < 0 || intercept.Offset < 0 ||
+                OnMiss.Any(x => x is NotifyFormEffect) || OnZero?.Any(x => x is NotifyFormEffect) == true)
+                throw new InvalidOperationException("血线干预需要有效比例、伤害、偏移及成功分支。");
+        }
+        else if (main is not (ApplyBuffBattleEffectDefinition or RemoveBuffBattleEffectDefinition or
+            AddHpBattleEffectDefinition or AddMpBattleEffectDefinition or AddRageBattleEffectDefinition or
+            SettlementEffect or ReactionStrikeBattleEffectDefinition or ReviveEffect or LethalGuardEffect or CooldownEffect))
+            throw new InvalidOperationException("主效果无法报告实得量。");
+        foreach (var next in FollowUps())
+            if (next is not (ApplyBuffBattleEffectDefinition or RemoveBuffBattleEffectDefinition or
+                AddHpBattleEffectDefinition or AddMpBattleEffectDefinition or AddRageBattleEffectDefinition or
+                AddActionGaugeBattleEffectDefinition or RemoveNegativeBuffsBattleEffectDefinition or
+                RemovePositiveBuffsBattleEffectDefinition or NotifyFormEffect or ReactionStrikeBattleEffectDefinition) || !BattleEffectTimingPolicy.Supports(hook.Timing, next))
+                throw new InvalidOperationException("当前时机不能使用该后继效果。");
+    }
+}
+
 public sealed record HookAffix : AffixDefinition
 {
     public required HookTiming Timing { get; init; }
 
     public int Priority { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? WindowKey { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExclusiveGroup { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public HookContinuation? Continuation { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public BattleEventRule? EventRule { get; init; }
 
     public IReadOnlyList<BattleHookConditionDefinition> Conditions { get; init; } = [];
 
@@ -137,7 +206,9 @@ public sealed record HookAffix : AffixDefinition
 
     public override void Resolve(IContentRepository contentRepository)
     {
-        foreach (var effect in Effects)
+        Continuation?.Validate(this);
+        foreach (var effect in Continuation is { } branch
+            ? Effects.Concat(branch.FollowUps()) : Effects)
         {
             effect.Resolve(contentRepository);
         }
@@ -158,6 +229,9 @@ public sealed record TraitAffix(
 }
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
+[JsonDerivedType(typeof(BattleConditionGroup), "condition_group")]
+[JsonDerivedType(typeof(BattleUnitCountCondition), "unit_count")]
+[JsonDerivedType(typeof(BattleSuccessCountCondition), "success_count")]
 [JsonDerivedType(typeof(ChanceBattleHookConditionDefinition), "chance")]
 [JsonDerivedType(typeof(UnitLevelChanceBattleHookConditionDefinition), "unit_level_chance")]
 [JsonDerivedType(typeof(DamagePositiveBattleHookConditionDefinition), "damage_positive")]
@@ -187,7 +261,10 @@ public sealed record UnitLevelChanceBattleHookConditionDefinition(
 
 public sealed record DamagePositiveBattleHookConditionDefinition : BattleHookConditionDefinition;
 
-public sealed record ContextBuffIdBattleHookConditionDefinition(string BuffId) : BattleHookConditionDefinition;
+public sealed record ContextBuffIdBattleHookConditionDefinition(string BuffId) : BattleHookConditionDefinition
+{
+    public string? RemovalReason { get; init; }
+}
 
 public sealed record ContextBuffNegativeBattleHookConditionDefinition : BattleHookConditionDefinition;
 

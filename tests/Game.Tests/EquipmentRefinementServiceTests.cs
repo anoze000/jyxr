@@ -253,8 +253,8 @@ public sealed class EquipmentRefinementServiceTests
         public Task<int>? PendingCandidate { get; init; }
         public int Effects { get; private set; }
 
-        public ValueTask<InventoryEntry?> SelectRefinementEquipmentAsync(
-            IReadOnlyList<InventoryEntry> entries, CancellationToken cancellationToken) =>
+        public ValueTask<InventoryEntry?> SelectEquipmentAsync(
+            IReadOnlyList<InventoryEntry> entries, EquipmentSelectionPurpose purpose, CancellationToken cancellationToken) =>
             ValueTask.FromResult<InventoryEntry?>(entries[0]);
 
         public ValueTask<int> ChooseOptionAsync(ChoiceContext choice, CancellationToken cancellationToken)

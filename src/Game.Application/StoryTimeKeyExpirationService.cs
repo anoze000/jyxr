@@ -17,10 +17,13 @@ public sealed class StoryTimeKeyExpirationService
     public IReadOnlyList<ExpiredStoryTimeKey> CheckExpired()
     {
         var clock = _session.State.Clock;
-        var expired = _session.State.Story.TimeKeys.Values
-            .Where(timeKey => IsAfter(clock, timeKey.DeadlineAt))
-            .OrderBy(static timeKey => GetTotalTimeSlots(timeKey.DeadlineAt))
-            .ThenBy(static timeKey => timeKey.Key, StringComparer.Ordinal)
+        var state = _session.State;
+        var expired = state.Story.TimeKeys.Values.Select(t => new ExpiredStoryTimeKey(state, t))
+            .Concat(state.Story.Tasks.Where(t => t.Deadline != null)
+                .Select(t => new ExpiredStoryTimeKey(state, t.Deadline!) { Task = t }))
+            .Where(entry => IsDue(clock, entry.TimeKey))
+            .OrderBy(static entry => GetTotalTimeSlots(entry.TimeKey.DeadlineAt))
+            .ThenBy(static entry => entry.TimeKey.Key, StringComparer.Ordinal)
             .ToArray();
         if (expired.Length == 0)
         {
@@ -28,11 +31,12 @@ public sealed class StoryTimeKeyExpirationService
         }
 
         var results = new List<ExpiredStoryTimeKey>(expired.Length);
-        foreach (var timeKey in expired)
+        foreach (var entry in expired)
         {
+            var timeKey = entry.TimeKey;
             if (!string.IsNullOrWhiteSpace(timeKey.TargetStoryId))
             {
-                results.Add(new ExpiredStoryTimeKey(_session.State, timeKey));
+                results.Add(entry);
             }
             else
             {
@@ -46,15 +50,17 @@ public sealed class StoryTimeKeyExpirationService
 
     public async Task<bool> ExecuteAsync(ExpiredStoryTimeKey expired, CancellationToken cancellationToken = default)
     {
-        if (!ReferenceEquals(expired.State, _session.State) ||
-            !_session.State.Story.TimeKeys.TryGetValue(expired.TimeKey.Key, out var current) ||
-            !ReferenceEquals(current, expired.TimeKey))
-        {
-            return false;
-        }
-
+        var state = _session.State;
+        var current = expired.TimeKey;
+        bool Valid() => ReferenceEquals(expired.State, _session.State) && IsDue(state.Clock, current) &&
+            (expired.Task is { } task ? ReferenceEquals(task.Deadline, current) &&
+                ReferenceEquals(task, state.Story.FindTask(task.Key)) :
+                state.Story.TimeKeys.TryGetValue(current.Key, out var live) && ReferenceEquals(current, live));
+        if (!Valid()) return false;
         using var execution = _session.Execution.Begin($"timed story '{current.TargetStoryId}'", cancellationToken);
-        _session.State.Story.RemoveTimeKey(current.Key);
+        if (!Valid()) { execution.Complete(); return false; }
+        if (expired.Task != null) state.Story.TryClaimTask(expired.Task, "timeout");
+        else state.Story.RemoveTimeKey(current.Key);
         _session.Events.Publish(new StoryStateChangedEvent());
         var outcome = await _session.StoryService.ExecuteAsync(current.TargetStoryId, cancellationToken: execution.Token);
         execution.Complete();
@@ -62,13 +68,16 @@ public sealed class StoryTimeKeyExpirationService
             _session.MapService.ReturnToMap(expired.State, $"timed story '{current.TargetStoryId}' completed");
     }
 
-    private static bool IsAfter(ClockState current, ClockRecord deadline) =>
-        GetTotalTimeSlots(current) > GetTotalTimeSlots(deadline);
+    internal static bool IsDue(ClockState current, StoryTimeKeyState key) =>
+        IsDue(GetTotalTimeSlots(current), key);
 
-    private static long GetTotalTimeSlots(ClockState clock) =>
+    internal static bool IsDue(long at, StoryTimeKeyState key) =>
+        key.Inclusive ? at >= GetTotalTimeSlots(key.DeadlineAt) : at > GetTotalTimeSlots(key.DeadlineAt);
+
+    internal static long GetTotalTimeSlots(ClockState clock) =>
         (long)clock.TotalDays * ClockState.TimeSlotsPerDay + (int)clock.TimeSlot;
 
-    private static long GetTotalTimeSlots(ClockRecord clock)
+    internal static long GetTotalTimeSlots(ClockRecord clock)
     {
         ArgumentNullException.ThrowIfNull(clock);
         var totalDays =
@@ -79,4 +88,7 @@ public sealed class StoryTimeKeyExpirationService
     }
 }
 
-public sealed record ExpiredStoryTimeKey(GameState State, StoryTimeKeyState TimeKey);
+public sealed record ExpiredStoryTimeKey(GameState State, StoryTimeKeyState TimeKey)
+{
+    internal StoryTask? Task { get; init; }
+}

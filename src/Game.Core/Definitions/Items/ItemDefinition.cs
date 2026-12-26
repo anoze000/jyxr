@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Game.Core.Abstractions;
+using Game.Core.Battle;
 using Game.Core.Model;
 
 namespace Game.Core.Definitions;
@@ -25,12 +26,19 @@ public abstract record ItemDefinition
     public IReadOnlyList<ItemRequirementDefinition> Requirements { get; init; } = [];
     public IReadOnlyList<ItemUseEffectDefinition> UseEffects { get; init; } = [];
 
+    [JsonIgnore]
+    public ItemAccessRule? Access { get; private set; }
+
+    public void BindAccess(ItemAccessRule rule) => Access = rule;
+
     public void ResolveTags(IContentRepository contentRepository)
     {
         ArgumentNullException.ThrowIfNull(contentRepository);
         Tags = TagIds.Select(contentRepository.GetItemTag).ToList();
     }
 }
+
+public sealed record ItemAccessRule(string Id, RuleSource? User, bool AllowStorage, ItemArea? Area = null);
 
 public sealed record NormalItemDefinition : ItemDefinition;
 

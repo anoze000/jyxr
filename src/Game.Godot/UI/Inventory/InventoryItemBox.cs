@@ -17,6 +17,7 @@ public partial class InventoryItemBox : TextureButton
 	private Label _stackLabel = null!;
 	private Panel _rarityBand = null!;
 	private StyleBoxFlat _rarityBandStyle = null!;
+	internal InventoryEntry? Entry => _entry;
 	private InventoryEntry? _entry;
 
 	public override void _Ready()
@@ -27,6 +28,10 @@ public partial class InventoryItemBox : TextureButton
 		_stackLabel = GetNode<Label>("%StackLabel");
 		_rarityBand = GetNode<Panel>("%RarityBand");
 		_rarityBandStyle = DuplicateBandStyle(_rarityBand);
+		JianghuBook.ItemName(_nameLabel);
+		_stackLabel.AddThemeFontSizeOverride("font_size", 25);
+		_stackLabel.ThemeTypeVariation = JianghuTheme.Number;
+		_stackLabel.AddThemeColorOverride("font_color", new Color("FFF4B9"));
 		Pressed += OnPressed;
 		Refresh();
 	}
@@ -35,7 +40,7 @@ public partial class InventoryItemBox : TextureButton
 	{
 		ArgumentNullException.ThrowIfNull(entry);
 		_entry = entry;
-		TooltipText = entry.Definition.Name;
+		TooltipText = Game.Display.Name(entry.Definition);
 		Refresh();
 	}
 
@@ -64,7 +69,7 @@ public partial class InventoryItemBox : TextureButton
 
 	private void OnPressed()
 	{
-		if (_entry is not null)
+		if (_entry is not null && IsVisibleInTree() && !IsQueuedForDeletion())
 		{
 			EntrySelected?.Invoke(_entry);
 		}
@@ -78,10 +83,11 @@ public partial class InventoryItemBox : TextureButton
 		}
 
 		_avatar.Texture = AssetResolver.LoadTexture(_entry.Definition.Picture);
-		_nameLabel.Text = _entry.Definition.Name;
+		_nameLabel.Text = Game.Display.Name(_entry.Definition);
 		_rarityBandStyle.BgColor = ItemRarityBandColorResolver.Resolve(_entry);
 		var quantity = _entry is StackInventoryEntry stack ? stack.Quantity : 1;
-		_stackLabel.Text = quantity > 1 ? quantity.ToString(CultureInfo.InvariantCulture) : string.Empty;
+		JianghuBook.Badge(_stackLabel, _entry is EquipmentInstanceInventoryEntry ? $"◇ {_entry.EntryNumber}"
+			: quantity > 1 ? quantity.ToString(CultureInfo.InvariantCulture) : string.Empty);
 	}
 
 	private static StyleBoxFlat DuplicateBandStyle(Panel band)

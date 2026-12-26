@@ -15,6 +15,7 @@ public partial class BattleSkillFragmentRewardBox : Panel
 	{
 		_avatar = GetNode<TextureRect>("%Avatar");
 		_nameLabel = GetNode<Label>("%NameLabel");
+		JianghuBook.ItemName(_nameLabel);
 		Refresh();
 	}
 
@@ -39,16 +40,16 @@ public partial class BattleSkillFragmentRewardBox : Panel
 		_nameLabel.TooltipText = description;
 	}
 
-	private static string BuildDescription(BattleSettlementSkillFragmentRewardView reward)
+	internal static string BuildDescription(BattleSettlementSkillFragmentRewardView reward)
 	{
 		var skillKind = reward.Kind switch
 		{
-			SkillFragmentKind.External => "外功",
-			SkillFragmentKind.Internal => "内功",
-			_ => "武学",
+			SkillFragmentKind.External => Game.Display.Ui("battle.external"),
+			SkillFragmentKind.Internal => Game.Display.Ui("battle.internal"),
+			_ => Game.Display.Ui("battle.skill"),
 		};
-		var levelText = reward.Quantity == 1 ? "1 级" : $"{reward.Quantity} 级";
-		return $"{reward.DisplayName}：自动提高该{skillKind}等级上限 {levelText}。";
+		var levelText = Game.Display.Ui("battle.fragment_level", reward.Quantity);
+		return Game.Display.Ui("battle.fragment_tooltip", reward.DisplayName, skillKind, levelText);
 	}
 
 	private static Texture2D? ResolveIcon(BattleSettlementSkillFragmentRewardView reward) =>

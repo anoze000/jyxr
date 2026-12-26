@@ -5,7 +5,7 @@ namespace Game.Application.Formatters;
 
 public static class CharacterBiographyFormatter
 {
-    public static string FormatCn(CharacterInstance character, IContentRepository contentRepository)
+    public static string FormatCn(CharacterInstance character, IContentRepository contentRepository, Game.Core.Definitions.DataText display = default)
     {
         ArgumentNullException.ThrowIfNull(character);
         ArgumentNullException.ThrowIfNull(contentRepository);
@@ -15,11 +15,11 @@ public static class CharacterBiographyFormatter
             if (contentRepository.TryGetResource(key, out var resource) &&
                 !string.IsNullOrWhiteSpace(resource.Value))
             {
-                return resource.Value.Trim();
+                return display.Resource(resource).Trim();
             }
         }
 
-        return "暂无人物传记。";
+        return display.Ui("bio.none");
     }
 
     private static IEnumerable<string> GetCandidateKeys(CharacterInstance character)

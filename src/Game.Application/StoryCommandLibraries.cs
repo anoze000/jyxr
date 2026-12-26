@@ -12,6 +12,11 @@ internal sealed class InventoryCurrencyStoryCommands
     [StoryCommand("change_item", "item")]
     public ValueTask ChangeItem(string itemId, int delta = 1, CancellationToken cancellationToken = default)
     {
+        var state = _session.State;
+        var generation = _session.Generation;
+        var item = _session.History.Enabled && delta != 0 ? _session.ContentRepository.GetItem(itemId) : null;
+        int Count() => item != null && state.Inventory.ContainsStack(item) ? state.Inventory.GetStack(item).Quantity : 0;
+        int before = Count();
         if (delta > 0)
         {
             _session.InventoryService.AddItem(itemId, delta);
@@ -20,9 +25,9 @@ internal sealed class InventoryCurrencyStoryCommands
         {
             ArgumentOutOfRangeException.ThrowIfEqual(delta, int.MinValue);
             _session.InventoryService.RemoveItem(itemId, -delta);
-            return _session.StoryService.Host.PlayEffectAsync("音效.装备", cancellationToken);
         }
-        return ValueTask.CompletedTask;
+        if (item != null && generation == _session.Generation) _session.History.Change(_session.Display.Name(item), before, Count(), delta);
+        return delta < 0 ? _session.StoryService.Host.PlayEffectAsync("音效.装备", cancellationToken) : ValueTask.CompletedTask;
     }
 
     [StoryCommand("remove_item", "cost_item")]
@@ -44,7 +49,10 @@ internal sealed class InventoryCurrencyStoryCommands
     [StoryCommand("change_silver", "get_money")]
     public void ChangeSilver(int delta)
     {
-        _session.State.Currency.ChangeSilver(delta);
+        var currency = _session.State.Currency;
+        int before = currency.Silver;
+        currency.ChangeSilver(delta);
+        _session.History.Change(_session.Display.Ui("narrative.silver"), before, currency.Silver, delta);
         _session.Events.Publish(new CurrencyChangedEvent());
     }
 
@@ -108,7 +116,7 @@ internal sealed class AdventureStoryCommands
         _session.Events.Publish(new AdventureStateChangedEvent());
         if (delta != 0)
         {
-            _session.Events.Publish(new ToastRequestedEvent($"道德 {delta:+0;-0;0}"));
+            _session.Events.Publish(new ToastRequestedEvent(_session.Display.Ui("narrative.morality", $"{delta:+0;-0;0}")));
         }
     }
 
@@ -245,7 +253,7 @@ internal sealed class CharacterGrowthStoryCommands
         }
 
         _session.Events.Publish(new ToastRequestedEvent(
-            $"武学精通【{skillName}】+ {levels}",
+            _session.Display.Ui("narrative.mastery", skillName, levels),
             ToastTone.Important, "音效.升级"));
         return ValueTask.CompletedTask;
     }
@@ -254,12 +262,12 @@ internal sealed class CharacterGrowthStoryCommands
     {
         if (_session.ContentRepository.TryGetExternalSkill(skillId, out var externalSkill))
         {
-            return externalSkill.Name;
+            return _session.Display.Name(externalSkill);
         }
 
         if (_session.ContentRepository.TryGetInternalSkill(skillId, out var internalSkill))
         {
-            return internalSkill.Name;
+            return _session.Display.Name(internalSkill);
         }
 
         throw new InvalidOperationException($"Command 'maxlevel' references unknown skill '{skillId}'.");
@@ -374,7 +382,19 @@ internal sealed class SpecialFlowStoryCommands
         var state = _session.State;
         var encounter = new BattleEncounterDefinition(battleId, winStoryId, loseStoryId);
         var context = new BattleContext(battleId, [BattleOutcome.Win, BattleOutcome.Lose]);
-        var outcome = await _host.ResolveBattleAsync(context, cancellationToken);
+        BattleOutcome outcome;
+        using (_session.ModState.Enter("battle"))
+        {
+            if (_session.Execution.HasFlowCursor)
+            {
+                using var request = _session.Execution.BeginRequest("battle", cancellationToken);
+                request.Ticket.Target = battleId;
+                outcome = await request.WaitAsync(_host.ResolveBattleAsync(context, request.Token));
+                if (!request.IsCurrent) return StoryCommandResult.End(_session.Execution.GetOutcome(state));
+                request.Complete(outcome.ToString());
+            }
+            else outcome = await _host.ResolveBattleAsync(context, cancellationToken);
+        }
         if (!ReferenceEquals(state, _session.State)) return StoryCommandResult.End(StoryOutcome.StateReplaced);
         cancellationToken.ThrowIfCancellationRequested();
         var result = encounter.Project(outcome);

@@ -5,7 +5,9 @@ UI 和场景只引用本目录中的语义字体资源，不直接引用 `assets
 - `default_ui_font.tres`：常规界面、正文、按钮和输入框。
 - `martial_display_font.tres`：战斗技能名、奥义演出和武侠风格标题。
 
-更换字体时，只修改相应 `.tres` 的 `base_font`。不要逐个修改场景，也不要在业务代码中加载字体路径。
+两者都用随包 Noto Sans CJK SC 为项目基础字库，`metadata/legacy_font` 指向本地原版可选字库，供原版重建与运行时优先选用。原版文件缺席时仍能加载项目主题。保留原版素材只用于原版对照，其许可与随包 OFL 分开。
+
+普通包通过 [ui.fonts 1.0](../../../../../docs/fonts.md) 设置用途、语言和局部控件；宿主只经 AssetResolver、LocaleFonts 选取。
 
 更换默认字体后，应在目标导出平台核对：
 

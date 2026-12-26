@@ -1,0 +1,9 @@
+{
+  "version": "1.0",
+  "kind": "simple",
+  "id": "ink.start",
+  "scope": "game",
+  "styles": {
+    "title.start": { "normal": { "fontSize": 56 } }
+  }
+}

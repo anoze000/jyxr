@@ -7,6 +7,8 @@ namespace Game.Presentation.Battle;
 public interface IBattleFlowContext
 {
 	BattleState State { get; }
+	bool IsActive => true;
+	Task WaitForDecisionAsync() => Task.CompletedTask;
 	BattleEngine Engine { get; }
 	bool IsAutoBattleEnabled { get; }
 	bool IsSurrenderRequested { get; }
@@ -17,12 +19,13 @@ public interface IBattleFlowContext
 	void BeginActionPresentation(BattleInteractionState interaction);
 	void ToggleAutoBattle();
 	void RequestSurrender();
-	BattleUnit AdvanceTimelineToNextAction();
+	BattleUnit? AdvanceTimelineToNextAction();
 	BattleTurnPlan DecideAutomatedTurn(BattleUnit actingUnit);
 	void AppendTurnLog(BattleUnit unit, bool isAutomated);
 	Task<bool> ExecuteMoveAsync(BattleUnit actingUnit, GridPosition destination);
 	Task<bool> ExecuteSkillAsync(BattleUnit actingUnit, SkillInstance skill, GridPosition target);
-	bool ExecuteItem(BattleUnit actingUnit, InventoryEntry item, string targetUnitId);
+	IReadOnlyList<InventoryEntry> InventoryEntries { get; }
+	bool ExecuteItem(BattleUnit actingUnit, InventoryEntry item, BattleItemPlan plan);
 	void ShowCommandFailure(BattleCommandFailure failure);
 	Task<bool> ExecuteRestAsync(BattleUnit actingUnit);
 	bool ExecuteEndAction(BattleUnit actingUnit);

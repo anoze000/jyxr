@@ -1,0 +1,3 @@
+[
+  { "id": "chosen", "contexts": ["game"], "when": "input_bool('hasSelection')" }
+]

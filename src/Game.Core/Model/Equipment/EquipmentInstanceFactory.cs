@@ -28,6 +28,15 @@ public sealed class EquipmentInstanceFactory
         return new EquipmentInstance(NextId(definition), definition, extraAffixes);
     }
 
+    public EquipmentInstance Copy(EquipmentInstance source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var copy = Create(source.Definition, source.ExtraAffixes);
+        copy.RestoreUpgrade(source.UpgradeId);
+        if (source.GrantedSkill is { } skill) copy.GrantSkill(skill, source.GrantedLevel);
+        return copy;
+    }
+
     public EquipmentInstanceFactoryRecord ToRecord() => new(_nextNumber);
 
     private string NextId(EquipmentDefinition definition) => $"{definition.Id}_{checked(_nextNumber++):D8}";

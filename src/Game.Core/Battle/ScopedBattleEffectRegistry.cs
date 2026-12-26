@@ -35,6 +35,21 @@ public sealed class ScopedBattleEffectRegistry
 
     public IReadOnlyList<ScopedBattleEffectInstance> Instances => _instances;
 
+    internal void CopyTo(BattleState destination)
+    {
+        var copy = destination.ScopedEffects;
+        copy._nextSequence = _nextSequence;
+        copy._closedGroupKeys.UnionWith(_closedGroupKeys);
+        foreach (var current in _instances)
+        {
+            var provider = current.Provider == null ? null : destination.GetUnit(current.Provider.Id);
+            var instance = new ScopedBattleEffectInstance(current.Definition, provider, current.Team, current.Sequence)
+                { IsEstablished = current.IsEstablished };
+            instance.MutableMembers.UnionWith(current.Members);
+            copy._instances.Add(instance);
+        }
+    }
+
     public bool Grant(BattleState state, BattleUnit provider, ScopedBattleEffectDefinition definition, HookTiming? timing)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -67,7 +82,7 @@ public sealed class ScopedBattleEffectRegistry
         }
     }
 
-    internal AffixProjection ResolveProjection(BattleState state, BattleUnit unit)
+    internal AffixProjection ResolveProjection(BattleState state, BattleUnit unit, bool returning = false)
     {
         var entries = new List<ActiveAffixEntry>();
         foreach (var instance in _instances.Where(static value => value.IsEstablished))
@@ -79,7 +94,7 @@ public sealed class ScopedBattleEffectRegistry
                 instance.Provider,
                 instance.Team,
                 instance.Definition.Scope,
-                instance.Members);
+                instance.Members, returning ? unit : null);
             if (!covered.Contains(unit)) continue;
             entries.AddRange(instance.Definition.Affixes.Select((affix, order) => new ActiveAffixEntry(
                 affix,

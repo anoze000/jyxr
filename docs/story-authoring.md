@@ -2,11 +2,17 @@
 
 剧情使用 UTF-8 编码的 `.story` 文件，放在 MOD 的 `data/stories` 下，可按子目录组织。游戏加载内容时自动调用 `Game.StoryDsl` 编译源码，按 MOD 顺序装配生效剧情段。编辑完成后，重新启动游戏并加载该 MOD 组合即可验证。
 
+第一次组合使用标题、词条、剧情选项、见闻和限时任务，可从[两个独立扩展的编写与复查](reading-walkthrough.md)开始。
+
 编译器入口为 [StoryCompiler](../src/Game.StoryDsl/StoryCompiler.cs)，表达式语法统一复用 `Game.Expressions`。
 
 完整命令和查询见 [游戏内容 DSL v3](game-dsl-v3.md)，目录、加载顺序和已有剧情的修改方式见 [MOD 数据补丁](mod-data-patching.md)。
 
 已有剧情 XML 可通过 .NET 工具 `tools/StoryXmlConverter` 转成 `.story`，用法与分支复核要求见[旧 MOD 迁移指南](legacy-mod-migration-guide.md#5-将剧情-xml-转成-story)。
+
+需要共用条件文字、变量、样式或译文时，见[高级文本与动态模板](reading-text.md)。显式启用后用整句 `掌柜：@text(paper:purse)` 引用已声明的模板。
+
+要把普通对白、选项或命令中的展示文字放进可编辑语言文件，必选 `text.languages` 1.1，使用 `掌柜：@loc(shop.welcome)`。见[剧情语言键、称谓与菜单示例](language-packs.md#给剧情加语言键)。
 
 ## 最小示例
 
@@ -84,6 +90,8 @@ change_silver(100)
 change_item('青藤散', 2)
 ```
 
+跨文件使用 `call` 和 `jump` 时，等待操作按**当前段**所属包的声明处理。例如主包调用扩展包覆盖的对白段，扩展包可以单独启用 `story.flow`；返回主包后继续按主包规则处理。同一段名由多个包提供时，使用最终生效的文件。
+
 控制流使用独立语句，目标段名直接写在关键字之后。为防止失控的递归和跳转，运行时限制步骤块同时嵌套 32 层（含顶层、call 和分支）；连续执行超过 8,192 个非对白、非选项、非战斗步骤时报剧情错误。正常的对白、选择和战斗会重置连续步数。
 
 ```text
@@ -132,6 +140,8 @@ else
 
 ## 选择分支
 
+要按条件锁定、显示帮助或让玩家按数字选择，见[剧情选项与动态菜单](story-options.md)。
+
 `- 文本` 必须依附前面的提示对白。提示和选项处于同一缩进层级，选项体再缩进一级。空选项体合法。
 
 ```text
@@ -169,6 +179,48 @@ battle 入门试炼
 ```
 
 战斗 ID 必须对应已装配的战斗定义。结果名只支持 `win`、`lose`、`timeout`，每种结果最多声明一次。结果分支体缩进一级，可以为空，也可以省略全部结果分支。
+
+配置了[战斗模式](battle-modes.md)后，用 `battle_entry 入口ID` 替换战斗头，沿用相同结果分支。普通 `battle` 始终按战场 ID 启动。剧情包必须自己声明 battle.modes 和 story.flow。 声明 [1.1 选人布阵](battle-deployment.md)的入口另须写 `- cancel`，处理取消与资格不足。 配置 [1.4 特殊胜负](battle-objectives.md) 后，入口另可写 `- draw` 和 `- surrender`；认输优先走专属分支，平局或超时缺少相应分支时走 lose。[AI 行动候选](battle-candidates.md)的定义包和剧情调用包须各自必选 battle.modes 1.6。启用[AI 策略](battle-strategy.md)时各自必选 1.7。
+
+[1.8 连续挑战](battle-series.md)在 battle_entry 下可缩进写 count、select、result。必须提供 win、lose、cancel，整组只返回一次剧情。[1.9 关间暂停](battle-carry.md)后从同一入口继续；把报名、扣费放在入口外，避免再次进入时重做。
+
+[1.11 入口奖励](battle-rewards.md)在胜利分支前发放。用 battle_granted 查询本次实得，封顶仍走 win。结果变量和对白只用于提示与分支，同一奖励不要再用剧情发一次。
+
+## 跨地点任务
+
+在这个例子里，送信人有三个时辰可以去西岸。领取、交付和放弃是三个独立入口。使用它们的包须在 `mod.json` 的 `capabilities` 数组中声明 `{"id":"story.flow","minVersion":"1.1"}`，存档影响至少为 `gameplay`。
+
+```text
+# 渡口_接信
+if task_status('ferry.letter') == 'missing'
+  task_wait('ferry.letter','west','渡口_交信',3,'渡口_逾期')
+
+# 渡口_西岸
+task_resume('ferry.letter','west','ferry_result',1)
+if ferry_result == 'closed'
+  船夫：这封信已经处理过了。
+
+# 渡口_放弃
+task_cancel('ferry.letter','west','ferry_cancel',1)
+```
+
+把下列后继放在另一个 `.story` 文件也可以：
+
+```text
+# 渡口_交信
+flow_change('silver','',7,'ferry_pay',false,'ferry.pay')
+if ferry_pay == 'applied'
+  船夫：七两酬金，请收好。
+
+# 渡口_逾期
+ferry_late = true
+```
+
+这里用 `ferry.letter` 区分任务，用 `ferry.pay` 标记这笔报酬。交付后再进发奖段，`ferry_pay` 是 `replayed`，`ferry_pay_actual` 是 0。要让每轮任务都能发奖，可在键中加入任务轮次。需要每次都能重复收支时，省略最后两个参数，最低版本可用 1.0。
+
+地图也可以直接将东岸的 `action` 设为上面的 `task_wait(...)`，西岸用 `task_ready('ferry.letter','west')` 作为 `when`，动作用 `task_resume(...)`。点击会耗时，进入交付段前还会核对期限。到期派发、取消、重复交付都不会重新发钱。挂起离开脚本后可以存档，续接从指定段的开头开始。不要把交付写在等待命令的下一行。
+
+业务需要先问玩家时，用 [flow_choose 与 flow_exchange](game-dsl-v3.md#菜单报价与收支)。取消是可处理的结果；换档和终局使原请求失效。保留原本的必答选项用普通选择分支。
 
 ## 加载、诊断与内部表示
 

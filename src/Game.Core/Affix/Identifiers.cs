@@ -54,7 +54,11 @@ public enum HookTiming
     OnBuffRemoved,
     OnDamageTaken,
     OnDamageDealt,
-    BeforeRecoveryResolved
+    BeforeRecoveryResolved,
+    OnDamageResolved,
+    OnKillConfirmed,
+    BeforeLethalDamage,
+    AfterDefeat
 }
 
 public enum SkillTargetingField

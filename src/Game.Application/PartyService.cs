@@ -120,7 +120,7 @@ public sealed class PartyService
         _session.Events.Publish(new PartyChangedEvent());
     }
 
-    public CharacterInstance RenameOrCreateReserve(string characterId, string name)
+    public CharacterInstance RenameOrCreateReserve(string characterId, string name, bool fromDefault = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(characterId);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -133,7 +133,8 @@ public sealed class PartyService
             created = true;
         }
 
-        character.Name = name;
+        if (fromDefault && character.Definition.Name == name) character.UseDefinitionName();
+        else character.Name = name;
         if (created)
         {
             _session.Events.Publish(new PartyChangedEvent());

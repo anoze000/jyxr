@@ -56,10 +56,10 @@ internal sealed class CloudClimbingDragonBattleEffectHandler
                 Lines = parameters.SpeechLines,
                 Chance = parameters.SpeechChance,
             },
-            context.Random);
+            context.Random, out int index);
         if (speech is not null)
         {
-            context.RequestSpeech(source, speech);
+            context.RequestSpeech(source, speech, $"parameters/speechLines/{index}");
         }
     }
 }

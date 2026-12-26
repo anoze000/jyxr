@@ -1,5 +1,6 @@
 using Game.Application;
 using Game.Application.Mods;
+using Game.Content.Loading;
 using Game.Core.Abstractions;
 using Game.Core.Model;
 using Game.Godot.Audio;
@@ -38,11 +39,11 @@ public static class Game
 	public static GameState State => Session.State;
 
 	// A load can replace State without replacing Session or the nodes that received the input.
-	internal static StateOwner CaptureOwner() => new(Session, State);
+	internal static StateOwner CaptureOwner() => new(Session, State, Session.Generation);
 
-	internal readonly record struct StateOwner(GameSession Session, GameState State)
+	internal readonly record struct StateOwner(GameSession Session, GameState State, long Generation)
 	{
-		public bool IsCurrent => IsInitialized && ReferenceEquals(Session, Game.Session) && ReferenceEquals(State, Session.State);
+		public bool IsCurrent => IsInitialized && !Session.IsRetired && Session.Generation == Generation && ReferenceEquals(Session, Game.Session) && ReferenceEquals(State, Session.State);
 
 		public bool IsAlive(Node node) => IsCurrent && GodotObject.IsInstanceValid(node)
 			&& node.IsInsideTree() && !node.IsQueuedForDeletion();
@@ -122,6 +123,62 @@ public static class Game
 		}
 	}
 	public static ModContext PrimaryMod => ActiveModLoadout.PrimaryMod;
+	// A launcher draft must not mutate the running session or Godot's process-wide locale.
+	private static string? _textLanguage;
+	internal static DialogueLanguages Dialogue { get; private set; } = new();
+	internal static long LanguageRevision { get; private set; }
+	internal static ClientText Ui { get; private set; } = ClientText.ForSystem(null);
+	public static string TextLanguage => _textLanguage ?? TranslationServer.GetLocale();
+	public static global::Game.Core.Definitions.DataText Display => Session.Display;
+
+	internal static ClientText PrepareLanguage(IContentRepository repository, string? language)
+	{
+		var ui = ClientText.ForSystem(language);
+		_ = ui["ui.main_menu.text_0001"];
+		_ = repository.DataTexts.For(language ?? TranslationServer.GetLocale()).Ui("language.runtime");
+		return ui;
+	}
+
+	internal sealed record LanguageChanged : ISessionEvent;
+
+	internal static void OnLanguageChanged(Node node, Action refresh)
+	{
+		var session = Session;
+		var subscription = session.Events.Subscribe<LanguageChanged>(_ =>
+		{
+			if (session != _currentSession || !GodotObject.IsInstanceValid(node) ||
+				!node.IsInsideTree() || node.IsQueuedForDeletion()) return;
+			try { refresh(); }
+			catch (Exception e) { Logger.Error("刷新显示语言失败。", e); }
+		});
+		node.TreeExiting += subscription.Dispose;
+	}
+
+	internal static bool ApplyLanguage(StateOwner owner, long revision, string? selection,
+		DialogueLanguages? dialogue = null, long? languageRevision = null)
+	{
+		if (!owner.IsCurrent || revision != Session.DisplayRevision || languageRevision != null && languageRevision != LanguageRevision ||
+			ContentRepository is not InMemoryContentRepository { PrimaryLanguages: { } available }) return false;
+		var store = new LauncherSettingsStore(PrimaryMod.ProjectDataRoot.LauncherSettingsPath);
+		var current = store.LoadForUpdate();
+		var previous = current.Languages ?? LauncherLanguages.Empty;
+		var next = previous.Apply(previous.Global, PrimaryMod.ModId, selection, dialogue);
+		var language = available.Resolve(next?.ForGame(PrimaryMod.ModId));
+		var ui = PrepareLanguage(ContentRepository, language);
+		var locale = language ?? TranslationServer.GetLocale();
+		store.Save(current with { Languages = next });
+		LanguageRevision++;
+		Dialogue = next?.DialogueFor(PrimaryMod.ModId) ?? new();
+		Session.SetSubtitleLanguage(Dialogue.Subtitles);
+		if (_textLanguage == language && Session.Display.Locale == locale) return true;
+		_textLanguage = language;
+		Ui = ui;
+		UI.LocaleFonts.UseGame(language);
+		Session.SetDisplayLanguage(locale);
+		World.Instance.RefreshBackground();
+		Session.Events.Publish(new LanguageChanged());
+		return true;
+	}
 
 	public static GameClientPlatformKind ClientPlatform => ResolveClientPlatform();
 	public static bool IsDesktopPlatform => ClientPlatform == GameClientPlatformKind.Desktop;
@@ -131,7 +188,8 @@ public static class Game
 		GameSession initialSession,
 		ModLoadout activeModLoadout,
 		UserSettingsService userSettings,
-		IDiagnosticLogger? diagnosticLogger = null)
+		IDiagnosticLogger? diagnosticLogger = null,
+		string? textLanguage = null, DialogueLanguages? dialogue = null)
 	{
 		ArgumentNullException.ThrowIfNull(initialSession);
 		ArgumentNullException.ThrowIfNull(activeModLoadout);
@@ -141,9 +199,17 @@ public static class Game
 			throw new InvalidOperationException("Game initialization requires at least one initial party character.");
 		}
 
+		if (!ReferenceEquals(_currentSession, initialSession)) _currentSession?.Retire();
 		_currentSession = initialSession;
 		_activeModLoadout = activeModLoadout;
 		_userSettings = userSettings;
+		_textLanguage = textLanguage;
+		Ui = ClientText.ForSystem(textLanguage);
+		UI.LocaleFonts.UseGame(textLanguage);
+		initialSession.SetDisplayLanguage(TextLanguage);
+		Dialogue = dialogue ?? new();
+		LanguageRevision++;
+		initialSession.SetSubtitleLanguage(Dialogue.Subtitles);
 		_diagnosticLogger = diagnosticLogger ?? NullDiagnosticLogger.Instance;
 		_diagnosticLogger.Info(
 			$"Game initialized with mods: {string.Join(", ", activeModLoadout.ModsInLoadOrder.Select(static mod => $"{mod.ModId}@{mod.Manifest.Version}"))}.");

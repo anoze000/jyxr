@@ -25,6 +25,15 @@ public sealed class BasicEnemyBattleAgent : IBattleAgent
         var restRecovery = ResolveRestRecovery(unit);
         var policy = _policyResolver.Resolve(unit.AiType);
         var generatedCandidates = policy.GenerateCandidates(state, unit, _candidateGenerator);
+        if (state.StrategyFor(unit) is { } rule)
+        {
+            BattleTurnCandidate? selected = null;
+            foreach (var candidate in generatedCandidates)
+                if (candidate.Plan.Assessment != null &&
+                    (selected == null || BattleStrategyScorer.Prefer(rule, candidate, selected)))
+                    selected = candidate;
+            return selected?.Plan ?? BattleCandidatePlanner.Fallback(state, unit);
+        }
         BattleTurnCandidate? bestCandidate = null;
         var hasAttack = false;
         var bestScore = double.NegativeInfinity;
@@ -39,7 +48,7 @@ public sealed class BasicEnemyBattleAgent : IBattleAgent
             }
         }
 
-        if (unit.AiType != BattleAiType.RestOnly &&
+        if (state.Candidates == null && unit.AiType != BattleAiType.RestOnly &&
             !hasAttack &&
             _candidateGenerator.ShouldUseSupportSpecialSkill())
         {
@@ -53,8 +62,7 @@ public sealed class BasicEnemyBattleAgent : IBattleAgent
             }
         }
 
-        return bestCandidate?.Plan ??
-            new BattleTurnPlan(unitId, unit.Position, BattleMainActionPlan.Rest());
+        return bestCandidate?.Plan ?? BattleCandidatePlanner.Fallback(state, unit);
     }
 
     private static double ScoreCandidate(BattleTurnCandidate candidate, bool isLowHp, int restRecovery)

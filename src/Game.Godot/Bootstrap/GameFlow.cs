@@ -1,4 +1,5 @@
 using Game.Application;
+using Game.Core.Definitions;
 using Game.Core.Persistence;
 using Game.Core.Story;
 using Game.Godot.UI;
@@ -12,11 +13,11 @@ public static class GameFlow
 	public static bool IsMainMenuActive =>
 		Engine.GetMainLoop() is SceneTree { CurrentScene: MainMenu { Visible: true } };
 
-	public static async Task StartNewGameAsync(CancellationToken cancellationToken = default)
+	public static async Task StartNewGameAsync(CancellationToken cancellationToken = default, string? opening = null)
 	{
 		Game.SessionFlowService.StartNewGame();
 		World.Instance.PlayTime.StartGameplay();
-		await StartOpeningStoryAsync(cancellationToken);
+		await StartOpeningStoryAsync(cancellationToken, opening);
 	}
 
 	public static async Task RestartCurrentRoundAsync(CancellationToken cancellationToken = default)
@@ -62,7 +63,8 @@ public static class GameFlow
 		UIRoot.Instance.ClosePanel();
 		UIRoot.Instance.SetHudSuppressed(true);
 		UIRoot.Instance.SetStoryPresentationActive(false);
-		Game.Audio.PlayBgm(Game.Config.MainMenuMusic);
+		if (Game.ContentRepository.Sounds.Resolve(new(SoundEvent.Menu), SoundChannel.Music) == null)
+			Game.Audio.PlayBgm(Game.Config.MainMenuMusic);
 
 		if (Engine.GetMainLoop() is not SceneTree tree)
 		{
@@ -93,13 +95,13 @@ public static class GameFlow
 		UIRoot.Instance.ShowGameFinScreen();
 	}
 
-	private static async Task StartOpeningStoryAsync(CancellationToken cancellationToken)
+	private static async Task StartOpeningStoryAsync(CancellationToken cancellationToken, string? opening = null)
 	{
 		UIRoot.Instance.ClosePanel();
 		UIRoot.Instance.SetHudSuppressed(false);
 		UIRoot.Instance.SetStoryPresentationActive(true);
 		
-		var storyId = Game.Config.InitialStorySegmentId;
+		var storyId = opening ?? Game.Config.InitialStorySegmentId;
 		var session = Game.Session;
 		var state = session.State;
 		try

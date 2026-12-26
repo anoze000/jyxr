@@ -1,0 +1,14 @@
+[
+  {
+    "theme": "river", "page": "title", "version": "1.2",
+    "inset": 72, "collapseAt": 1160, "root": "spread",
+    "nodes": {
+      "spread": { "kind": "row", "children": ["paint", "actions"], "gap": 60 },
+      "paint": { "kind": "canvas", "size": [900, 800], "children": ["moon"], "weight": 6 },
+      "moon": { "kind": "image", "slot": "moon", "rect": [0, 0, 900, 800] },
+      "actions": { "kind": "column", "weight": 5, "children": ["entries", "restore"] },
+      "entries": { "kind": "menu" },
+      "restore": { "kind": "button", "action": "native" }
+    }
+  }
+]

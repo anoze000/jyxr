@@ -33,6 +33,31 @@ internal sealed class StoryVariableMutationService
         return true;
     }
 
+    public void ValidateTextResult(string name)
+    {
+        EnsureWritable(name);
+        if (_session.State.Story.TryGetVariable(name, out var value) && value.Kind != ExpressionValueKind.Text)
+            throw new InvalidOperationException($"剧情结果变量「{name}」必须为文本。");
+    }
+
+    // Validate the whole receipt before changing the first field, then notify once.
+    public void ValidateReceipt(IReadOnlyDictionary<string, ExpressionValue> fields)
+    {
+        foreach (var (name, value) in fields)
+        {
+            EnsureWritable(name);
+            if (_session.State.Story.TryGetVariable(name, out var previous) && previous.Kind != value.Kind)
+                throw new InvalidOperationException($"剧情结果变量「{name}」必须为 {value.Kind}。");
+        }
+    }
+
+    public void PublishReceipt(IReadOnlyDictionary<string, ExpressionValue> fields)
+    {
+        ValidateReceipt(fields);
+        foreach (var (name, value) in fields) _session.State.Story.SetVariable(name, value);
+        _session.Events.Publish(new StoryStateChangedEvent());
+    }
+
     private void EnsureWritable(string name)
     {
         ExpressionSymbol.Validate(name);

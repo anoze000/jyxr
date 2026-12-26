@@ -2,6 +2,7 @@ using System.Globalization;
 using Game.Application;
 using Game.Application.Formatters;
 using Game.Core.Battle;
+using Game.Core.Definitions;
 using Game.Core.Model;
 using Game.Core.Model.Character;
 using Game.Core.Model.Skills;
@@ -12,18 +13,20 @@ namespace Game.Godot.UI;
 
 public partial class CharacterPanel : JyPanel
 {
-	private static readonly IReadOnlyList<(string Label, BattleAiType Value)> BattleAiOptions =
+	private static IReadOnlyList<(string Label, BattleAiType Value)> BattleAiOptions =>
 	[
-		("均衡", BattleAiType.Basic),
-		("练功", BattleAiType.Training),
-		("强攻", BattleAiType.AttackOnly),
-		("休息", BattleAiType.RestOnly),
+		(Game.Display.Ui("party.ai_basic"), BattleAiType.Basic),
+		(Game.Display.Ui("party.ai_training"), BattleAiType.Training),
+		(Game.Display.Ui("party.ai_attack"), BattleAiType.AttackOnly),
+		(Game.Display.Ui("party.ai_rest"), BattleAiType.RestOnly),
 	];
 
 	private string _characterId = string.Empty;
 	private CharacterPanelMode _mode = CharacterPanelMode.Editable;
 	private CharacterInstance? _character;
 	private BattleUnit? _battleUnit;
+	private InfoPanel? _info;
+	private string? _infoOwner;
 
 	public string CharacterId
 	{
@@ -66,6 +69,17 @@ public partial class CharacterPanel : JyPanel
 	public override void _Ready()
 	{
 		base._Ready();
+		void Localize()
+		{
+			GetNode<Label>("ContentRoot/Labels/Stats/StatRows/LevelRow/LevelText").Text = Game.Display.Ui("panel.level");
+			GetNode<Label>("ContentRoot/Labels/Stats/StatRows/HpRow/HpText").Text = Game.Display.Ui("panel.hp");
+			GetNode<Label>("ContentRoot/Labels/Stats/StatRows/MpRow/MpText").Text = Game.Display.Ui("panel.mp");
+			GetNode<Label>("ContentRoot/Labels/Stats/StatRows/XpRow/XpText").Text = Game.Display.Ui("panel.xp");
+			GetNode<Label>("ContentRoot/Labels/Stats/StatRows/AttackRow/AttackText").Text = Game.Display.Ui("panel.attack");
+			GetNode<Label>("ContentRoot/Labels/Stats/StatRows/DefenceRow/DefenceText").Text = Game.Display.Ui("panel.defence");
+			GetNode<Label>("ContentRoot/Labels/AiTypeRow/AiTypeTitle").Text = Game.Display.Ui("panel.ai");
+		}
+		Localize();
 		_avatar = GetNode<TextureRect>("%Avatar");
 		_avatar.Texture = null;
 		_nameLabel = GetNode<Label>("%NameLabel");
@@ -92,12 +106,25 @@ public partial class CharacterPanel : JyPanel
 		_skillButton.Pressed += () => ShowTab(2);
 		_talentButton.Pressed += () => ShowTab(3);
 		_biographyButton.Pressed += () => ShowTab(4);
+		if (Game.ContentRepository.Panels.Has(InfoPage.Character))
+		{
+			_info = new InfoPanel();
+			_tabContainer.AddChild(_info);
+			InfoPanel.Switch(GetNode<Control>("ContentRoot/Buttons"), Game.Display.Ui("hero.details"), 610, 316,
+				() => ShowTab(_tabContainer.GetTabCount() - 1));
+		}
 		_skillTab.SkillToggleRequested += OnSkillToggleRequested;
 		_skillTab.SkillDetailRequested += OnSkillDetailRequested;
 		_battleAiOptionButton.ItemSelected += OnBattleAiSelected;
 		_subscriptions.Add(Game.Session.Events.Subscribe<CharacterChangedEvent>(OnCharacterChanged));
 
 		OptionButtonBinder.PopulateEnum(_battleAiOptionButton, BattleAiOptions);
+		Game.OnLanguageChanged(this, () =>
+		{
+			Localize();
+			OptionButtonBinder.PopulateEnum(_battleAiOptionButton, BattleAiOptions);
+			if (ResolveCharacter() != null) Render();
+		});
 
 		if (!string.IsNullOrWhiteSpace(CharacterId))
 		{
@@ -149,7 +176,7 @@ public partial class CharacterPanel : JyPanel
 
 		_avatar.Texture = AssetResolver.LoadTexture(character.Portrait);
 
-		_nameLabel.Text = character.Name;
+		_nameLabel.TooltipText = _nameLabel.Text = Game.Display.Name(character);
 		_levelValueLabel.Text = character.Level.ToString(CultureInfo.InvariantCulture);
 		_hpValueLabel.Text = _battleUnit is null
 			? ToDisplayStat(character.GetStat(StatType.MaxHp)).ToString(CultureInfo.InvariantCulture)
@@ -157,7 +184,7 @@ public partial class CharacterPanel : JyPanel
 		_mpValueLabel.Text = _battleUnit is null
 			? ToDisplayStat(character.GetStat(StatType.MaxMp)).ToString(CultureInfo.InvariantCulture)
 			: $"{_battleUnit.Mp}/{_battleUnit.MaxMp}";
-		_xpValueLabel.Text = character.Level >= Game.Config.MaxLevel
+		_xpValueLabel.Text = character.Level >= Math.Min(Game.Config.MaxLevel, character.Growth?.MaxLevel ?? int.MaxValue)
 			? "-/-"
 			: FormatExperienceProgress(character);
 		var combatStats = CharacterCombatStatFormatter.Calculate(character);
@@ -173,10 +200,94 @@ public partial class CharacterPanel : JyPanel
 		_attributeTab.Setup(character);
 		_equipmentTab.Setup(character);
 		_skillTab.Setup(character);
-		_talentTab.Setup(character);
+		_talentTab.Setup(character, _battleUnit);
 		_biographyTab.Setup(character);
+		if (_info != null)
+		{
+			var unit = _battleUnit;
+			string key = unit?.Id ?? character.Id;
+			_info.Bind(reader => reader.Character(character, unit), _infoOwner != key);
+			_infoOwner = key;
+		}
 		ShowTab(_tabContainer.CurrentTab);
+		if (CustomPage != null) LayoutStats(character, combatStats);
 	}
+
+	// Battle reuses the illustrated sheet, never the editable roster layout or roster actions.
+	internal void ArrangeSheet(string key)
+	{
+		var root = GetNode<Control>("ContentRoot");
+		var avatar = root.GetNode<Control>("AvatarBox");
+		avatar.Scale = new(.51f, .51f);
+		avatar.Position = new(173, 152);
+		var summary = root.GetNode<Control>("Labels");
+		summary.Position = new(228, 526);
+		summary.GetNode<Panel>("SummaryBackground").Hide();
+		foreach (var label in summary.FindChildren("*", "Label").OfType<Label>())
+			JianghuBook.LabelStyle(label, label == _nameLabel);
+		_nameLabel.ClipText = true;
+		_nameLabel.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+		_battleAiOptionButton.AddThemeFontSizeOverride("font_size", 25);
+		_tabContainer.Position = new(563, 365);
+		var buttons = root.GetNode<Control>("Buttons");
+		int i = 0;
+		foreach (var button in new[] { _attrButton, _equipButton, _skillButton, _talentButton, _biographyButton })
+		{
+			button.Position = new(573 + i++ * 185, 154);
+			button.Scale = new(.85f, .85f);
+		}
+		if (_info != null)
+		{
+			var more = buttons.GetNode<Button>("InfoSwitch");
+			more.Position = new(1538, 251);
+			Game.OnLanguageChanged(more, () => more.Text = Game.Display.Ui("hero.details"));
+		}
+		JianghuBook.Open(this, key, Presentation.Reading.VisualArea.Character, 554);
+		var themes = UIRoot.Instance.Themes;
+		themes.Mount(_attributeTab, "biography");
+		themes.Mount(_biographyTab, "biography");
+		themes.Mount(_equipmentTab, "equipment");
+		themes.Mount(_talentTab, "talent");
+		themes.Mount(_skillTab, "skills");
+	}
+
+	internal void EnableRosterLayout(CharacterRosterPanel roster, Control strip)
+	{
+		ArrangeSheet("roster");
+		UIRoot.Instance.Themes.Mount(strip, "roster");
+		EnableLayout("roster", () =>
+		{
+			if (ResolveCharacter() is { } character)
+				LayoutStats(character, CharacterCombatStatFormatter.Calculate(character));
+		}, key =>
+		{
+			if (key is "previous" or "next") roster.StepMember(key == "next" ? 1 : -1);
+			else ShowTab(key == "equipment" ? 1 : 2);
+		}, strip);
+	}
+
+	private void LayoutStats(CharacterInstance character, CharacterCombatStatDisplay stats) =>
+		CustomPage?.Character(_avatar.Texture, field => field switch
+	{
+		"name" => _nameLabel.Text,
+		"level" => Stat("level", _levelValueLabel),
+		"hp" => Stat("hp", _hpValueLabel),
+		"mp" => Stat("mp", _mpValueLabel),
+		"xp" => Stat("xp", _xpValueLabel),
+		"attack" => Stat("attack", _attackValueLabel),
+		"defence" => Stat("defence", _defenceValueLabel),
+		_ => throw new ArgumentException(field)
+	}, new()
+	{
+		["name"] = ExpressionValue.FromString(_nameLabel.Text),
+		["level"] = ExpressionValue.FromNumber(character.Level),
+		["hp"] = ExpressionValue.FromNumber(ToDisplayStat(character.GetStat(StatType.MaxHp))),
+		["mp"] = ExpressionValue.FromNumber(ToDisplayStat(character.GetStat(StatType.MaxMp))),
+		["attack"] = ExpressionValue.FromNumber(stats.Attack),
+		["defence"] = ExpressionValue.FromNumber(stats.Defence)
+	});
+
+	private static string Stat(string key, Label value) => $"{Game.Display.Ui("panel." + key)}  {value.Text}";
 
 	private void ShowTab(int index)
 	{
@@ -209,9 +320,12 @@ public partial class CharacterPanel : JyPanel
 
 	private void OnSkillDetailRequested(SkillInstance skill)
 	{
+		var selected = ResolveCharacter();
 		var action = _mode == CharacterPanelMode.ReadOnly
 			? null
-			: CharacterSkillDetailActionFactory.CreateForgetAction(skill);
+			: CharacterSkillDetailActionFactory.CreateForgetAction(skill,
+				() => IsInsideTree() && !IsQueuedForDeletion() && _skillTab.IsVisibleInTree() &&
+					_mode == CharacterPanelMode.Editable && ReferenceEquals(selected, ResolveCharacter()));
 		UIRoot.Instance.ShowSkillDetailPanel(skill, action);
 	}
 
@@ -256,10 +370,7 @@ public partial class CharacterPanel : JyPanel
 
 	private static string FormatExperienceProgress(CharacterInstance character)
 	{
-		var experienceProgress = CharacterLevelProgression.GetDisplayProgress(
-			character.Level,
-			character.Experience,
-			Game.Config.MaxLevel);
+		var experienceProgress = character.ExperienceProgress(Game.Config.MaxLevel);
 		return $"{experienceProgress.CurrentExperience}/{experienceProgress.NextLevelExperience}";
 	}
 

@@ -11,6 +11,7 @@ internal static class BattleResourceResolver
         HookTiming? timing = null,
         string? detailSource = null)
     {
+        state.RequireKnownRage(target);
         var before = target.Rage;
         target.AddRage(value);
         var actual = target.Rage - before;
@@ -30,6 +31,7 @@ internal static class BattleResourceResolver
         HookTiming? timing = null,
         string? detailSource = null)
     {
+        state.RequireKnownRage(target);
         var before = target.Rage;
         target.SetRage(value);
         var actual = target.Rage - before;
@@ -42,14 +44,14 @@ internal static class BattleResourceResolver
         return actual;
     }
 
-    public static void SpendMp(BattleState state, BattleUnit target, int amount, HookTiming timing, string abilityId)
+    public static void SpendMp(BattleState state, BattleUnit target, int amount, HookTiming? timing, string abilityId)
     {
         target.SpendMp(amount);
         state.AddMessage(new BattleFact(BattleFactKind.MpSpent, target.Id, timing,
             detail: abilityId, resource: new BattleResourceChange(-amount, target.Mp, abilityId)));
     }
 
-    public static void RecordAbilityUsage(BattleState state, BattleUnit target, HookTiming timing, string abilityId)
+    public static void RecordAbilityUsage(BattleState state, BattleUnit target, HookTiming? timing, string abilityId)
     {
         var count = target.RecordAbilityUsage(abilityId);
         state.AddMessage(new BattleFact(BattleFactKind.AbilityUsed, target.Id, timing,

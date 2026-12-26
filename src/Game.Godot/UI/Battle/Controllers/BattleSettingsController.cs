@@ -33,12 +33,12 @@ internal sealed class BattleSettingsController(
         _speedUpEnabled = !_speedUpEnabled;
         ApplyTimeScale();
         RefreshButtons();
-        appendLog(_speedUpEnabled ? "已开启战斗加速。" : "已关闭战斗加速。");
+        appendLog(_speedUpEnabled ? Game.Display.Ui("battle.speed_on") : Game.Display.Ui("battle.speed_off"));
     }
 
     public void PresentAutoBattle(bool enabled)
     {
-        appendLog(enabled ? "已开启自动战斗。" : "已关闭自动战斗。");
+        appendLog(enabled ? Game.Display.Ui("battle.auto_on") : Game.Display.Ui("battle.auto_off"));
         if (isInsideTree())
         {
             RefreshButtons();

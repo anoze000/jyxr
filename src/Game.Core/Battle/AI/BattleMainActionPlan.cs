@@ -6,6 +6,8 @@ public enum BattleMainActionKind
 {
     CastSkill,
     Rest,
+    UseItem,
+    End,
 }
 
 public sealed record BattleMainActionPlan(
@@ -13,6 +15,11 @@ public sealed record BattleMainActionPlan(
     string? SkillId = null,
     GridPosition? TargetPosition = null)
 {
+    public long? EntryNumber { get; init; }
+
+    public static BattleMainActionPlan UseItem(long entry, GridPosition center) =>
+        new(BattleMainActionKind.UseItem, TargetPosition: center) { EntryNumber = entry };
+
     public static BattleMainActionPlan CastSkill(string skillId, GridPosition targetPosition)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(skillId);

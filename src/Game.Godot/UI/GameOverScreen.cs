@@ -13,15 +13,36 @@ public partial class GameOverScreen : Control
 	private TextureButton _exitButton = null!;
 	private IDisposable? _saveLoadedSubscription;
 	private bool _isStarting;
+	private Game.StateOwner _owner;
+	private bool Active => !_isStarting && _owner.IsAlive(this) && UIRoot.Instance.CanRestoreFocus(this);
 
 	public override void _Ready()
 	{
+		_owner = Game.CaptureOwner();
 		_dateLabel = GetNode<Label>("%DateLabel");
 		_deathInfoLabel = GetNode<Label>("%DeathInfoLabel");
 		_restartButton = GetNode<TextureButton>("%RestartButton");
 		_loadGameButton = GetNode<TextureButton>("%LoadGameButton");
 		_exitButton = GetNode<TextureButton>("%ExitButton");
 
+		var title = GetNode<Label>("ContentRoot/TitileLabel");
+		var prompt = GetNode<Label>("ContentRoot/PromptLabel");
+		JianghuBook.Place(title, 120, 30, 1680, 109);
+		title.HorizontalAlignment = HorizontalAlignment.Center;
+		JianghuTheme.Caption(title, 62, true);
+		JianghuBook.Place(prompt, 990, 331, 820, 186);
+		JianghuBook.Place(_deathInfoLabel, 990, 538, 820, 205);
+		foreach (var line in new[] { _dateLabel, prompt, _deathInfoLabel })
+		{
+			JianghuTheme.Caption(line, line == _dateLabel ? 36 : 48, line == _deathInfoLabel);
+			line.HorizontalAlignment = HorizontalAlignment.Center;
+			line.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+		}
+		JianghuTheme.Field(this, "defeat");
+		foreach (var button in new[] { _restartButton, _loadGameButton, _exitButton })
+			JianghuTheme.InkAction(button, 44);
+		Game.OnLanguageChanged(this, Refresh);
+		_restartButton.GrabFocus();
 		_restartButton.Pressed += OnRestartPressed;
 		_loadGameButton.Pressed += OnLoadGamePressed;
 		_exitButton.Pressed += OnExitPressed;
@@ -39,13 +60,19 @@ public partial class GameOverScreen : Control
 
 	private void Refresh()
 	{
+		GetNode<Label>("ContentRoot/TitileLabel").Text = Game.Display.Ui("panel.defeat");
+		GetNode<Label>("ContentRoot/PromptLabel").Text = Game.Display.Ui("panel.death");
+		_restartButton.GetNode<Label>("Label").Text = Game.Display.Ui("panel.retry");
+		_loadGameButton.GetNode<Label>("Label").Text = Game.Display.Ui("panel.load");
+		_exitButton.GetNode<Label>("Label").Text = Game.Display.Ui("panel.sleep");
 		_dateLabel.Text = DateTime.Now.ToString("yyyy/M/d", CultureInfo.InvariantCulture);
-		_deathInfoLabel.Text = $"累计身亡：{Game.Profile.DeathCount} 次";
+		JianghuBook.Place(_dateLabel, 990, 186, 820, 85);
+		_deathInfoLabel.Text = Game.Display.Ui("hud.death", Game.Profile.DeathCount);
 	}
 
 	private async void OnRestartPressed()
 	{
-		if (_isStarting)
+		if (!Active)
 		{
 			return;
 		}
@@ -63,16 +90,16 @@ public partial class GameOverScreen : Control
 			if (!GodotObject.IsInstanceValid(this) || !IsInsideTree() || IsQueuedForDeletion()) return;
 			_isStarting = false;
 			SetButtonsDisabled(false);
-			UIRoot.Instance.ShowSuggestion(exception.Message);
+			UIRoot.Instance.ShowSuggestion(Game.Display.Ui("panel.unexpected"));
 		}
 	}
 
 	private void OnLoadGamePressed()
 	{
-		UIRoot.Instance.ShowSaveSlotSelectionPanel(SaveSlotPanelMode.Load);
+		if (Active) UIRoot.Instance.ShowSaveSlotSelectionPanel(SaveSlotPanelMode.Load);
 	}
 
-	private void OnExitPressed() => GetTree().Quit();
+	private void OnExitPressed() { if (Active) GetTree().Quit(); }
 
 	private void OnSaveLoaded(SaveLoadedEvent _)
 	{

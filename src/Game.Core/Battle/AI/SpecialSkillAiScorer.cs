@@ -20,12 +20,25 @@ public sealed class SpecialSkillAiScorer : IBattleSkillAiScorer
             if (step is ApplySkillBuffsStep)
             {
                 foreach (var target in context.Targets)
-                    utility += BattleAiUtility.SkillBuffsForSource(context.Source, target, skill.Buffs);
+                    utility += BattleAiUtility.SkillBuffsForSource(context.Source, target, skill.Buffs, context.Values);
             }
             else if (step is ApplyDefinedSkillEffectsStep defined)
             {
                 foreach (var effect in defined.Effects)
                 {
+                    if (effect is ReviveEffect revive)
+                    {
+                        var rows = context.State.PreviewRevival(context.Source, revive,
+                            context.TargetPosition, context.MoveDestination);
+                        double value = rows.Sum(r => (double)r.Hp);
+                        var divisor = revive.Pick == 0 && rows.Count > 0 ? rows.Count : 1;
+                        utility += value / divisor;
+                        if (context.Values != null)
+                            foreach (var row in rows)
+                                context.Values.Include(context.State.GetUnit(row.Fallen.UnitId),
+                                    (double)row.Hp / divisor, healing: true);
+                        continue;
+                    }
                     var targets = BattleUnitSelectorResolver.ResolveSkillEffect(
                         context.State, context.Source, context.Targets, effect, context.MoveDestination);
                     if (targets.Count == 0) continue;
@@ -41,7 +54,7 @@ public sealed class SpecialSkillAiScorer : IBattleSkillAiScorer
                         if (effect is CustomAbilityBattleEffectDefinition custom)
                         {
                             if (custom.Invocation.AppliesSkillBuffsOnHit)
-                                utility += BattleAiUtility.SkillBuffsForSource(context.Source, target, skill.Buffs);
+                                utility += BattleAiUtility.SkillBuffsForSource(context.Source, target, skill.Buffs, context.Values);
                             var preview = new BattleAbilityDamageEstimateContext(
                                 context.State, context.Source, target, skill, context.MoveDestination);
                             if (custom.EstimateAbilityDamage(preview) is int damage && damage > 0)
@@ -49,11 +62,15 @@ public sealed class SpecialSkillAiScorer : IBattleSkillAiScorer
                                 damages ??= [];
                                 damages[target] = damages.GetValueOrDefault(target) + damage;
                             }
-                            utility += Sign(target) * (custom.Invocation.EstimateAbilityUtility?.Invoke(preview) ?? 0d);
+                            var benefit = Sign(target) * (custom.Invocation.EstimateAbilityUtility?.Invoke(preview) ?? 0d);
+                            utility += benefit;
+                            context.Values?.Include(target, benefit);
                         }
                         else
                         {
-                            utility += Sign(target) * BattleAiUtility.Effect(target, effect);
+                            var benefit = Sign(target) * BattleAiUtility.Effect(target, effect, context.Source);
+                            utility += benefit;
+                            context.Values?.Include(target, benefit, effect is AddHpBattleEffectDefinition { Value: > 0 });
                         }
                     }
                 }
@@ -71,6 +88,7 @@ public sealed class SpecialSkillAiScorer : IBattleSkillAiScorer
             {
                 if (BattleState.AreEnemies(context.Source, target))
                 {
+                    context.Values?.Include(target, damage);
                     enemyDamage += damage;
                     enemyHitCount++;
                     if (damage >= target.Hp) enemyKills++;

@@ -59,10 +59,12 @@ unique_name_in_owner = true
 layout_mode = 0
 offset_left = 556.0
 offset_top = 677.0
-offset_right = 742.0
-offset_bottom = 758.0
-scale = Vector2(1.1825043, 1.1825043)
-theme_override_font_sizes/font_size = 60
+offset_right = 1556.0
+offset_bottom = 753.0
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+theme_override_font_sizes/font_size = 38
 text = "说话人"
 
 [node name="ContentViewport" type="Control" parent="ContentRoot"]

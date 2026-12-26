@@ -10,7 +10,7 @@ using Game.Core.Model.Skills;
 
 namespace Game.Tests;
 
-public sealed class BattleEngineTests
+public sealed partial class BattleEngineTests
 {
     [Fact]
     public void GetImpactPositions_ReturnsLegacyFaceSquare()
@@ -243,6 +243,42 @@ public sealed class BattleEngineTests
         Assert.Equal(new GridPosition(0, 0), hero.Position);
         Assert.Equal(3, state.CurrentAction!.RemainingMovePower);
         Assert.False(state.CurrentAction.HasMoved);
+    }
+
+    [Fact]
+    public void DamageIntervalsAreNestedInAnActionAndPreviewDoesNotOpenEither()
+    {
+        var skill = TestContentFactory.CreateExternalSkill("strike", powerBase: 20, castSize: 3);
+        var hero = CreateUnit("hero", 1, new GridPosition(0, 0),
+            externalSkills: [new InitialExternalSkillEntryDefinition(skill, 1)]);
+        var enemy = CreateUnit("enemy", 2, new GridPosition(1, 0), maxHp: 500);
+        hero.ActionGauge = 100;
+        var battle = new BattleState(new BattleGrid(3, 3), [hero, enemy]);
+        var windows = new RuleWindowProbe();
+        var engine = new BattleEngine(new BattleDamageCalculator(new FixedRandomService(0.5d)),
+            random: new FixedRandomService(1d), ruleWindows: windows);
+        engine.BeginAction(battle, hero.Id);
+        var attack = hero.Character.GetExternalSkills().Single();
+        Assert.True(engine.EvaluateSkillAvailability(battle, hero.Id, attack).IsAvailable);
+        Assert.Empty(windows.Events);
+        Assert.True(engine.CastSkill(battle, hero.Id, attack, enemy.Position).Success);
+        Assert.Equal(["action", "hit", "/hit", "/action"], windows.Events);
+    }
+
+    private sealed class RuleWindowProbe : IBattleRuleWindows
+    {
+        public List<string> Events { get; } = [];
+        public IDisposable EnterAction() => Open("action");
+        public IDisposable EnterHit() => Open("hit");
+        private IDisposable Open(string name)
+        {
+            Events.Add(name);
+            return new End(Events, name);
+        }
+        private sealed class End(List<string> events, string name) : IDisposable
+        {
+            public void Dispose() => events.Add("/" + name);
+        }
     }
 
     [Fact]
@@ -2258,6 +2294,108 @@ public sealed class BattleEngineTests
         Assert.Equal(1, target.Hp);
         Assert.DoesNotContain(result.Messages, message =>
             message is BattleTrace { Timing: HookTiming.BeforeDefeated, UnitId: "target" });
+    }
+
+    [Theory]
+    [InlineData(0.2, 1, "accepted,duplicate,excluded,excluded")]
+    [InlineData(0.7, 2, "miss,duplicate,accepted,excluded")]
+    public void ActionWindowDeduplicatesBySourceAndSkipsExcludedDraws(double first, int expected, string decisions)
+    {
+        HookAffix Candidate(int priority, string? group) => new()
+        {
+            Timing = HookTiming.BeforeActionStart, Priority = priority, WindowKey = "echo", ExclusiveGroup = group,
+            Conditions = [new ChanceBattleHookConditionDefinition(0.5)],
+            FloatText = new BattleFloatTextDefinition { Text = "钟声" },
+        };
+        TalentDefinition Source(string id, params HookAffix[] hooks) => new() { Id = id, Name = id, Affixes = hooks };
+        var owner = CreateUnit("owner", 1, new GridPosition(0, 0),
+            talents: [Source("low", Candidate(1, "bell")), Source("mid", Candidate(2, "bell")),
+                      Source("high", Candidate(3, null), Candidate(4, "bell"))]);
+        var other = CreateUnit("other", 2, new GridPosition(1, 0));
+        var state = new BattleState(new BattleGrid(4, 4), [owner, other]);
+        var random = new HookDraws(first);
+        var engine = new BattleEngine(new BattleDamageCalculator(new FixedRandomService(0.5)), random: random);
+        for (int i = 1; i <= 2; i++)
+        {
+            owner.ActionGauge = 100;
+            random.Reset();
+            var result = engine.BeginAction(state, owner.Id);
+            var labels = result.Messages.OfType<BattleTrace>().Where(t => t.Kind == BattleTraceKind.HookDecision);
+            Assert.Equal(decisions, string.Join(",", labels.Select(t => t.HookLabels![0])));
+            Assert.Equal(expected, random.Count);
+            engine.EndAction(state, owner.Id);
+        }
+    }
+
+    private sealed class HookDraws(double first) : IRandomService
+    {
+        public int Count { get; private set; }
+        public void Reset() => Count = 0;
+        public double NextDouble() => Count++ == 0 ? first : 0;
+        public int NextInt(int minInclusive, int maxExclusive) => minInclusive;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OnlyActualDefeatPreventionCanApplyItsContinuation(bool wins)
+    {
+        var strike = TestContentFactory.CreateExternalSkill(
+            "strike", powerBase: 10, impactType: SkillImpactType.SingleTarget, impactSize: 0, castSize: 3);
+        var attacker = CreateUnit("a", 1, new(0, 0),
+            stats: new Dictionary<StatType, int> { [StatType.Quanzhang] = 100, [StatType.Bili] = 120 },
+            externalSkills: [new InitialExternalSkillEntryDefinition(strike, 1)]);
+        var talent = CreateDefeatPreventionTalent("chance", "survive_at_one_hp", 50,
+            """{"abilityId":"chance","chance":0.5}""");
+        var hook = (HookAffix)talent.Affixes.Single();
+        var shield = new ApplyBuffBattleEffectDefinition(new SelfBattleUnitSelectorDefinition(), "shield", 1, 2);
+        var branch = hook with { Continuation = new() { Counter = "rescue", Limit = 1, OnSuccess = [shield] } };
+        var defender = CreateUnit("b", 2, new(1, 0), maxHp: 1,
+            talents: [talent with { Affixes = [branch] }]);
+        var state = new BattleState(new BattleGrid(4, 4), [attacker, defender]);
+        var engine = new BattleEngine(new BattleDamageCalculator(new FixedRandomService(0.5)),
+            random: new FixedRandomService(wins ? 0.1 : 0.9),
+            buffResolver: id => new BuffDefinition { Id = id, Name = id, IsDebuff = false });
+        attacker.ActionGauge = 100;
+        engine.BeginAction(state, attacker.Id);
+        var result = engine.CastSkill(state, attacker.Id, attacker.Character.ExternalSkills.Single(), defender.Position);
+        Assert.True(result.Success);
+        Assert.Equal(wins, defender.IsAlive);
+        Assert.Equal(wins, defender.HasBuff("shield"));
+        Assert.Equal(wins ? 1 : 0, defender.GetAbilityUsageCount("hook:success:rescue"));
+        Assert.Equal(wins ? 1 : 0, result.Messages.OfType<BattleFact>().Count(f => f.Kind == BattleFactKind.BuffApplied));
+    }
+
+    [Fact]
+    public void FullHealthSkipsSuccessCueAndLetsSecondGroupMemberAct()
+    {
+        var self = new SelfBattleUnitSelectorDefinition();
+        var branch = new HookAffix
+        {
+            Timing = HookTiming.BeforeActionStart, Priority = 2, ExclusiveGroup = "recover",
+            Effects = [new AddHpBattleEffectDefinition(self, 20)],
+            Continuation = new()
+            {
+                OnSuccess = [new AddRageBattleEffectDefinition(self, 30)],
+                OnMiss = [new AddRageBattleEffectDefinition(self, 1)]
+            },
+            FloatText = new BattleFloatTextDefinition { Text = "recovered" }
+        };
+        var backup = new HookAffix
+        {
+            Timing = HookTiming.BeforeActionStart, Priority = 1, ExclusiveGroup = "recover",
+            Effects = [new AddRageBattleEffectDefinition(self, 5)]
+        };
+        var owner = CreateUnit("owner", 1, new(0, 0), talents:
+            [new TalentDefinition { Id = "pair", Name = "pair", Affixes = [branch, backup] }]);
+        var state = new BattleState(new BattleGrid(4,4), [owner, CreateUnit("enemy", 2, new(1, 0))]);
+        owner.ActionGauge = 100;
+        var result = new BattleEngine(new BattleDamageCalculator(new FixedRandomService(0.5))).BeginAction(state, owner.Id);
+        Assert.Equal(6, owner.Rage);
+        Assert.DoesNotContain(result.Messages, m => m.ToString()!.Contains("recovered"));
+        var decisions = result.Messages.OfType<BattleTrace>().Where(t => t.Kind == BattleTraceKind.HookDecision);
+        Assert.Equal("miss,accepted", string.Join(",", decisions.Select(t => t.HookLabels![0])));
+        Assert.Throws<InvalidOperationException>(() => BattleHookPreviewPolicy.EnsureSafe(branch));
     }
 
     [Fact]

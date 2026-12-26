@@ -4,6 +4,7 @@ namespace Game.Core.Model;
 
 public sealed class CurrencyState
 {
+    public long Revision { get; private set; }
     public int Silver { get; private set; }
 
     public static CurrencyState Restore(CurrencyRecord record)
@@ -34,6 +35,7 @@ public sealed class CurrencyState
     {
         ArgumentOutOfRangeException.ThrowIfNegative(amount);
         Silver = checked(Silver + amount);
+        if (amount > 0) Revision++;
     }
 
     public void SpendSilver(int amount)
@@ -45,6 +47,7 @@ public sealed class CurrencyState
         }
 
         Silver -= amount;
+        if (amount > 0) Revision++;
     }
 
     public bool CanSpendSilver(int amount)

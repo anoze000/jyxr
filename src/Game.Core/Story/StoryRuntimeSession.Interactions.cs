@@ -139,27 +139,45 @@ internal sealed partial class StoryRuntimeSession
         BattleStep battle,
         [EnumeratorCancellation] CancellationToken ct)
     {
-        var context = new BattleContext(battle.BattleId, battle.Outcomes.Keys.ToArray());
+        var entry = battle.IsEntry ? host.ResolveBattleEntry(battle.BattleId) : null;
+        var context = new BattleContext(entry?.BattleId ?? battle.BattleId, battle.Outcomes.Keys.ToArray())
+        {
+            EntryId = entry?.Id
+        };
         yield return StepResult.FromEvent(new BattleStartedEvent(context));
 
-        var selectedOutcome = await host.ResolveBattleAsync(context, ct);
         if (!host.IsExecutionActive)
         {
             yield return StepResult.Terminate();
             yield break;
         }
+        var seriesResult = entry?.Series == null ? null : await host.ResolveSeriesAsync(context, battle, ct);
+        if (seriesResult?.Suspended == true)
+        {
+            yield return StepResult.Terminate();
+            yield break;
+        }
+        var selectedOutcome = seriesResult?.Outcome ?? await host.ResolveBattleAsync(context, ct);
+        var resolved = new BattleResolvedEvent(context, selectedOutcome) { Settlement = seriesResult?.Settlement };
+        if (!host.IsExecutionActive)
+        {
+            yield return StepResult.Terminate();
+            yield break;
+        }
+        if (seriesResult != null && !battle.Outcomes.ContainsKey(selectedOutcome))
+            selectedOutcome = BattleOutcome.Lose;
         if (!battle.Outcomes.TryGetValue(selectedOutcome, out var steps))
         {
             if (selectedOutcome == BattleOutcome.Win)
             {
-                yield return StepResult.FromEvent(new BattleResolvedEvent(context, selectedOutcome));
+                yield return StepResult.FromEvent(resolved);
                 yield break;
             }
 
             if (selectedOutcome == BattleOutcome.Lose)
             {
                 await host.GameOverAsync(ct);
-                yield return StepResult.FromEvent(new BattleResolvedEvent(context, selectedOutcome));
+                yield return StepResult.FromEvent(resolved);
                 yield return StepResult.Terminate();
                 yield break;
             }
@@ -168,7 +186,7 @@ internal sealed partial class StoryRuntimeSession
                 $"Battle '{battle.BattleId}' resolved to '{selectedOutcome}', but the script does not define that outcome.");
         }
 
-        yield return StepResult.FromEvent(new BattleResolvedEvent(context, selectedOutcome));
+        yield return StepResult.FromEvent(resolved);
 
         await foreach (var result in ExecuteStepsAsync(steps, ct))
         {

@@ -1,10 +1,14 @@
 using Game.Application;
 using Game.Godot.UI;
+using Game.Godot.Resources;
 
 namespace Game.Godot.Story;
 
-public sealed partial class GodotStoryRuntimeHost
+public sealed partial class GodotStoryRuntimeHost : IStoryNameHost
 {
+	public async ValueTask<(string Value, bool Edited)> AskNameAsync(string characterId, string initial, CancellationToken token) =>
+		await UIRoot.Instance.ShowInputNamePanelAsync(characterId, initial, token);
+
 	[StoryCommand("select_sect", "select_menpai")]
 	private static async ValueTask ExecuteSelectSectAsync(CancellationToken cancellationToken)
 	{
@@ -26,15 +30,18 @@ public sealed partial class GodotStoryRuntimeHost
 	{
 		var name = await UIRoot.Instance.ShowInputNamePanelAsync(characterId, defaultName, cancellationToken);
 		cancellationToken.ThrowIfCancellationRequested();
-		Game.PartyService.RenameOrCreateReserve(characterId, name);
+		Game.PartyService.RenameOrCreateReserve(characterId, name.Value);
 	}
 
 	[StoryCommand("select_portrait", "select_head")]
-	private static async ValueTask ExecuteSelectHeadAsync(string characterId, CancellationToken cancellationToken)
+	private static async ValueTask ExecuteSelectHeadAsync(
+		string characterId, string sourceMod = "", CancellationToken cancellationToken = default)
 	{
-		var head = await UIRoot.Instance.ShowSelectHeadPanelAsync(cancellationToken);
 		cancellationToken.ThrowIfCancellationRequested();
-		Game.CharacterService.SetCharacterPortrait(characterId, head);
+		using var request = new PortraitSelection(UIRoot.Instance, characterId, sourceMod ?? string.Empty);
+		var head = await UIRoot.Instance.ShowSelectHeadPanelAsync(request, cancellationToken);
+		cancellationToken.ThrowIfCancellationRequested();
+		if (!request.TryApply(head)) throw new OperationCanceledException("头像选择已失效。", cancellationToken);
 	}
 
 	[StoryCommand("roll_stats")]

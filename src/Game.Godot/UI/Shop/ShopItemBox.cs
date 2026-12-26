@@ -40,6 +40,15 @@ public partial class ShopItemBox : TextureButton
 		_limitLabel = GetNode<Label>("%LimitLabel");
 		_rarityBand = GetNode<Panel>("%RarityBand");
 		_rarityBandStyle = DuplicateBandStyle(_rarityBand);
+		JianghuBook.ItemName(_nameLabel);
+		_limitLabel.AddThemeFontSizeOverride("font_size", 26);
+		JianghuBook.Place(_limitLabel, 8, 6, 159, 42);
+		_priceLabel.GetParent<Panel>().AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = new Color("263A34") });
+		_priceLabel.AddThemeFontSizeOverride("font_size", 24);
+		_priceLabel.AddThemeConstantOverride("outline_size", 0);
+		_priceLabel.AddThemeConstantOverride("line_spacing", 0);
+		_priceLabel.ClipText = true;
+		_priceLabel.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
 		Pressed += OnPressed;
 		Refresh();
 	}
@@ -60,7 +69,7 @@ public partial class ShopItemBox : TextureButton
 
 	public void SetupInventoryEntry(InventoryEntry entry, int sellPrice, bool canSell)
 	{
-		SetupEntry(entry, sellPrice is > 0 ? $"卖 {sellPrice}" : "不可卖", canSell);
+		SetupEntry(entry, sellPrice is > 0 ? Game.Display.Ui("shop.sell_short", sellPrice) : Game.Display.Ui("shop.cannot_sell"), canSell);
 	}
 
 	public void SetupTransferEntry(InventoryEntry entry, string footerText, bool canSelect)
@@ -81,7 +90,7 @@ public partial class ShopItemBox : TextureButton
 		_entryFooterText = footerText;
 		_canAct = canSelect;
 		Disabled = false;
-		TooltipText = entry.Definition.Name;
+		TooltipText = Game.Display.Name(entry.Definition);
 		Refresh();
 	}
 
@@ -138,23 +147,25 @@ public partial class ShopItemBox : TextureButton
 		_avatar.Texture = _product?.Definition.Reward is SkillMaxLevelRewardDefinition
 			? AssetResolver.LoadTexture(_product.Picture)
 			: AssetResolver.LoadTexture(_product?.Picture ?? _item?.Picture);
-		_nameLabel.Text = _product?.DisplayName ?? _item!.Name;
-		Modulate = _canAct ? Colors.White : new Color(0.65f, 0.65f, 0.65f, 1f);
+		_nameLabel.Text = _product?.DisplayName ?? Game.Display.Name(_item!);
+		_avatar.Modulate = _canAct ? Colors.White : new Color(0.55f, 0.55f, 0.55f, 1f);
+		UIRoot.Instance.Themes.Restyle(_priceLabel, () =>
+			_priceLabel.AddThemeColorOverride("font_color", new Color(_canAct ? "FFE3A3" : "FFAD9D")));
 		_rarityBandStyle.BgColor = ResolveBandColor();
 
 		if (_product is not null)
 		{
 			_priceLabel.Text = FormatProductPrice(_product);
-			_limitLabel.Text = _product.RemainingClaims is null
+			JianghuBook.Badge(_limitLabel, _product.RemainingClaims is null
 				? "∞"
-				: _product.RemainingClaims.Value.ToString(CultureInfo.InvariantCulture);
+				: _product.RemainingClaims.Value.ToString(CultureInfo.InvariantCulture));
 			return;
 		}
 
 		_priceLabel.Text = _entryFooterText;
-		_limitLabel.Text = _entry is StackInventoryEntry stack && stack.Quantity > 1
+		JianghuBook.Badge(_limitLabel, _entry is EquipmentInstanceInventoryEntry ? $"◇ {_entry.EntryNumber}" : _entry is StackInventoryEntry stack && stack.Quantity > 1
 			? $"x{stack.Quantity}"
-			: string.Empty;
+			: string.Empty);
 	}
 
 	private Color ResolveBandColor()
@@ -182,18 +193,19 @@ public partial class ShopItemBox : TextureButton
 		return duplicate;
 	}
 
-	private static string FormatProductPrice(ShopProductView product)
+	internal static string FormatProductPrice(ShopProductView product)
 	{
+		if (product.Definition.PaymentKey != null) return product.CombinedPrice;
 		if (product.Price is not null)
 		{
-			return $"银 {product.Price.Value}";
+			return Game.Display.Ui("shop.price_silver", product.Price.Value);
 		}
 
 		if (product.PremiumPrice is not null)
 		{
-			return $"元宝 {product.PremiumPrice.Value}";
+			return Game.Display.Ui("shop.price_premium", product.PremiumPrice.Value);
 		}
 
-		return "无价";
+		return Game.Display.Ui("shop.priceless");
 	}
 }

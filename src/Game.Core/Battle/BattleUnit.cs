@@ -1,12 +1,13 @@
 using Game.Core;
 using Game.Core.Affix;
+using Game.Core.Definitions;
 using Game.Core.Model;
 using Game.Core.Model.Character;
 using Game.Core.Model.Skills;
 
 namespace Game.Core.Battle;
 
-public sealed class BattleUnit
+public sealed partial class BattleUnit
 {
     public const int MaxRage = CharacterInstance.MaxBattleRage;
 
@@ -40,16 +41,46 @@ public sealed class BattleUnit
 
         var initialMaxHp = MaxHp;
         var initialMaxMp = MaxMp;
-        Hp = Math.Clamp(hp ?? initialMaxHp, 0, initialMaxHp);
-        Mp = Math.Clamp(mp ?? initialMaxMp, 0, initialMaxMp);
+        Hp = EntryResource(hp, initialMaxHp, StatType.MaxHp);
+        Mp = EntryResource(mp, initialMaxMp, StatType.MaxMp);
         Rage = Math.Clamp(rage, 0, MaxRage);
     }
 
+    // Character and skill definitions are read-only during a forecast. Combat state is private.
+    private BattleUnit(BattleUnit source, GridPosition position)
+    {
+        Id = source.Id;
+        IsReinforcement = source.IsReinforcement;
+        Character = source.Character;
+        Team = source.Team;
+        Position = position;
+        Facing = source.Facing;
+        AiType = source.AiType;
+        (Hp, Mp, Rage, ActionGauge) = (source.Hp, source.Mp, source.Rage, source.ActionGauge);
+        (ItemCooldown, LastUsedSkillId) = (source.ItemCooldown, source.LastUsedSkillId);
+        (LifeGeneration, HasFallen, DefeatSerial) = (source.LifeGeneration, source.HasFallen, source.DefeatSerial);
+        (_hpLimitDelta, _mpLimitDelta) = (source._hpLimitDelta, source._mpLimitDelta);
+        (_heldMp, _heldRage) = (source._heldMp, source._heldRage);
+        _fieldModifiers = source._fieldModifiers;
+        _disabledSkillIds.UnionWith(source._disabledSkillIds);
+        foreach (var pair in source._abilityUsageCounts) _abilityUsageCounts.Add(pair.Key, pair.Value);
+        foreach (var buff in source._buffs) _buffs.Add(buff.ForecastCopy());
+    }
+
+    internal BattleUnit ForecastCopy(GridPosition position) => new(this, position);
+
     public string Id { get; }
 
-    public CharacterInstance Character { get; }
+    public bool IsReinforcement { get; internal init; }
 
-    public int Team { get; }
+    public CharacterInstance Character { get; private set; }
+    internal void BindTemporaryForm(CharacterInstance form)
+    {
+        Character = form;
+        ClampResourcesToLimits();
+    }
+
+    public int Team { get; internal set; }
 
     public GridPosition Position { get; internal set; }
 
@@ -77,7 +108,59 @@ public sealed class BattleUnit
 
     public string? LastUsedSkillId { get; private set; }
 
-    public bool IsAlive => Hp > 0;
+    public bool IsAlive => Hp > 0 && !HasFallen;
+    public long LifeGeneration { get; private set; }
+    internal bool HasFallen { get; private set; }
+    internal bool HasHeldCost => _heldMp != 0 || _heldRage != 0;
+
+    internal void ConfirmDefeat()
+    {
+        HasFallen = true;
+        Hp = 0;
+        ActionGauge = 0;
+    }
+
+    // Calculate with the destination and post-return buffs without editing the live roster.
+    // Only read from shared collections on this short-lived view.
+    internal (int Hp, int Mp) QuoteRevival(GridPosition cell, ReviveEffect rule)
+    {
+        var view = (BattleUnit)MemberwiseClone();
+        view.Position = cell;
+        view.HasFallen = false;
+        view.Hp = 1;
+        if (!rule.KeepBuffs)
+        {
+            view._activeBuffs = [];
+            view._localProjection = null;
+        }
+        var projection = Resolver.GetEffectiveProjection(view, returning: true);
+        int Amount(StatType stat, int rate, int minimum)
+        {
+            var limit = (int)Math.Round(Character.ProjectStat(stat, projection, view, null));
+            return (int)((long)Math.Max(minimum, limit) * rate / 10000);
+        }
+        int hp = Amount(StatType.MaxHp, rule.HpRate, 1);
+        return hp == 0 ? default : (hp, Amount(StatType.MaxMp, rule.MpRate, 0));
+    }
+
+    internal void ReturnToBattle(GridPosition cell, ReviveEffect rule, (int Hp, int Mp) amounts)
+    {
+        if (!rule.KeepBuffs)
+        {
+            _buffs.Clear();
+            InvalidateLocalBattleProjection();
+        }
+        Position = cell;
+        HasFallen = false;
+        (Hp, Mp) = amounts;
+        Rage = rule.Rage;
+        ActionGauge = 0;
+        LifeGeneration++;
+    }
+
+    internal void WriteLife(int value) => Hp = Math.Clamp(value, 0, MaxHp);
+
+    internal long DefeatSerial { get; private set; }
 
     public IReadOnlyList<BattleBuffInstance> Buffs => _buffs;
 
@@ -131,13 +214,94 @@ public sealed class BattleUnit
     internal void ClampResourcesToLimits()
     {
         Hp = Math.Clamp(Hp, 0, MaxHp);
-        Mp = Math.Clamp(Mp, 0, MaxMp);
+        Mp = Math.Clamp(Mp, 0, Math.Max(_heldMp, MaxMp));
+    }
+
+    // Held costs are not a debit: a pending self recovery still sees full MP.
+    private int _heldMp;
+    private int _heldRage;
+    internal int HeldMp => _heldMp;
+    private long _hpLimitDelta;
+    private long _mpLimitDelta;
+
+    // Rows are immutable; a new phase swaps the whole list, including during forecasts.
+    private IReadOnlyList<FieldModifier> _fieldModifiers = [];
+
+    internal bool HasFieldModifiers => _fieldModifiers.Count != 0;
+
+    internal void SetFieldModifiers(IReadOnlyList<FieldModifier> rows) => _fieldModifiers = rows;
+
+    internal bool FieldDisables(string id, string source)
+    {
+        foreach (var row in _fieldModifiers)
+            if (row.DisabledSkills.Contains(id) || row.DisabledSources.Contains(source)) return true;
+        return false;
+    }
+
+    internal double WithBattleLimit(StatType stat, double value, List<StatContribution>? changes)
+    {
+        if (_fieldModifiers.Count > 0)
+        {
+            long offset = 0;
+            foreach (var row in _fieldModifiers) offset += row.Stats.GetValueOrDefault(stat);
+            if (offset != 0)
+            {
+                var adjusted = Math.Clamp(value + offset, stat == StatType.MaxHp ? 1 : 0, int.MaxValue);
+                changes?.Add(new("battle.field", Id, value, adjusted, []));
+                value = adjusted;
+            }
+        }
+        long delta = stat switch { StatType.MaxHp => _hpLimitDelta, StatType.MaxMp => _mpLimitDelta, _ => 0 };
+        if (delta == 0) return value;
+        var effective = Math.Clamp(value + delta, stat == StatType.MaxHp ? 1 : 0, int.MaxValue);
+        changes?.Add(new("battle.limit", Id, value, effective, []));
+        return effective;
+    }
+
+    internal void ChangeLimit(StatType stat, int delta, bool permanent, bool scaleCurrent)
+    {
+        bool hp = stat == StatType.MaxHp;
+        int before = hp ? MaxHp : MaxMp;
+        if (permanent)
+        {
+            Character.AddBaseStat(stat, delta);
+            Character.ClampBattleResources();
+        }
+        else if (hp) _hpLimitDelta += delta;
+        else _mpLimitDelta += delta;
+
+        if (scaleCurrent && before > 0)
+        {
+            if (hp && IsAlive) Hp = (int)Math.Clamp((long)Hp * MaxHp / before, 1L, MaxHp);
+            if (!hp) Mp = (int)Math.Clamp((long)Mp * MaxMp / before, _heldMp, Math.Max(_heldMp, MaxMp));
+        }
+        ClampResourcesToLimits();
+    }
+
+    internal int SpendableMp => Mp - _heldMp;
+
+    internal void HoldSkillCost(int mp, int rage)
+    {
+        if (_heldMp != 0 || _heldRage != 0 || mp < 0 || rage < 0 || Mp < mp || Rage < rage)
+            throw new InvalidOperationException("Cannot reserve skill cost.");
+        (_heldMp, _heldRage) = (mp, rage);
+    }
+
+    internal void FinishSkillCost(bool charge)
+    {
+        if (charge)
+        {
+            Mp -= _heldMp;
+            Rage -= _heldRage;
+        }
+        (_heldMp, _heldRage) = (0, 0);
+        Mp = Math.Min(Mp, MaxMp);
     }
 
     public void SpendMp(int amount)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(amount);
-        if (Mp < amount)
+        if (SpendableMp < amount)
         {
             throw new InvalidOperationException($"Unit '{Id}' does not have enough MP.");
         }
@@ -148,7 +312,7 @@ public sealed class BattleUnit
     public void SpendRage(int amount)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(amount);
-        if (Rage < amount)
+        if (Rage - _heldRage < amount)
         {
             throw new InvalidOperationException($"Unit '{Id}' does not have enough rage.");
         }
@@ -159,6 +323,7 @@ public sealed class BattleUnit
     public int RestoreHp(int amount)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(amount);
+        if (HasFallen) return 0;
         var before = Hp;
         Hp = (int)Math.Min(MaxHp, (long)Hp + amount);
         return Hp - before;
@@ -168,7 +333,7 @@ public sealed class BattleUnit
     {
         ArgumentOutOfRangeException.ThrowIfNegative(amount);
         var before = Mp;
-        Mp = (int)Math.Min(MaxMp, (long)Mp + amount);
+        Mp = (int)Math.Min(Math.Max(_heldMp, MaxMp), (long)Mp + amount);
         return Mp - before;
     }
 
@@ -176,7 +341,7 @@ public sealed class BattleUnit
     {
         ArgumentOutOfRangeException.ThrowIfNegative(amount);
         var before = Mp;
-        Mp = Math.Max(0, Mp - amount);
+        Mp = Math.Max(_heldMp, Mp - amount);
         return before - Mp;
     }
 
@@ -189,7 +354,7 @@ public sealed class BattleUnit
     public void SetRage(int value)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(value);
-        Rage = Math.Clamp(value, 0, MaxRage);
+        Rage = Math.Clamp(value, _heldRage, MaxRage);
     }
 
     public void SetActionGauge(double value)
@@ -218,17 +383,46 @@ public sealed class BattleUnit
         LastUsedSkillId = skillId;
     }
 
+    // A pre-damage rewrite is neither recovery nor a second hit. It cannot revive or defeat.
+    internal void SetLivingHp(int amount)
+    {
+        if (!IsAlive || amount <= 0 || amount > MaxHp)
+            throw new InvalidOperationException("战前改写生命必须在存活范围内。");
+        Hp = amount;
+    }
+
     public int TakeDamage(int amount)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(amount);
         var before = Hp;
         Hp = Math.Max(0, Hp - amount);
+        if (before > 0 && Hp == 0) DefeatSerial++;
         return before - Hp;
+    }
+
+    internal BattleBuffInstance? MatchingBuff(BuffDefinition definition, string sourceId) =>
+        ActiveBuffs.FirstOrDefault(b => b.Definition.Id == definition.Id &&
+            (definition.BuffRules?.PerSource != true || b.SourceUnitId == sourceId));
+
+    internal BattleBuffInstance? CommitBuff(BattleBuffInstance request, string? mode,
+        out BattleBuffInstance? previous, out BuffMerge plan)
+    {
+        previous = MatchingBuff(request.Definition, request.SourceUnitId);
+        plan = request.Definition.BuffRules!.Plan(previous, request.Level, request.RemainingTurns, mode);
+        if (!plan.Changed) return null;
+        var applied = request.Configure(plan, previous);
+        if (previous == null) _buffs.Add(applied);
+        else _buffs[_buffs.IndexOf(previous)] = applied;
+        InvalidateLocalBattleProjection();
+        ClampResourcesToLimits();
+        return applied;
     }
 
     public bool TryApplyBuff(BattleBuffInstance buff)
     {
         ArgumentNullException.ThrowIfNull(buff);
+        if (buff.Definition.BuffRules != null)
+            return CommitBuff(buff, null, out _, out _) != null;
 
         var existing = _buffs.FirstOrDefault(existingBuff =>
             string.Equals(existingBuff.Definition.Id, buff.Definition.Id, StringComparison.Ordinal));
@@ -284,8 +478,23 @@ public sealed class BattleUnit
 
     public double GetStat(StatType statType) =>
         _projectionResolver is null
-            ? GetBucket(DetachedProjection.StatModifierBuckets, statType).Evaluate(Character.GetBaseStat(statType))
+            ? Character.ProjectStat(statType, DetachedProjection, this, null)
             : Resolver.GetStat(this, statType);
+
+    public StatReport ExplainStat(StatType stat) =>
+        Character.ExplainStat(stat, _projectionResolver?.GetEffectiveProjection(this) ?? DetachedProjection, this);
+
+    private int EntryResource(int? current, int maximum, StatType stat)
+    {
+        if (current == null) return maximum;
+        if (Character.Definition.Rules?.ScaleOnEntry(Character, stat) == true)
+        {
+            int normal = Math.Max(0, (int)Math.Round(Character.GetStat(stat)));
+            if (normal > 0 && current > 0)
+                return (int)Math.Clamp((long)current.Value * maximum / normal, stat == StatType.MaxHp ? 1L : 0L, maximum);
+        }
+        return Math.Clamp(current.Value, 0, maximum);
+    }
 
     public double GetWeaponBonusValue(WeaponType weaponType, double baseValue) =>
         _projectionResolver is null
@@ -387,7 +596,10 @@ public sealed class BattleUnit
         ActiveBuffs.SelectMany(buff =>
             buff.Definition.Affixes.Select((affix, order) => new ActiveAffixEntry(
                 affix,
-                new BuffAffixOrigin(buff.Definition.Id, buff.AppliedAtActionSerial),
+                new BuffAffixOrigin(buff.Definition.Id, buff.AppliedAtActionSerial)
+                {
+                    Instance = buff.Definition.BuffRules == null ? null : buff
+                },
                 Provider: null,
                 SourceLevel: buff.Level,
                 AffixOrder: order,

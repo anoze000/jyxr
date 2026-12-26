@@ -27,6 +27,8 @@ public partial class BattleStatusUnitButton : Button
 		_nameLabel = GetNode<Label>("%NameLabel");
 		_hpLabel = GetNode<Label>("%HpLabel");
 		_selectedFrame = GetNode<Control>("%SelectedFrame");
+		FocusMode = FocusModeEnum.All;
+		_hpLabel.ClipText = true;
 		Pressed += OnPressed;
 		RefreshView();
 	}
@@ -47,8 +49,9 @@ public partial class BattleStatusUnitButton : Button
 			return;
 		}
 
-		TooltipText = _unit.Character.Name;
-		_nameLabel.Text = _unit.Character.Name;
+		TooltipText = Game.Display.Name(_unit.Character) + "\n" +
+			BattleUnitView.Vitals(_unit.Hp, _unit.MaxHp, _unit.Mp, _unit.MaxMp, _unit.Rage);
+		_nameLabel.Text = Game.Display.Name(_unit.Character);
 		_nameLabel.AddThemeColorOverride("font_color", ResolveTeamColor());
 		_hpLabel.Text = $"{_unit.Hp}/{_unit.MaxHp}";
 		_selectedFrame.Visible = _isSelected;

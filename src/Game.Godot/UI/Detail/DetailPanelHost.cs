@@ -53,6 +53,17 @@ public partial class DetailPanelHost : Control, IPanelBackTargetProvider
 			throw new InvalidOperationException("Detail panel scene root must be DetailPanel.");
 		}
 
+		var focus = GetViewport().GuiGetFocusOwner();
+		if (focus != null)
+		{
+			var owner = Game.CaptureOwner();
+			panel.TreeExited += () =>
+			{
+				if (!owner.IsAlive(focus) || !focus.IsVisibleInTree() || focus.FocusMode == FocusModeEnum.None) return;
+				for (Node? node = focus; node is Control control; node = node.GetParent())
+					if (UIRoot.Instance.CanRestoreFocus(control)) { focus.GrabFocus(); break; }
+			};
+		}
 		panel.Configure(content);
 		_panels.ShowMain(panel);
 		MoveToFront();

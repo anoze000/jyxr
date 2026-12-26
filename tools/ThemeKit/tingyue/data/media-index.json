@@ -1,0 +1,8 @@
+[
+  { "kind": "texture", "key": "riverfolio/river", "required": true },
+  { "kind": "texture", "key": "riverfolio/reeds", "required": true },
+  { "kind": "texture", "key": "riverfolio/sword", "required": true,
+    "locales": { "zh-Hant": "riverfolio/sword_hant" } },
+  { "kind": "texture", "key": "riverfolio/coat", "required": true,
+    "locales": { "zh-Hant": "riverfolio/coat_hant" } }
+]

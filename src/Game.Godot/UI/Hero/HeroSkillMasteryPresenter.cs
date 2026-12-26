@@ -95,10 +95,10 @@ internal sealed class HeroSkillMasteryPresenter
 		};
 
 	private int ResolvePreviewLevel(ExternalSkillDefinition definition, bool previewHardMaxLevel) =>
-		previewHardMaxLevel ? _absoluteSkillMaxLevel : _skillMaxLevelPolicy.GetMaxLevel(definition);
+		previewHardMaxLevel ? Math.Min(_absoluteSkillMaxLevel, definition.Mastery?.MaxLevel ?? int.MaxValue) : _skillMaxLevelPolicy.GetMaxLevel(definition);
 
 	private int ResolvePreviewLevel(InternalSkillDefinition definition, bool previewHardMaxLevel) =>
-		previewHardMaxLevel ? _absoluteSkillMaxLevel : _skillMaxLevelPolicy.GetMaxLevel(definition);
+		previewHardMaxLevel ? Math.Min(_absoluteSkillMaxLevel, definition.Mastery?.MaxLevel ?? int.MaxValue) : _skillMaxLevelPolicy.GetMaxLevel(definition);
 
 	private static bool MatchesFilter(ExternalSkillDefinition definition, MasterySkillFilter filter) =>
 		filter switch

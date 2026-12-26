@@ -8,6 +8,37 @@ namespace Game.Tests.Battle;
 
 public sealed class BattleFlowStateMachineTests
 {
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task Timing58_SkipOrCloseDoesNotReplayActionOrForwardInput(bool close)
+	{
+		var context = new FakeContext();
+		var flow = new BattleFlowStateMachine(context);
+		var lane = new PresentationLane();
+		var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		var next = new CommitState();
+		var commands = 0;
+		var action = new PresentingActionState(new RecordingState(BattleFlowStateKind.SelectingMove),
+			async _ =>
+			{
+				commands++;
+				await lane.Enqueue(new object(), run => run.WaitAsync(gate.Task));
+				return true;
+			}, _ => Task.FromResult<IBattleFlowState>(next));
+		var start = flow.StartAsync(action);
+		var earlier = flow.DispatchAsync(new BattleUiIntent.EndAction());
+		if (close) flow.Close();
+		Assert.True(lane.Skip());
+		await Task.WhenAll(start, earlier).WaitAsync(TimeSpan.FromSeconds(5));
+		gate.SetResult();
+		Assert.Equal(1, commands);
+		Assert.Equal(close ? 0 : 1, context.CommitCount);
+		Assert.Equal(0, next.HandledIntentCount);
+		await flow.DispatchAsync(new BattleUiIntent.EndAction());
+		Assert.Equal(close ? 0 : 1, next.HandledIntentCount);
+	}
+
 	[Fact]
 	public async Task TransitionRejectsStateNotAllowedByCurrentState()
 	{
@@ -264,11 +295,40 @@ public sealed class BattleFlowStateMachineTests
 		Assert.Equal(1, context.CompleteBattleCount);
 	}
 
-	private static FakeContext CreateInteractiveContext()
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task EmptyCenterReturnsToBagOnlyForSingleUse(bool area)
+	{
+		var context = CreateInteractiveContext(doctor: true);
+		var item = new Game.Core.Definitions.NormalItemDefinition
+		{
+			Id = "tea", Name = "tea", ConsumeOnUse = true,
+		};
+		if (area) item.BindAccess(new("tea", null, true,
+			new(2, Game.Core.Definitions.Skills.SkillImpactType.Plus, 1, new())));
+		var selection = new SelectingItemTargetState(new StackInventoryEntry(1, item, 1), new SelectingMoveState());
+		var machine = new BattleFlowStateMachine(context);
+		await machine.StartAsync(selection);
+		var center = new GridPosition(2, 0);
+		await machine.DispatchAsync(new BattleUiIntent.HoverCell(center));
+		Assert.Equal(center, selection.Interaction.HoveredPosition);
+		await machine.DispatchAsync(new BattleUiIntent.ActivateCell(center));
+		Assert.Equal(area ? 0 : 1, context.Panels);
+		Assert.Equal(area ? center : (GridPosition?)null, context.Attempt?.Center);
+		Assert.Equal(area ? BattleFlowStateKind.SelectingItemTarget : BattleFlowStateKind.SelectingMove, machine.Current.Kind);
+	}
+
+	private static FakeContext CreateInteractiveContext(bool doctor = false)
 	{
 		var definition = TestContentFactory.CreateCharacterDefinition(
 			"hero",
 			stats: new Dictionary<StatType, int> { [StatType.MaxHp] = 100 },
+			talents: doctor ? [new Game.Core.Definitions.TalentDefinition
+			{
+				Id = "medic", Name = "medic",
+				Affixes = [new Game.Core.Affix.TraitAffix(Game.Core.Affix.TraitId.CanUseItemOnAlly)]
+			}] : [],
 			externalSkills: [new InitialExternalSkillEntryDefinition(TestContentFactory.CreateExternalSkill("strike"), 1)]);
 		var character = TestContentFactory.CreateCharacterInstance("hero", definition);
 		var actingUnit = new BattleUnit("hero", character, team: 0, new GridPosition(0, 0)) { ActionGauge = 100 };
@@ -347,6 +407,20 @@ public sealed class BattleFlowStateMachineTests
 		}
 	}
 
+	[Fact]
+	public async Task Objective_EndDuringTimelineSettlesOnceWithoutDispatchingATurn()
+	{
+		var context = new FakeContext { EndOnTimeline = true };
+		var machine = new BattleFlowStateMachine(context);
+		await machine.StartAsync();
+		await machine.DispatchAsync(new BattleUiIntent.Surrender());
+		await machine.DispatchAsync(new BattleUiIntent.EndAction());
+		Assert.True(machine.IsBattleEnded);
+		Assert.Equal(1, context.CompleteBattleCount);
+		Assert.Equal(1, context.CommitCount);
+		Assert.False(context.IsSurrenderRequested);
+	}
+
 	private sealed class FakeContext : IBattleFlowContext
 	{
 		public int ToggleAutoCount { get; private set; }
@@ -367,13 +441,26 @@ public sealed class BattleFlowStateMachineTests
 		public void BeginActionPresentation(BattleInteractionState interaction) => BeginPresentationCount++;
 		public void ToggleAutoBattle() { ToggleAutoCount++; IsAutoBattleEnabled = !IsAutoBattleEnabled; }
 		public void RequestSurrender() => IsSurrenderRequested = true;
-		public BattleUnit AdvanceTimelineToNextAction() => throw new NotSupportedException();
+		public bool EndOnTimeline { get; init; }
+		private bool _deadline;
+		public BattleUnit? AdvanceTimelineToNextAction()
+		{
+			if (!EndOnTimeline) throw new NotSupportedException();
+			_deadline = true;
+			return null;
+		}
 		public BattleTurnPlan DecideAutomatedTurn(BattleUnit actingUnit) => throw new NotSupportedException();
 		public void AppendTurnLog(BattleUnit unit, bool isAutomated) => throw new NotSupportedException();
 		public Task<bool> ExecuteMoveAsync(BattleUnit actingUnit, GridPosition destination) =>
 			Task.FromResult(Engine.MoveTo(State, actingUnit.Id, destination).Success);
 		public Task<bool> ExecuteSkillAsync(BattleUnit actingUnit, SkillInstance skill, GridPosition target) => throw new NotSupportedException();
-		public bool ExecuteItem(BattleUnit actingUnit, InventoryEntry item, string targetUnitId) => throw new NotSupportedException();
+		public IReadOnlyList<InventoryEntry> InventoryEntries => [];
+		public BattleItemPlan? Attempt { get; private set; }
+		public bool ExecuteItem(BattleUnit actingUnit, InventoryEntry item, BattleItemPlan plan)
+		{
+			Attempt = plan;
+			return false;
+		}
 		public BattleCommandFailure? LastFailure { get; private set; }
 		public void ShowCommandFailure(BattleCommandFailure failure) => LastFailure = failure;
 		public Task<bool> ExecuteRestAsync(BattleUnit actingUnit) => throw new NotSupportedException();
@@ -385,9 +472,10 @@ public sealed class BattleFlowStateMachineTests
 		}
 		public SkillInstance? ResolveDefaultSkill(BattleUnit actingUnit) => actingUnit.Character.GetExternalSkills().SingleOrDefault();
 		public SkillInstance? ResolveSkill(BattleUnit actingUnit, string? skillId) => throw new NotSupportedException();
-		public Task<InventoryEntry?> ShowItemPanelAsync() => ItemSelection;
+		public int Panels { get; private set; }
+		public Task<InventoryEntry?> ShowItemPanelAsync() { Panels++; return ItemSelection; }
 		public void ShowStatusPanel() => throw new NotSupportedException();
-		public bool TryGetBattleResult(out bool isWin) { isWin = false; return IsSurrenderRequested; }
+		public bool TryGetBattleResult(out bool isWin) { isWin = _deadline; return _deadline || IsSurrenderRequested; }
 		public Task CompleteBattleAsync(bool isWin) { CompleteBattleCount++; return Task.CompletedTask; }
 	}
 }

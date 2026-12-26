@@ -15,7 +15,7 @@ public partial class ShopPanel : JyPanel
 	[Export]
 	public PackedScene TagButtonScene { get; set; } = null!;
 
-	private static readonly ItemCategoryOption SpecialCategory = new("Special", "特殊", null);
+	private static readonly ItemCategoryOption SpecialCategory = new("Special", "shop.special", null);
 	private static readonly ItemCategoryOption[] Categories =
 		ItemCatalogPresentation.Categories.Append(SpecialCategory).ToArray();
 
@@ -47,6 +47,7 @@ public partial class ShopPanel : JyPanel
 	public override void _Ready()
 	{
 		base._Ready();
+		Localize();
 		_backgroundTexture = GetNode<TextureRect>("%BackgroundTexture");
 		_titleLabel = GetNode<Label>("%TitleLabel");
 		_buyModeButton = GetNode<Button>("%BuyModeButton");
@@ -63,6 +64,7 @@ public partial class ShopPanel : JyPanel
 		_goldLabel = GetNode<Label>("%GoldLabel");
 		_tagButtons = GetNode<HFlowContainer>("%TagButtons");
 
+		StyleBook();
 		InitializeCategoryButtons();
 
 		_buyModeButton.Pressed += () => SelectMode(ShopMode.Buy);
@@ -75,6 +77,85 @@ public partial class ShopPanel : JyPanel
 		{
 			LoadShop();
 		}
+		EnableLayout("shop", RefreshShopPage, _ => OpenSelectedProduct());
+		Game.OnLanguageChanged(this, () =>
+		{
+			Localize();
+			if (_visit is not { IsOpen: true }) return;
+			_titleLabel.TooltipText = _titleLabel.Text = Game.Display.Name(_visit.Definition);
+			foreach (var category in Categories) _buttonsByCategoryKey[category.Key].Text = category.Label(Game.Display);
+			Refresh();
+		});
+	}
+
+	private void Localize()
+	{
+		GetNode<CheckBox>("%QuickBuyCheckBox").Text = Game.Display.Ui("panel.quick_buy");
+		GetNode<CheckBox>("%QuickSellCheckBox").Text = Game.Display.Ui("panel.quick_sell");
+		GetNode<Button>("%BuyModeButton").Text = Game.Display.Ui("shop.bought");
+		GetNode<Button>("%SellModeButton").Text = Game.Display.Ui("shop.sold");
+		GetNode<Button>("%BuybackModeButton").Text = Game.Display.Ui("shop.bought_back");
+		GetNode<Button>("%LeaveButton").Text = Game.Display.Ui("panel.leave");
+		GetNode<Label>("%EmptyLabel").Text = Game.Display.Ui("panel.empty_items");
+		GetNode<Label>("ContentRoot/CurrencyBar/SilverTitle").Text = Game.Display.Ui("panel.silver");
+		GetNode<Label>("ContentRoot/CurrencyBar/GoldTitle").Text = Game.Display.Ui("panel.gold");
+	}
+
+	private void StyleBook()
+	{
+		var root = GetNode<Control>("ContentRoot");
+		JianghuBook.Goods(root, _titleLabel, _gridContainer, _countLabel, _promptLabel);
+		JianghuBook.Place(_quickBuyCheckBox, 164, 202, 210, 62);
+		JianghuBook.Place(_quickSellCheckBox, 164, 286, 210, 62);
+		foreach (var check in new[] { _quickBuyCheckBox, _quickSellCheckBox })
+		{
+			check.RemoveThemeColorOverride("font_color");
+			check.RemoveThemeConstantOverride("outline_size");
+			check.AddThemeFontSizeOverride("font_size", 24);
+		}
+		var wallet = root.GetNode<HBoxContainer>("CurrencyBar");
+		wallet.AddThemeConstantOverride("separation", 17);
+		foreach (var label in wallet.GetChildren().OfType<Label>()) label.AddThemeFontSizeOverride("font_size", 32);
+		JianghuBook.Place(wallet, 1094, 880, 633, 60);
+		JianghuBook.Open(this, "shop", Presentation.Reading.VisualArea.Item, 600);
+	}
+
+	private void RefreshShopPage()
+	{
+		if (CustomPage == null || _visit is not { IsOpen: true }) return;
+		var view = Game.ShopService.Open(_shopId);
+		CustomPage.Shop(Game.Display.Name(view.Definition), view.Products, CanBuy);
+	}
+
+	private void OpenSelectedProduct()
+	{
+		if (CustomPage is not { Product: { } product } page || _visit is not { IsOpen: true } visit) return;
+		var valid = page.Confirmation();
+		if (!visit.IsCurrentOffer(product))
+		{
+			RefreshShopPage();
+			UIRoot.Instance.ShowSuggestion(Game.Display.Ui("shop.stale"));
+			return;
+		}
+		var quote = visit.QuoteProduct(product);
+		bool CurrentOffer() => _owner.IsAlive(this) && IsVisibleInTree() && _visit == visit && visit.IsOpen &&
+			page == CustomPage && ReferenceEquals(page.Product, product);
+		var canBuy = CanBuy(product);
+		Control? detail = null;
+		Task Submit()
+		{
+			if (!CurrentOffer() || !valid() || !canBuy || !CanBuy(product) || detail == null ||
+				!_owner.IsAlive(detail) || !detail.IsVisibleInTree() || !UIRoot.Instance.CanRestoreFocus(detail))
+				return Task.CompletedTask;
+			return TradeAsync(quote, showToast: false);
+		}
+		detail = UIRoot.Instance.ShowShopProductDetailPanel(product, new DetailPanelAction(
+			Game.Display.Ui(canBuy ? "shop.buy" : "shop.cannot_buy"), canBuy, Submit));
+		detail.TreeExited += () =>
+		{
+			if (_owner.IsAlive(this) && page == CustomPage && IsInstanceValid(page) && page.IsVisibleInTree() &&
+				UIRoot.Instance.CanRestoreFocus(this)) page.FocusStart();
+		};
 	}
 
 	public override void _ExitTree()
@@ -103,15 +184,17 @@ public partial class ShopPanel : JyPanel
 
 	private void LoadShop()
 	{
+		_visit?.Dispose();
 		_owner = Game.CaptureOwner();
 		_visit = Game.ShopService.BeginVisit(_shopId);
 		_mode = ShopMode.Buy;
 		_selectedTagId = null;
 		var shop = _visit.Definition;
+		_selectedCategory = Categories[0];
 		_buybackModeButton.Visible = shop.EnableBuyback;
-		_titleLabel.Text = shop.Name;
+		_titleLabel.TooltipText = _titleLabel.Text = Game.Display.Name(shop);
 		_backgroundTexture.Texture = AssetResolver.LoadTexture(shop.Background);
-		if (!string.IsNullOrWhiteSpace(shop.Music))
+		if (!Game.Audio.TrySceneMusic(SoundEvent.Shop, _shopId) && !string.IsNullOrWhiteSpace(shop.Music))
 		{
 			Game.Audio.PlayBgm(shop.Music);
 		}
@@ -142,6 +225,7 @@ public partial class ShopPanel : JyPanel
 		foreach (var category in Categories)
 		{
 			var button = GetNode<Button>($"%{category.Key}Button");
+			button.Text = category.Label(Game.Display);
 			button.Pressed += () => SelectCategory(category);
 			_buttonsByCategoryKey.Add(category.Key, button);
 		}
@@ -149,6 +233,7 @@ public partial class ShopPanel : JyPanel
 
 	private void Refresh()
 	{
+		RefreshShopPage();
 		UpdateModeButtons();
 		UpdateCurrencyLabels();
 
@@ -160,9 +245,9 @@ public partial class ShopPanel : JyPanel
 
 		_promptLabel.Text = _mode switch
 		{
-			ShopMode.Buy => "客官，挑件趁手的吧。",
-			ShopMode.Buyback => "按卖出价回购，离开后失效。",
-			_ => "有什么宝贝要出手？",
+			ShopMode.Buy => Game.Display.Ui("shop.buy_prompt"),
+			ShopMode.Buyback => Game.Display.Ui("shop.buyback_prompt"),
+			_ => Game.Display.Ui("shop.sell_prompt"),
 		};
 
 		if (_mode == ShopMode.Buy)
@@ -185,12 +270,12 @@ public partial class ShopPanel : JyPanel
 			var exchange = products.Any(product => product.Definition.Reward is YuanbaoRewardDefinition);
 			if ((_selectedTagId == "premium" && !premium) || (_selectedTagId == "exchange" && !exchange))
 				_selectedTagId = null;
-			if (premium || exchange) AddTagButton(null, "全部");
-			if (premium) AddTagButton("premium", "元宝购买");
-			if (exchange) AddTagButton("exchange", "兑换元宝");
+			if (premium || exchange) AddTagButton(null, Game.Display.Ui("bag.all"));
+			if (premium) AddTagButton("premium", Game.Display.Ui("shop.premium"));
+			if (exchange) AddTagButton("exchange", Game.Display.Ui("shop.exchange"));
 			if (_selectedTagId == "premium")
 				products = products.Where(product => product.PremiumPrice is not null)
-					.Select(product => product with { Price = null }).ToList();
+					.Select(product => product.Definition.PaymentKey != null ? product : product with { Price = null }).ToList();
 			else if (_selectedTagId == "exchange")
 				products = products.Where(product => product.Definition.Reward is YuanbaoRewardDefinition).ToList();
 		}
@@ -199,7 +284,7 @@ public partial class ShopPanel : JyPanel
 			UpdateTagButtons(ResolveAvailableTags(sourceProducts.Select(product => product.Item).OfType<ItemDefinition>()));
 		}
 		UpdateCategoryButtons();
-		_countLabel.Text = $"{products.Count} 项";
+		_countLabel.Text = Game.Display.Ui("bag.count", products.Count);
 		_emptyLabel.Visible = products.Count == 0;
 
 		_gridContainer.SetItems(products, CreateItemBox,
@@ -215,14 +300,14 @@ public partial class ShopPanel : JyPanel
 			.Where(entry => MatchesSelectedCategory(entry.Definition))
 			.OrderBy(entry => entry.EntryNumber)
 			.ToList();
-		_countLabel.Text = $"{entries.Count} 项";
+		_countLabel.Text = Game.Display.Ui("bag.count", entries.Count);
 		_emptyLabel.Visible = entries.Count == 0;
 
 		_gridContainer.SetItems(entries, CreateItemBox, (box, entry, _) =>
 		{
 			var price = ShopService.GetSellPrice(entry.Definition);
 			if (_mode == ShopMode.Buyback)
-				box.SetupTransferEntry(entry, $"购回 {price}", Game.State.Currency.CanSpendSilver(price));
+				box.SetupTransferEntry(entry, Game.Display.Ui("shop.repurchase", price), Game.State.Currency.CanSpendSilver(price));
 			else
 				box.SetupInventoryEntry(entry, price, ShopService.CanSell(entry.Definition));
 		});
@@ -250,13 +335,23 @@ public partial class ShopPanel : JyPanel
 	private void OnProductSelected(ShopProductView product)
 	{
 		if (_visit is not { IsOpen: true } visit) return;
-		Task Buy() => TradeAsync(() => visit.Buy(product.ProductId, product.DefaultCurrencyKind), showToast: false);
+		if (!visit.IsCurrentOffer(product))
+		{
+			Refresh();
+			UIRoot.Instance.ShowSuggestion(Game.Display.Ui("shop.stale"));
+			return;
+		}
+		var quote = visit.QuoteProduct(product);
+		var category = _selectedCategory;
+		var tag = _selectedTagId;
+		Task Buy() => TradeAsync(() => _mode == ShopMode.Buy && category == _selectedCategory && tag == _selectedTagId &&
+			CustomPage == null && visit == _visit ? quote() : ShopTransactionResult.Failed(Game.Display.Ui("shop.stale")), false);
 		var canBuy = CanBuy(product);
-		if (_quickBuyCheckBox.ButtonPressed)
+		if (_quickBuyCheckBox.ButtonPressed && product.Definition.PaymentKey == null)
 		{
 			if (!canBuy)
 			{
-				UIRoot.Instance.ShowSuggestion("当前不可购买。");
+				UIRoot.Instance.ShowSuggestion(Game.Display.Ui("shop.buy_error"));
 				return;
 			}
 
@@ -267,7 +362,7 @@ public partial class ShopPanel : JyPanel
 		UIRoot.Instance.ShowShopProductDetailPanel(
 			product,
 			new DetailPanelAction(
-				canBuy ? "购买" : "不可购买",
+				canBuy ? Game.Display.Ui("shop.buy") : Game.Display.Ui("shop.cannot_buy"),
 				canBuy,
 				Buy));
 	}
@@ -275,35 +370,41 @@ public partial class ShopPanel : JyPanel
 	private void OnInventoryEntrySelected(InventoryEntry entry)
 	{
 		if (_visit is not { IsOpen: true } visit) return;
+		var mode = _mode;
+		if (mode == ShopMode.Buy) return;
+		var category = _selectedCategory;
+		var tag = _selectedTagId;
+		var quote = visit.QuoteEntry(entry, mode == ShopMode.Buyback);
+		Task Transfer() => TradeAsync(() => _mode == mode && category == _selectedCategory && tag == _selectedTagId &&
+			CustomPage == null && visit == _visit ? quote() : ShopTransactionResult.Failed(Game.Display.Ui("shop.stale")));
 		var sellPrice = ShopService.GetSellPrice(entry.Definition);
 		if (_mode == ShopMode.Buyback)
 		{
 			UIRoot.Instance.ShowInventoryEntryDetailPanel(entry, new DetailPanelAction(
-				$"回购 {sellPrice}", Game.State.Currency.CanSpendSilver(sellPrice),
-				() => TradeAsync(() => visit.BuyBack(entry))));
+				Game.Display.Ui("shop.buyback", sellPrice) + " " + Game.Display.Ui("panel.silver"),
+				Game.State.Currency.CanSpendSilver(sellPrice), Transfer, DisabledReason: Game.Display.Ui("shop.no_silver")));
 			return;
 		}
 
-		Task Sell() => TradeAsync(() => visit.Sell(entry));
 		var canSell = ShopService.CanSell(entry.Definition);
 		if (_quickSellCheckBox.ButtonPressed)
 		{
 			if (!canSell)
 			{
-				UIRoot.Instance.ShowSuggestion("当前不可卖。");
+				UIRoot.Instance.ShowSuggestion(Game.Display.Ui("shop.sell_error"));
 				return;
 			}
 
-			_ = Sell();
+			_ = Transfer();
 			return;
 		}
 
 		UIRoot.Instance.ShowInventoryEntryDetailPanel(
 			entry,
 			new DetailPanelAction(
-				canSell ? $"卖出 {sellPrice}" : "不可卖",
+				canSell ? Game.Display.Ui("shop.sell", sellPrice) + " " + Game.Display.Ui("panel.silver") : Game.Display.Ui("shop.cannot_sell"),
 				canSell,
-				Sell));
+				Transfer));
 	}
 
 	private Task TradeAsync(Func<ShopTransactionResult> trade, bool showToast = true)
@@ -316,7 +417,7 @@ public partial class ShopPanel : JyPanel
 		catch (Exception exception)
 		{
 			Game.Logger.Error("Shop transaction failed.", exception);
-			UIRoot.Instance.ShowSuggestion(exception.Message);
+			UIRoot.Instance.ShowSuggestion(Game.Display.Ui("panel.unexpected"));
 		}
 		return Task.CompletedTask;
 	}
@@ -335,6 +436,7 @@ public partial class ShopPanel : JyPanel
 			return;
 		}
 
+		Refresh();
 		UIRoot.Instance.ShowSuggestion(result.Message);
 	}
 
@@ -345,6 +447,9 @@ public partial class ShopPanel : JyPanel
 			return false;
 		}
 
+		if (product.Definition.PaymentKey != null)
+			return Game.State.Currency.CanSpendSilver(product.Price!.Value) &&
+				Game.ProfileService.CanSpendYuanbao(product.PremiumPrice!.Value);
 		var price = product.GetUnitPrice(product.DefaultCurrencyKind);
 		return price is not null && product.DefaultCurrencyKind switch
 		{
@@ -392,7 +497,7 @@ public partial class ShopPanel : JyPanel
 
 		foreach (var tag in tags)
 		{
-			AddTagButton(tag.Id, tag.Name);
+			AddTagButton(tag.Id, Game.Display.Name(tag));
 		}
 	}
 

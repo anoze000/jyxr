@@ -17,6 +17,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Resources/Legal/*.txt" LogicalName="Legal.%(Filename).txt" />
+    <EmbeddedResource Include="Resources/Fonts/Bundled/**/OFL.txt;Resources/Fonts/Bundled/**/NOTICE.txt" />
+    <Content Include="Resources/Fonts/Bundled/**/OFL.txt;Resources/Fonts/Bundled/**/NOTICE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="../Game.Content/Game.Content.csproj" />
     <ProjectReference Include="../Game.Application/Game.Application.csproj" />
     <ProjectReference Include="../Game.Expressions/Game.Expressions.csproj" />

@@ -38,7 +38,7 @@ public sealed class RandomBuffBattleEffectHandler
         BattleAiUtility.ApplyBuff(context.Target, parameters.Buff,
             (parameters.MinimumLevel + (double)parameters.MaximumLevel) / 2d,
             (parameters.MinimumDuration + (double)parameters.MaximumDuration) / 2d,
-            parameters.Chance);
+            parameters.Chance, context.Source);
 
     public override void Execute(
         IBattleAbilityEffectContext context,

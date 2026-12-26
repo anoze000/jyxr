@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Game.Content.Themes;
 using Game.Core.Model;
 
 namespace Game.Content.Loading;
@@ -7,7 +8,17 @@ namespace Game.Content.Loading;
 public sealed record LoadedModContent(
     GameConfig Config,
     InMemoryContentRepository Repository,
-    ContentLoadReport Report);
+    ContentLoadReport Report)
+{
+    internal IReadOnlyList<MediaBinding> Bindings { get; init; } = [];
+    public ThemeResourceCatalog Themes { get; internal init; } = ThemeResourceCatalog.Empty;
+    public ThemeOffers ThemeOffers { get; internal init; } = ThemeOffers.Empty;
+    public FontCatalog Fonts { get; internal init; } = FontCatalog.Empty;
+    internal IReadOnlyList<(string ModId, string Directory)> MediaLayers { get; init; } = [];
+
+    public MediaIndex BuildMediaIndex(Func<string, bool> imported, Func<MediaAssetKind, string, bool>? readable = null) =>
+        new(Repository, new ExternalMediaCatalog(MediaLayers), Bindings, imported, readable, Themes, Fonts);
+}
 
 public sealed record ContentLoadWarning(
     string Target,
@@ -15,12 +26,12 @@ public sealed record ContentLoadWarning(
     string CurrentModId,
     string Message);
 
-public sealed record ContentLoadReport(IReadOnlyList<ContentLoadWarning> Warnings);
-
-internal static class ModContentLoader
+internal static partial class ModContentLoader
 {
     private const string GameConfigFileName = "game-config.json";
     private const string PatchFilePattern = "*.patch.json";
+    private static readonly ContentTypeSpec TableSpec = ContentTypeSpec.FromFile("ruleTable", "ruleTables", "rule-tables.json");
+    private static readonly ContentTypeSpec ConstantSpec = ContentTypeSpec.FromFile("constant", "constants", "constants.json");
 
     public static LoadedModContent Load(IReadOnlyList<ModContentInput> inputs, JsonContentLoader loader)
     {
@@ -28,8 +39,19 @@ internal static class ModContentLoader
         JsonContentLoader.Ensure(inputs.Count > 0, "At least one mod is required.");
         JsonContentLoader.Ensure(inputs[0].Required, "The first mod must be the required primary package.");
 
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var input in inputs)
+            if (!ids.Add(input.ModId))
+                throw new ContentLoadException($"Duplicate mod input '{input.ModId}'.");
+
         var catalog = new RawContentCatalog();
-        var stories = new StoryContentCatalog(catalog.Warnings);
+        var ordered = inputs;
+        var packs = LanguagePackLoader.ReadEnabled(ordered, catalog.Origins, catalog.Warnings);
+        catalog.Display = new DataTextLoader(packs, catalog.Origins);
+        // Language-only addons never participate in definitions, patches, stories or media.
+        if (packs.Any(p => p.IsTranslation))
+            inputs = ordered.Where(m => m.TranslationDependency == null).ToArray();
+        var stories = new StoryContentCatalog(catalog.Warnings, catalog.Origins);
         foreach (var input in inputs)
         {
             ValidateInput(input);
@@ -47,8 +69,39 @@ internal static class ModContentLoader
 
         var config = DeserializeRequired<GameConfig>(catalog.GameConfig, "gameConfig");
         ValidateConfig(config, catalog.GameConfig!);
+        var constants = catalog.BuildConstants();
+        var foundationReaders = inputs.Where(input => input.EnableFoundation).Select(input => input.ModId)
+            .ToHashSet(StringComparer.Ordinal);
+        var flowReaders = inputs.Where(input => input.RequiredStoryFlow != null)
+            .ToDictionary(input => input.ModId, input => input.RequiredStoryFlow!, StringComparer.Ordinal);
+        var contextReaders = inputs.Where(input => input.EnableContext).Select(input => input.ModId)
+            .ToHashSet(StringComparer.Ordinal);
+        var tableReaders = inputs.Where(input => input.EnableTables).Select(input => input.ModId)
+            .ToHashSet(StringComparer.Ordinal);
+        var scripts = stories.BuildScripts();
+        var tables = catalog.BuildTables(constants, scripts.Values.SelectMany(script => script.Segments.Select(segment => segment.Name)));
         var package = BuildPackage(catalog);
-        var repository = loader.LoadFromPackage(package, stories.BuildScripts());
+        var readers = inputs.Where(static input => input.EnableConstants)
+            .Select(static input => input.ModId).ToHashSet(StringComparer.Ordinal);
+        var repository = loader.LoadModPackage(package, scripts, constants, readers, tables, tableReaders, contextReaders, flowReaders, foundationReaders, catalog.Origins, inputs);
+        var media = MediaIndexLoader.Read(inputs, repository, catalog.Origins, catalog.Warnings);
+        var fonts = FontCatalog.Load(inputs, catalog.Origins, catalog.Warnings);
+        ValidateTrainingAndSoldiers(config, repository);
+        catalog.Display.BindTraining(catalog.GameConfig!, config);
+        repository.LanguagePacks = packs;
+        repository.PrimaryLanguages = GameLanguages.FromLoaded(ordered[0], packs);
+        repository.Languages = packs.Count == 0 ? null : new LoadedLanguageCatalog(ordered, packs, catalog.Origins);
+        repository.DataTexts = catalog.Display.Publish(repository.Languages as LoadedLanguageCatalog);
+        StoryLanguageLoader.Bind(repository);
+        ReadingTextLoader.Bind(inputs, repository, media, fonts, catalog.Origins);
+        ReadingButtonLoader.Bind(inputs, repository, catalog.Origins);
+        var themes = ThemeResourceLoader.Read(inputs, media, repository, catalog.Origins, catalog.Warnings);
+        var offers = ThemeOffers.Read(inputs, catalog.Origins);
+        TaskReminderLoader.Bind(inputs, repository, catalog.Origins);
+        ReadingDocumentLoader.Bind(inputs, repository, media, catalog.Origins);
+        StoryOptionLoader.Bind(inputs, repository, catalog.Origins);
+        StoryPreviewLoader.Bind(inputs, repository, catalog.Origins);
+        loader.ValidateRepository(repository);
         var partyIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var id in config.InitialPartyCharacterIds)
         {
@@ -58,8 +111,23 @@ internal static class ModContentLoader
         JsonContentLoader.Ensure(repository.TryGetStorySegment(config.InitialStorySegmentId, out _),
             $"Game config initialStorySegmentId '{config.InitialStorySegmentId}' references a missing story segment.");
         JsonContentLoader.ValidateGameConfigMediaReferences(config, repository);
-        ValidateTrainingAndSoldiers(config, repository);
-        return new LoadedModContent(config, repository, new ContentLoadReport(catalog.Warnings.ToArray()));
+        repository.Texts = RuleTextLoader.Read(inputs, repository, catalog.Origins, catalog.Warnings);
+        repository.Panels = InfoPanelLoader.Read(inputs, catalog.Origins, catalog.Warnings);
+        repository.Feedback = BattleFeedbackLoader.Read(inputs, repository, catalog.Origins, catalog.Warnings);
+        repository.Visuals = BattleVisualLoader.Read(inputs, repository, media, catalog.Origins, catalog.Warnings);
+        repository.Sounds = SoundBindingLoader.Read(inputs, repository, media, catalog.Origins, catalog.Warnings);
+        repository.Timing = PresentationTimingLoader.Read(inputs, catalog.Origins, catalog.Warnings);
+        return new LoadedModContent(config, repository, new ContentLoadReport(catalog.Warnings.ToArray())
+        {
+            Origins = catalog.Origins.AsReadOnly(),
+        })
+        {
+            Bindings = media,
+            Themes = themes,
+            ThemeOffers = offers,
+            Fonts = fonts,
+            MediaLayers = inputs.Select(m => (m.ModId, m.ModDirectoryPath)).ToArray(),
+        };
     }
 
     private static void ValidateInput(ModContentInput input)
@@ -89,6 +157,8 @@ internal static class ModContentLoader
             foreach (var entry in DefinitionSourceReader.Read(input.DataDirectoryPath, spec, input.Required))
             {
                 var id = GetRequiredString(entry.Definition, "id", entry.FilePath);
+                catalog.Display.Unwrap(entry.Definition, input.ModId, entry.FilePath);
+                ValidateWindowFields(input, spec.Kind, entry.Definition, entry.FilePath);
                 catalog.AddDefinition(
                     spec.Kind,
                     id,
@@ -96,6 +166,30 @@ internal static class ModContentLoader
                     input.ModId,
                     entry.FilePath);
             }
+        }
+
+        if (input.EnableTables)
+        {
+            foreach (var entry in DefinitionSourceReader.Read(input.DataDirectoryPath, TableSpec, required: false))
+            {
+                var id = GetRequiredString(entry.Definition, "id", entry.FilePath);
+                catalog.AddDefinition(TableSpec.Kind, id, entry.Definition, input.ModId, entry.FilePath);
+            }
+        }
+        else if (File.Exists(Path.Combine(input.DataDirectoryPath, TableSpec.SourcePath)))
+            throw new ContentLoadException($"Mod '{input.ModId}' 的 rule-tables.json 需要必选 data.tables。");
+
+        if (input.EnableConstants)
+        {
+            foreach (var entry in DefinitionSourceReader.Read(input.DataDirectoryPath, ConstantSpec, required: false))
+            {
+                var id = GetRequiredString(entry.Definition, "id", entry.FilePath);
+                catalog.AddDefinition(ConstantSpec.Kind, id, entry.Definition, input.ModId, entry.FilePath);
+            }
+        }
+        else if (File.Exists(Path.Combine(input.DataDirectoryPath, ConstantSpec.SourcePath)))
+        {
+            throw new ContentLoadException($"Mod '{input.ModId}' 的 constants.json 需要在 capabilities 中必选 data.constants。");
         }
 
         stories.AddMod(input);
@@ -115,6 +209,7 @@ internal static class ModContentLoader
 
             var config = ParseNode(configPath) as JsonObject
                 ?? throw new ContentLoadException($"Game config '{configPath}' must contain a JSON object.");
+            catalog.Display.Unwrap(config, input.ModId, configPath);
             catalog.SetGameConfig(config, input.ModId, configPath);
             return;
         }
@@ -124,6 +219,111 @@ internal static class ModContentLoader
             throw new ContentLoadException(
                 $"Addon '{input.ModId}' cannot provide a complete '{GameConfigFileName}'. Use a gameConfig patch instead.");
         }
+    }
+
+    private static void ValidateWindowFields(ModContentInput input, string kind, JsonNode root, string source,
+        IReadOnlyList<PatchPathSegment>? path = null)
+    {
+        if (kind is not ("item" or "talent" or "buff" or "scopedBattleEffect" or
+            "character" or "externalSkill" or "internalSkill" or "specialSkill" or "legendSkill" or "battle")) return;
+        void Check(string capability, params string[] fields)
+        {
+            bool Reserved(string? name) => fields.Contains(name, StringComparer.OrdinalIgnoreCase);
+            bool Uses(JsonNode? node) => node switch
+            {
+                JsonObject obj => obj.Any(entry => Reserved(entry.Key) || Uses(entry.Value)),
+                JsonArray list => list.Any(Uses),
+                _ => false,
+            };
+            if (path?.Any(p => Reserved(p.PropertyName)) == true || Uses(root))
+                throw new ContentLoadException($"Mod '{input.ModId}' {source}：{string.Join("、", fields)} 需要必选 {capability}。");
+        }
+        if (!input.EnableFoundation || !input.EnableImpactRules)
+            Check("rules.foundation 1.10", "transferMpCost", "excludeSelfImpact");
+        // Check the author of the definition or patch before merging. A patch may
+        // replace the whole rule; editing one nested key would lose ownership.
+        if (path?.Any(p => string.Equals(p.PropertyName, "eventRule", StringComparison.OrdinalIgnoreCase)) == true)
+            throw new ContentLoadException($"{source}：请整体提供带 eventRule 的钩子。");
+        void ValidateRule(JsonNode? node)
+        {
+            if (node is JsonArray array)
+                foreach (var child in array) ValidateRule(child);
+            if (node is not JsonObject obj) return;
+            if ((!input.EnableFoundation || !input.EnableBattleConditions) &&
+                obj["type"] is JsonValue type && type.TryGetValue<string>(out var nameOfType) &&
+                nameOfType is "condition_group" or "unit_count" or "success_count" or "filtered_units")
+                throw new ContentLoadException($"{input.ModId}/{source}：{nameOfType} 需要本包必选 rules.foundation 1.1。");
+            if ((!input.EnableFoundation || !input.EnableCooldownRules) && obj["type"]?.ToString() == "reduce_cooldown")
+                throw new ContentLoadException($"{input.ModId}/{source}：reduce_cooldown 需要本包必选 rules.foundation 1.9。");
+            if ((!input.EnableFoundation || !input.EnableDefeatRules) &&
+                (obj["type"]?.ToString() is "lethal_guard" or "mark_defeat" or "revive" ||
+                 IsLifeTiming(obj["timing"]?.ToString())))
+                throw new ContentLoadException($"{input.ModId}/{source}：濒死与复起需要本包必选 rules.foundation 1.7。");
+            if (obj["type"] is JsonValue settlement && settlement.TryGetValue<string>(out var flow) &&
+                flow is "absorb_damage" or "route_damage" or "resource_flow")
+            {
+                if (!input.EnableFoundation || !input.EnableSettlement)
+                    throw new ContentLoadException($"{input.ModId}/{source}：{flow} 需要本包必选 rules.foundation 1.5。");
+                if (!input.AllowPermanentLimits && obj["permanent"] is JsonValue flag &&
+                    flag.TryGetValue<bool>(out var permanent) && permanent)
+                    throw new ContentLoadException($"{input.ModId}/{source}：永久上限需要本包必选 rules.permanentLimits。");
+            }
+            if ((!input.EnableFoundation || !input.EnableDamageStages) &&
+                obj["type"] is JsonValue effectKind && effectKind.TryGetValue<string>(out var effectName) &&
+                effectName is "intercept_hp" or "notify_form")
+                throw new ContentLoadException($"{input.ModId}/{source}：{effectName} 需要本包必选 rules.foundation 1.4。");
+            if (!input.EnableEffectChains && obj["type"] is JsonValue kindOfEffect &&
+                kindOfEffect.TryGetValue<string>(out var effectType) && effectType == "reaction_strike")
+                throw new ContentLoadException($"{source}：reaction_strike 需要本包必选 rules.windows 1.2。");
+            foreach (var (name, child) in obj)
+            {
+                if (!name.Equals("eventRule", StringComparison.OrdinalIgnoreCase))
+                {
+                    ValidateRule(child);
+                    continue;
+                }
+                if (!input.EnableWindows || !input.EnableBattleEvents || child == null)
+                    throw new ContentLoadException($"{source}：eventRule 需要本包必选 rules.windows 1.1。");
+                var rule = child.Deserialize<Game.Core.Battle.BattleEventRule>(JsonContentLoader.ContentJson)!;
+                if (rule.Chain != null && !input.EnableEffectChains)
+                    throw new ContentLoadException($"{source}：eventRule.chain 需要本包必选 rules.windows 1.2。");
+                rule.ValidateFields(input.BattleFields, $"{input.ModId}/{source}");
+            }
+        }
+        static bool IsLifeTiming(string? value) =>
+            Enum.TryParse<Game.Core.Affix.HookTiming>(value, true, out var timing) &&
+            timing is Game.Core.Affix.HookTiming.BeforeLethalDamage or Game.Core.Affix.HookTiming.AfterDefeat;
+        ValidateRule(root);
+        if (path?.LastOrDefault()?.PropertyName is "type" or "timing" && root is JsonObject lifePatch &&
+            (lifePatch["value"]?.ToString() is "lethal_guard" or "mark_defeat" or "revive" ||
+             IsLifeTiming(lifePatch["value"]?.ToString())))
+            throw new ContentLoadException($"{source}：请整体提供濒死或复起效果及其时机以核对作者能力。");
+        if (path?.LastOrDefault()?.PropertyName == "type" && root is JsonObject patchType &&
+            patchType["value"] is JsonValue patchKind && patchKind.TryGetValue<string>(out var replacement) &&
+            replacement is "absorb_damage" or "route_damage" or "resource_flow")
+            throw new ContentLoadException($"{source}：请整体提供结算效果以核对作者能力。");
+        if (!input.AllowPermanentLimits && path != null && (path.Any(x => x.PropertyName == "permanent") ||
+            root is JsonObject merge && merge["op"]?.ToString() == "merge" && merge["value"] is JsonObject fields &&
+            fields["permanent"] is JsonValue value && value.TryGetValue<bool>(out var enable) && enable))
+            throw new ContentLoadException($"{source}：永久上限需要本包必选 rules.permanentLimits。");
+        if (!input.EnableFoundation || !input.EnableDamageStages)
+        {
+            if (path?.LastOrDefault()?.PropertyName == "type" && root is JsonObject patch &&
+                patch["value"] is JsonValue raw && raw.TryGetValue<string>(out var tag) &&
+                tag is "intercept_hp" or "notify_form")
+                throw new ContentLoadException($"{input.ModId}/{source}：{tag} 需要本包必选 rules.foundation 1.4。");
+        }
+        if (path?.LastOrDefault()?.PropertyName == "type" && root is JsonObject cooldownPatch &&
+            cooldownPatch["value"]?.ToString() == "reduce_cooldown")
+            throw new ContentLoadException($"{source}：请整体提供冷却效果以核对作者能力。");
+        if (!input.EnableFoundation || !input.EnableGuardRules || !input.EnableDefeatRules || !input.EnableBuffRules)
+            Check("rules.foundation 1.8", "requiredBuff", "damageImmunity", "skipCurrentAction");
+        if (!input.EnableFoundation || !input.EnableBuffRules)
+            Check("rules.foundation 1.6", "buffRules", "dispelFilter", "reapplyBuff", "removalReason");
+        if (!input.EnableWindows) Check("rules.windows", "windowKey", "exclusiveGroup");
+        if (!input.EnableFoundation) Check("rules.foundation", "continuation");
+        if (!input.EnableBattleConditions || !input.EnableFoundation)
+            Check("rules.foundation 1.1", "onZero", "checkOnly");
     }
 
     private static void LoadPatchFiles(RawContentCatalog catalog, ModContentInput input)
@@ -155,7 +355,7 @@ internal static class ModContentLoader
                     ?? throw new ContentLoadException($"Patch operation {index} in '{patchPath}' must be an object.");
                 try
                 {
-                    ApplyOperation(catalog, operation, new PatchSource(input.ModId, patchPath, index));
+                    ApplyOperation(catalog, operation, new PatchSource(input.ModId, patchPath, index), input);
                 }
                 catch (Exception exception) when (exception is not ContentLoadException)
                 {
@@ -166,16 +366,34 @@ internal static class ModContentLoader
         }
     }
 
-    private static void ApplyOperation(RawContentCatalog catalog, JsonObject operation, PatchSource source)
+    private static void ApplyOperation(RawContentCatalog catalog, JsonObject operation, PatchSource source, ModContentInput input)
     {
         var op = GetRequiredString(operation, "op", source.Description);
+        var exclusive = false;
+        if (operation.TryGetPropertyValue("exclusive", out var option))
+        {
+            if (op is not ("merge" or "set" or "remove") ||
+                option is not JsonValue flag || !flag.TryGetValue<bool>(out exclusive))
+                throw new ContentLoadException($"{source.Description} exclusive 仅可用于 merge、set、remove，且须为布尔值。");
+            operation.Remove("exclusive");
+        }
+        source = source with { Operation = op, Exclusive = exclusive };
         var targetObject = operation["target"] as JsonObject
             ?? throw new ContentLoadException($"{source.Description} is missing object 'target'.");
         EnsureOnlyProperties(targetObject, source.Description, "kind", "id");
         var kind = GetRequiredString(targetObject, "kind", source.Description);
         var id = targetObject["id"]?.GetValue<string>();
+        if (kind == TableSpec.Kind && !input.EnableTables)
+            throw new ContentLoadException($"{source.Description}: 修改分级表必须声明 data.tables。");
+        if (kind == ConstantSpec.Kind && !input.EnableConstants)
+            throw new ContentLoadException($"{source.Description}: 修改常量必须声明 data.constants。");
         var target = catalog.GetTarget(kind, id, source);
         var path = ParsePath(operation, source);
+        if (op is "merge" or "set" or "append" or "prepend" or "insertBefore" or "insertAfter" &&
+            (kind == "gameConfig" || ContentTypeCatalog.All.Any(s => s.Kind == kind)))
+            catalog.Display.Unwrap(operation[op is "append" or "prepend" ? "values" : "value"],
+                input.ModId, source.Description);
+        ValidateWindowFields(input, kind, operation, source.Description, path);
 
         switch (op)
         {
@@ -200,7 +418,7 @@ internal static class ModContentLoader
                     throw new ContentLoadException($"{source.Description} set operation requires 'value'.");
                 }
 
-                var value = rawValue?.DeepClone();
+                var value = catalog.Display.Copy(rawValue);
                 if (path.Count == 0)
                 {
                     var replacement = value as JsonObject
@@ -317,8 +535,8 @@ internal static class ModContentLoader
                 continue;
             }
 
-            var replacement = patchValue?.DeepClone();
-            catalog.RecordWrite(target, propertyPath, destination[propertyName], replacement, source);
+            var replacement = catalog.Display.Copy(patchValue);
+            catalog.RecordWrite(target, propertyPath, destination[propertyName], replacement, source, destination.ContainsKey(propertyName));
             destination[propertyName] = replacement;
         }
     }
@@ -337,7 +555,7 @@ internal static class ModContentLoader
                 $"{source.Description} {op} target '{target.Address}{resolved.Address}' must be an array.");
         var values = operation["values"] as JsonArray
             ?? throw new ContentLoadException($"{source.Description} {op} operation requires array 'values'.");
-        var clones = values.Select(static value => value?.DeepClone()).ToArray();
+        var clones = values.Select(catalog.Display.Copy).ToArray();
         if (op == "append")
         {
             foreach (var value in clones)
@@ -354,7 +572,7 @@ internal static class ModContentLoader
         }
 
         ValidateListIds(list, target, resolved.Address, source);
-        catalog.RecordAppend(target, resolved.Address, source);
+        catalog.RecordAppend(target, resolved.Address, source, clones);
     }
 
     private static void ApplyInsert(
@@ -375,9 +593,9 @@ internal static class ModContentLoader
             ?? throw new ContentLoadException($"{source.Description} {op} operation requires object 'value'.");
         var insertedId = GetRequiredString(value, "id", source.Description);
         EnsureListIdMissing(list, insertedId, target, resolved.Address, source);
-        list.Insert(op == "insertBefore" ? anchor.Index : anchor.Index + 1, value.DeepClone());
+        list.Insert(op == "insertBefore" ? anchor.Index : anchor.Index + 1, catalog.Display.Copy(value));
         ValidateListIds(list, target, resolved.Address, source);
-        catalog.RecordAppend(target, resolved.Address, source);
+        catalog.RecordAppend(target, resolved.Address, source, [value]);
     }
 
     private static void ApplyMove(
@@ -423,9 +641,9 @@ internal static class ModContentLoader
                 ?? throw new ContentLoadException(
                     $"{source.Description} set parent '{target.Address}{parent.Address}' must be an object.");
             EnsurePropertyIsNotIdentity(target, path, parent, last.PropertyName, source);
-            destination.TryGetPropertyValue(last.PropertyName, out var previous);
+            var existed = destination.TryGetPropertyValue(last.PropertyName, out var previous);
             var propertyAddress = parent.Address + "/" + EscapePointer(last.PropertyName);
-            catalog.RecordWrite(target, propertyAddress, previous, value, source);
+            catalog.RecordWrite(target, propertyAddress, previous, value, source, existed);
             destination[last.PropertyName] = value;
             return;
         }
@@ -441,7 +659,7 @@ internal static class ModContentLoader
             $"{source.Description} set value must preserve list item id '{last.Id}'.");
         var listItemAddress = parent.Address + "/@" + EscapePointer(last.Id!);
         catalog.RecordWrite(target, listItemAddress, selected.Node, replacement, source);
-        list[selected.Index] = replacement.DeepClone();
+        list[selected.Index] = replacement;
     }
 
     private static void RemoveAtPath(
@@ -684,8 +902,10 @@ internal static class ModContentLoader
 
         try
         {
+            catalog.Display.TakeLabels(packageNode);
             var package = packageNode.Deserialize<ContentPackage>(JsonContentLoader.ContentJson)
                 ?? throw new ContentLoadException("Unable to deserialize content package.");
+            catalog.Display.Materialize(packageNode, package);
             return package;
         }
         catch (JsonException exception)
@@ -818,7 +1038,7 @@ internal static class ModContentLoader
 
     private static string Format(JsonNode? value) => value?.ToJsonString() ?? "null";
 
-    private sealed record PatchSource(string ModId, string FilePath, int OperationIndex)
+    private sealed record PatchSource(string ModId, string FilePath, int OperationIndex, string Operation = "", bool Exclusive = false)
     {
         public string Description => $"mod '{ModId}', patch '{FilePath}', operation {OperationIndex}";
     }
@@ -827,14 +1047,34 @@ internal static class ModContentLoader
 
     private sealed class RawContentCatalog
     {
+        public DataTextLoader Display { get; set; } = null!;
         private readonly Dictionary<string, OrderedDictionary<string, JsonObject>> _definitions =
-            ContentTypeCatalog.All.ToDictionary(static spec => spec.Kind, static _ => new OrderedDictionary<string, JsonObject>(StringComparer.Ordinal), StringComparer.Ordinal);
+            ContentTypeCatalog.All.Append(ConstantSpec).Append(TableSpec).ToDictionary(static spec => spec.Kind, static _ => new OrderedDictionary<string, JsonObject>(StringComparer.Ordinal), StringComparer.Ordinal);
         private readonly Dictionary<string, Dictionary<string, string>> _definitionSources =
-            ContentTypeCatalog.All.ToDictionary(static spec => spec.Kind, static _ => new Dictionary<string, string>(StringComparer.Ordinal), StringComparer.Ordinal);
-        private readonly Dictionary<string, PatchWrite> _writes = new(StringComparer.Ordinal);
+            ContentTypeCatalog.All.Append(ConstantSpec).Append(TableSpec).ToDictionary(static spec => spec.Kind, static _ => new Dictionary<string, string>(StringComparer.Ordinal), StringComparer.Ordinal);
+        private readonly Dictionary<string, PatchWrites> _writes = new(StringComparer.Ordinal);
 
         public JsonObject? GameConfig { get; private set; }
         public List<ContentLoadWarning> Warnings { get; } = [];
+        public List<ContentOrigin> Origins { get; } = [];
+
+        public Game.Core.Definitions.RuleCatalog BuildTables(
+            IReadOnlyDictionary<string, Game.Core.Definitions.GameConstant> constants, IEnumerable<string> stories)
+        {
+            var tables = _definitions[TableSpec.Kind];
+            if (tables.Count == 0) return Game.Core.Definitions.RuleCatalog.Empty;
+            var segments = stories.ToHashSet(StringComparer.Ordinal);
+            return new RuleTableLoader(tables, constants, Origins, (kind, key) => kind == "story"
+                ? segments.Contains(key) : _definitions.TryGetValue(kind, out var entries) && entries.ContainsKey(key)).Build();
+        }
+
+        public IReadOnlyDictionary<string, Game.Core.Definitions.GameConstant> BuildConstants()
+        {
+            var definitions = _definitions[ConstantSpec.Kind];
+            return definitions.Count == 0
+                ? System.Collections.Frozen.FrozenDictionary<string, Game.Core.Definitions.GameConstant>.Empty
+                : new ConstantLoader(definitions, Origins).Build();
+        }
 
         public void AddDefinition(string kind, string id, JsonObject value, string modId, string filePath)
         {
@@ -846,11 +1086,15 @@ internal static class ModContentLoader
             if (!definitions.TryAdd(id, value))
             {
                 var previousFilePath = _definitionSources[kind][id];
+                var owner = Origins.Last(o => o.Kind == kind && o.Id == id && o.Operation == "define").ModId;
                 throw new ContentLoadException(
-                    $"Definition '{kind}:{id}' from mod '{modId}' in '{filePath}' conflicts with the definition loaded from '{previousFilePath}'. Use a patch to modify existing content.");
+                    $"Definition '{kind}:{id}' from mod '{modId}' in '{filePath}' conflicts with the definition loaded from '{previousFilePath}' (mod '{owner}'). Use a patch to modify existing content.");
             }
 
+            if (_writes.Remove($"definition:{kind}:{id}", out var removed))
+                removed.CheckReintroduction($"{kind}:{id}", modId, filePath, Warnings);
             _definitionSources[kind].Add(id, filePath);
+            Origins.Add(new(kind, id, "", modId, filePath, "define"));
         }
 
         public void SetGameConfig(JsonObject config, string modId, string filePath)
@@ -861,6 +1105,7 @@ internal static class ModContentLoader
             }
 
             GameConfig = config;
+            Origins.Add(new("gameConfig", null, "", modId, filePath, "define"));
         }
 
         public RawTarget GetTarget(string kind, string? id, PatchSource source)
@@ -929,34 +1174,40 @@ internal static class ModContentLoader
             return array;
         }
 
-        public void RecordWrite(
-            RawTarget target,
-            string path,
-            JsonNode? previous,
-            JsonNode? current,
-            PatchSource source)
+        private PatchWrites Writes(RawTarget target)
         {
-            var key = target.OwnerKey + path;
-            if (_writes.TryGetValue(key, out var prior) &&
-                !string.Equals(prior.Source.ModId, source.ModId, StringComparison.Ordinal) &&
-                !JsonNode.DeepEquals(prior.Value, current))
+            if (!_writes.TryGetValue(target.OwnerKey, out var writes))
+                _writes.Add(target.OwnerKey, writes = new PatchWrites());
+            return writes;
+        }
+
+        public void RecordWrite(RawTarget target, string path, JsonNode? previous,
+            JsonNode? current, PatchSource source, bool existed = true)
+        {
+            Writes(target).Record(target, path, previous, current, source, Warnings, existed: existed);
+            Origins.Add(new(target.Kind, target.Id, path, source.ModId, source.FilePath, source.Operation, source.OperationIndex));
+        }
+
+        public void RecordAppend(RawTarget target, string path, PatchSource source, JsonNode?[] values)
+        {
+            var anonymous = false;
+            foreach (var value in values)
             {
-                Warnings.Add(new ContentLoadWarning(
-                    target.Address + path,
-                    prior.Source.ModId,
-                    source.ModId,
-                    $"Mod '{source.ModId}' overrides a value previously written by mod '{prior.Source.ModId}' at '{target.Address}{path}'."));
+                if (value is not JsonObject obj || obj["id"] is not JsonValue key)
+                {
+                    anonymous = true;
+                    continue;
+                }
+                var item = path + "/@" + EscapePointer(key.GetValue<string>());
+                Writes(target).Record(target, item, null, value, source, Warnings, existed: false);
+                if (target.Kind == "map")
+                    Origins.Add(new(target.Kind, target.Id, item, source.ModId, source.FilePath, source.Operation, source.OperationIndex));
             }
-
-            _writes[key] = new PatchWrite(source, current?.DeepClone());
+            if (anonymous)
+                Writes(target).Record(target, path, null, null, source, Warnings, addition: true);
+            if (target.Kind != "map" || anonymous)
+                Origins.Add(new(target.Kind, target.Id, path, source.ModId, source.FilePath, source.Operation, source.OperationIndex));
         }
-
-        public void RecordAppend(RawTarget target, string path, PatchSource source)
-        {
-            _writes[target.OwnerKey + path + "/$append/" + source.ModId] = new PatchWrite(source, null);
-        }
-
-        private sealed record PatchWrite(PatchSource Source, JsonNode? Value);
     }
 }
 

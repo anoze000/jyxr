@@ -184,6 +184,31 @@ public sealed class MapServiceTests
         return (session, session.MapService.InteractWithLocation(location));
     }
 
+    [Fact]
+    public async Task SharedOnceKeyCommitsAfterSuccessAndInvalidatesSecondMarker()
+    {
+        MapLocationDefinition Gate(string id) => CreateLocation(id, events:
+        [
+            new MapEventDefinition { Id = "pass", Action = Call("probe()"), RepeatMode = RepeatMode.Once, SharedCompletion = "gate" },
+        ]);
+        var map = CreateMap("inn", MapKind.Small, Gate("east"), Gate("west"));
+        var failed = true;
+        var host = new MapCommandHost(_ => failed ? throw new InvalidOperationException() : ValueTask.CompletedTask);
+        var session = new GameSession(new GameState(), TestContentFactory.CreateRepository(maps: [map]), host,
+            capabilities: ModSystemTests.ConfigCapabilities("rules.context"));
+        var markers = session.MapService.EnterMap("inn").Locations;
+        var first = session.MapService.InteractWithLocation(markers[0]);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => session.MapService.ExecuteInteractionAsync(first));
+        Assert.False(session.State.MapEventProgress.HasShared("gate"));
+        Assert.Null(session.MapService.InteractWithLocation(markers[0]).Command);
+        failed = false;
+        markers = session.MapService.EnterMap("inn").Locations;
+        Assert.True(await session.MapService.ExecuteInteractionAsync(session.MapService.InteractWithLocation(markers[0])));
+        Assert.Null(session.MapService.InteractWithLocation(markers[1]).Command);
+        Assert.True(MapEventProgressState.Restore(session.State.MapEventProgress.ToRecord()).HasShared("gate"));
+        Assert.Empty(session.State.MapEventProgress.CompletedEvents);
+    }
+
     [Theory]
     [InlineData(BattleOutcome.Win, "battle('duel')", null, true)]
     [InlineData(BattleOutcome.Lose, "battle('duel')", null, false)]
@@ -323,6 +348,31 @@ public sealed class MapServiceTests
         Assert.Throws<InvalidOperationException>(() => session.MapService.EnterMap("inn", "door"));
 
         Assert.Equal("world", state.Location.CurrentMapId);
+    }
+
+    [Fact]
+    public void R9_AbandonedTravelQuoteDoesNotChargeEitherMapOrRunLater()
+    {
+        var end = CreateLocation("shore", position:new MapPosition(44,0),events:[
+            new MapEventDefinition { Id=WorldVillageEventId, Action=Call("story('story_intro')") }]);
+        var world = CreateMap("west", MapKind.Large, end) with {TravelSpeed=22d};
+        var other = CreateMap("east", MapKind.Large, end) with {TravelSpeed=11d};
+        var session = new GameSession(new GameState(),TestContentFactory.CreateRepository(maps:[world,other]));
+        var maps = session.MapService;
+        var start = session.State.Clock.ToRecord();
+        var stale = Assert.Single(maps.EnterMap("west").Locations);
+        session.State.Location.SetLargeMapPosition("west", MapPosition.Zero);
+        for (int i=0;i<4;i++) Assert.Equal(3,maps.PreviewInteractionConsumedTimeSlots(stale));
+        var current = Assert.Single(maps.EnterMap("east").Locations);
+        session.State.Location.SetLargeMapPosition("east", MapPosition.Zero);
+        Assert.Equal(5,maps.PreviewInteractionConsumedTimeSlots(current));
+        using (var late = maps.InteractWithLocation(stale)) Assert.Null(late.Command);
+        Assert.Equal(start,session.State.Clock.ToRecord());
+        using var accepted = maps.InteractWithLocation(current);
+        Assert.Equal(5,accepted.ConsumedTimeSlots);
+        Assert.Equal(MapPosition.Zero,session.State.Location.GetLargeMapPosition("west"));
+        Assert.Equal(new MapPosition(44,0),session.State.Location.GetLargeMapPosition("east"));
+        Assert.Equal(TimeSlot.You,session.State.Clock.TimeSlot);
     }
 
     [Fact]

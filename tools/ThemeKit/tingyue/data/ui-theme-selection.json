@@ -1,0 +1,12 @@
+{
+  "version": "1.0",
+  "themes": [
+    {
+      "version": "1.0", "kind": "simple", "scope": "game", "id": "tingyue",
+      "styles": {
+        "inventory": { "normal": { "borderColor": "#AC956B", "background": "#1D4140" } },
+        "roster": { "normal": { "borderColor": "#AC956B", "background": "#1D4140" } }
+      }
+    }
+  ]
+}

@@ -37,7 +37,7 @@ internal sealed class VajraDemonSubduingFormationDefeatTextHandler
     {
         foreach (var member in VajraDemonSubduingFormationMembers.Resolve(context))
         {
-            context.RequestFloatText(member, parameters.Text, BattleFloatTextStyle.Special);
+            context.RequestFloatText(member, parameters.Text, BattleFloatTextStyle.Special, "parameters/text");
         }
     }
 }

@@ -46,8 +46,8 @@ internal sealed class EternalSpringBattleEffectHandler
         var actual = context.ApplyHpRecovery(context.Unit, recovery, "不老长春");
         context.RequestFloatText(
             context.Unit,
-            $"{parameters.FloatText}{actual}",
-            BattleFloatTextStyle.Recovery);
+            parameters.FloatText,
+            BattleFloatTextStyle.Recovery, amount: actual);
         context.CancelDamage(suppressHitEffects: true);
     }
 }

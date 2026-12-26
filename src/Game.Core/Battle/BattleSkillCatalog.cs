@@ -9,9 +9,9 @@ public static class BattleSkillCatalog
         ArgumentNullException.ThrowIfNull(unit);
 
         var character = unit.Character;
-        var externalSkills = character.GetExternalSkills();
+        var externalSkills = character.GetExternalSkills().Concat(character.BorrowedSkills());
         var internalSkills = character.GetInternalSkills();
-        return character.GetSpecialSkills()
+        return character.GetBattleSpecialSkills()
             .Where(static skill => skill.IsActive)
             .Cast<SkillInstance>()
             .Concat(externalSkills

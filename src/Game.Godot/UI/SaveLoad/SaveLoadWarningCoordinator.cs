@@ -20,13 +20,13 @@ public static class SaveLoadWarningCoordinator
 		if (comparison.WarningImpact == SaveImpact.Gameplay)
 		{
 			return await UIRoot.Instance.ShowConfirmAsync(
-				$"该存档与当前 MOD 玩法环境不同，武功、物品或数值表现可能发生变化。\n\n{differences}\n\n仍要读取吗？",
+				Game.Ui["save.rules", differences],
 				ConfirmDialogTone.Warning,
 				cancellationToken) && owner.IsCurrent;
 		}
 
 		var firstConfirmed = await UIRoot.Instance.ShowConfirmAsync(
-			$"高风险：该存档与当前 MOD 的剧情或状态结构不同，读取后可能出现剧情错乱、状态丢失或无法继续。\n\n{differences}\n\n是否继续？",
+			Game.Ui["save.risk", differences],
 			ConfirmDialogTone.Danger,
 			cancellationToken);
 		if (!firstConfirmed || !owner.IsCurrent)
@@ -35,7 +35,7 @@ public static class SaveLoadWarningCoordinator
 		}
 
 		return await UIRoot.Instance.ShowConfirmAsync(
-			"请先备份存档。读取后产生的自动、快速或手动存档可能固化异常状态。\n\n确认承担风险并读取该存档吗？",
+			Game.Ui["save.backup"],
 			ConfirmDialogTone.Danger,
 			cancellationToken) && owner.IsCurrent;
 	}
@@ -46,15 +46,15 @@ public static class SaveLoadWarningCoordinator
 			differences
 				.GroupBy(static difference => difference.Id, StringComparer.Ordinal)
 				.Select(static group =>
-					$"• {group.Key}：{string.Join("、", group.Select(FormatDifference).Distinct(StringComparer.Ordinal))}"));
+					Game.Ui["save.diff", group.Key, string.Join(Game.Ui["list.separator"], group.Select(FormatDifference).Distinct(StringComparer.Ordinal))]));
 
 	private static string FormatDifference(ModLoadoutDifference difference) => difference.Kind switch
 	{
-		ModLoadoutDifferenceKind.Added => $"新增（{difference.CurrentVersion}）",
-		ModLoadoutDifferenceKind.Removed => $"已移除（{difference.SavedVersion}）",
-		ModLoadoutDifferenceKind.VersionChanged => $"版本 {difference.SavedVersion} → {difference.CurrentVersion}",
-		ModLoadoutDifferenceKind.OrderChanged => "加载顺序变化",
-		ModLoadoutDifferenceKind.SaveImpactChanged => "存档影响等级变化",
+		ModLoadoutDifferenceKind.Added => Game.Ui["save.add", difference.CurrentVersion ?? ""],
+		ModLoadoutDifferenceKind.Removed => Game.Ui["save.remove", difference.SavedVersion ?? ""],
+		ModLoadoutDifferenceKind.VersionChanged => Game.Ui["save.change", difference.SavedVersion ?? "", difference.CurrentVersion ?? ""],
+		ModLoadoutDifferenceKind.OrderChanged => Game.Ui["save.order"],
+		ModLoadoutDifferenceKind.SaveImpactChanged => Game.Ui["save.impact"],
 		_ => throw new ArgumentOutOfRangeException(nameof(difference), difference.Kind, "Unsupported MOD difference kind."),
 	};
 }

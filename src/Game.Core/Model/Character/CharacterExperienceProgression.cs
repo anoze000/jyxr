@@ -8,6 +8,9 @@ public sealed record CharacterExperienceChange(
     int OldLevel,
     int NewLevel)
 {
+    public IReadOnlyList<GrowthAward> Awards { get; init; } = [];
+    public IReadOnlyList<CharacterExperienceChange> Shared { get; init; } = [];
+    public IReadOnlyList<PracticeChange> Practice { get; init; } = [];
     public bool LeveledUp => NewLevel > OldLevel;
 }
 
@@ -21,7 +24,8 @@ public static class CharacterExperienceProgression
         int experience,
         int maxLevel,
         Func<GrowTemplateDefinition> growTemplateResolver,
-        int levelUpGrantedStatPoints = DefaultLevelUpGrantedStatPoints)
+        int levelUpGrantedStatPoints = DefaultLevelUpGrantedStatPoints, bool inBattle = false,
+        Func<CharacterInstance, GrowTemplateDefinition>? companionTemplate = null)
     {
         ArgumentNullException.ThrowIfNull(character);
         ArgumentNullException.ThrowIfNull(growTemplateResolver);
@@ -30,6 +34,28 @@ public static class CharacterExperienceProgression
         ArgumentOutOfRangeException.ThrowIfNegative(levelUpGrantedStatPoints);
 
         var addedExperience = ExperienceGainPolicy.Resolve(character, experience);
+        CharacterExperienceChange Finish(CharacterExperienceChange change)
+        {
+            var practice = character.PracticeEquipped(experience, inBattle);
+            if (practice.Count > 0) change = change with { Practice = practice };
+            if (experience == 0 || companionTemplate == null || character.RuleParty is not { } party) return change;
+            List<CharacterExperienceChange>? shared = null;
+            foreach (var source in party.ActiveCompanions(character))
+            {
+                var plan = source.Definition.Companion!;
+                var amount = (int)((long)experience * plan.SharePercent / 100);
+                if (amount == 0) continue;
+                // A share is a leaf, even if this actor is also a master.
+                var receipt = TryAddExperience(source, amount, maxLevel, () => companionTemplate(source),
+                    levelUpGrantedStatPoints, inBattle);
+                if (receipt.LeveledUp && plan.RestoreOnLevel) source.RefillAfterSharedGrowth();
+                (shared ??= []).Add(receipt);
+            }
+            if (shared == null) return change;
+            if (shared.Any(r => r.LeveledUp)) character.RebuildSnapshot();
+            return change with { Shared = shared };
+        }
+        if (character.Growth != null) return Finish(character.GainPlanned(addedExperience, maxLevel));
         var oldLevel = character.Level;
         character.GrantExperience(addedExperience);
 
@@ -42,7 +68,7 @@ public static class CharacterExperienceProgression
             character.RebuildSnapshot();
         }
 
-        return new CharacterExperienceChange(character, addedExperience, oldLevel, character.Level);
+        return Finish(new CharacterExperienceChange(character, addedExperience, oldLevel, character.Level));
     }
 
     public static CharacterExperienceChange TryAddExperience(

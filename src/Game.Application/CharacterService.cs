@@ -7,7 +7,7 @@ using Game.Core.Model.Skills;
 
 namespace Game.Application;
 
-public sealed class CharacterService
+public sealed partial class CharacterService
 {
     private readonly GameSession _session;
 
@@ -51,7 +51,19 @@ public sealed class CharacterService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(growTemplateId);
         var character = GetPartyMember(characterId);
+        if (character.Growth is { } plan)
+        {
+            if (!ContentRepository.TryGetGrowTemplate(growTemplateId, out _))
+                throw new InvalidOperationException("未知成长模板。");
+            if (plan.RejectOverflow && Capacity(character, growTemplateId).Overflow)
+                throw new InvalidOperationException("切换模板会超过武学容量。");
+        }
         character.GrowTemplateId = growTemplateId;
+        if (character.Growth != null && Capacity(character).Overflow)
+        {
+            PublishToastAndCharacterChanged(character, _session.Display.Ui("narrative.capacity"));
+            return;
+        }
         PublishCharacterChanged(character);
     }
 
@@ -93,6 +105,7 @@ public sealed class CharacterService
     {
         var character = GetPartyMember(characterId);
         var statType = StatCatalog.Parse(statName);
+        int before = character.GetBaseStat(statType);
         character.AddBaseStat(statType, value);
         if (CharacterResourceLimitPolicy.IsBaseResourceStat(statType))
         {
@@ -100,7 +113,14 @@ public sealed class CharacterService
             character.ClampBattleResources();
         }
 
-        PublishToastAndCharacterChanged(character, $"{character.Name} {StatCatalog.GetDisplayNameCn(statType)} {value:+0;-0;0}");
+        int actual = value;
+        if (_session.History.Enabled)
+        {
+            int after = character.GetBaseStat(statType);
+            _session.History.Change($"{_session.Display.Name(character)} · {_session.Display.Stat(statType)}", before, after, value);
+            actual = after - before;
+        }
+        PublishToastAndCharacterChanged(character, $"{_session.Display.Name(character)} {_session.Display.Stat(statType)} {actual:+0;-0;0}");
     }
 
     public void ScaleStats(string characterId, double ratio)
@@ -112,6 +132,9 @@ public sealed class CharacterService
 
         var character = GetPartyMember(characterId);
 
+        var prior = _session.History.Enabled
+            ? StatCatalog.MinusMaxPointsStats.ToDictionary(stat => stat, stat => character.GetBaseStat(stat))
+            : null;
         foreach (var statType in StatCatalog.MinusMaxPointsStats)
         {
             var currentValue = character.GetBaseStat(statType);
@@ -131,7 +154,15 @@ public sealed class CharacterService
         {
             character.SetUnspentStatPoints(targetPoints);
         }
-        PublishToastAndCharacterChanged(character, $"{character.Name} 基础属性调整为 {ratio:P0}");
+        if (prior != null)
+        {
+            foreach (var (stat, old) in prior)
+                if (old != character.GetBaseStat(stat))
+                    _session.History.Change($"{_session.Display.Name(character)} · {_session.Display.Stat(stat)}", old, character.GetBaseStat(stat));
+            if (currentPoints != character.UnspentStatPoints)
+                _session.History.Change($"{_session.Display.Name(character)} · {_session.Display.Ui("narrative.free_points")}", currentPoints, character.UnspentStatPoints);
+        }
+        PublishToastAndCharacterChanged(character, _session.Display.Ui("narrative.scale", _session.Display.Name(character), $"{ratio:P0}"));
     }
 
     public void AllocateStat(string characterId, StatType statType, int points = 1)
@@ -144,8 +175,20 @@ public sealed class CharacterService
     public void GrantStatPoints(string characterId, int points)
     {
         var character = GetPartyMember(characterId);
+        int before = character.UnspentStatPoints;
         character.GrantStatPoints(points);
-        PublishToastAndCharacterChanged(character, $"{character.Name} 自由属性点 +{points}");
+        if (_session.History.Enabled)
+            _session.History.Change($"{_session.Display.Name(character)} · {_session.Display.Ui("narrative.free_points")}", before, character.UnspentStatPoints, points);
+        PublishToastAndCharacterChanged(character, _session.Display.Ui("narrative.add_points", _session.Display.Name(character), points));
+    }
+
+    public void TrainSkill(string actor, string kind, string id, int amount)
+    {
+        var skill = MasteryQueries.Find(_session, actor, kind, id);
+        ArgumentOutOfRangeException.ThrowIfNegative(amount);
+        if (amount == 0) return;
+        SkillExperienceProgression.TryAddExperience(skill, amount, SkillMaxLevelPolicy.GetMaxLevel(skill), _session.RandomService);
+        PublishCharacterChanged(skill.Owner);
     }
 
     public void GainExperience(string characterId, int experience)
@@ -161,7 +204,17 @@ public sealed class CharacterService
             character,
             experience,
             Config.MaxLevel,
-            () => ResolveGrowTemplate(character));
+            () => ResolveGrowTemplate(character), companionTemplate: ResolveGrowTemplate);
+        foreach (var share in change.Shared)
+        {
+            if (share.LeveledUp)
+            {
+                CharacterResourceLimitPolicy.ClampBaseResourceStats(share.Character);
+                share.Character.ClampBattleResources();
+                _session.Events.Publish(new CharacterLeveledUpEvent(share.Character.Id,share.OldLevel,share.NewLevel));
+            }
+            PublishCharacterChanged(share.Character);
+        }
         if (change.LeveledUp)
         {
             CharacterResourceLimitPolicy.ClampBaseResourceStats(character);
@@ -183,6 +236,12 @@ public sealed class CharacterService
             return;
         }
 
+        if (character.Growth is { } plan)
+        {
+            int goal = (int)Math.Min((long)character.Level + levels, Math.Min(plan.MaxLevel, Config.MaxLevel));
+            if (goal > character.Level) GainExperience(characterId, Math.Max(0, plan.Minimum(goal) - character.Experience));
+            return;
+        }
         var targetLevel = Math.Min(character.Level + levels, Config.MaxLevel);
         if (targetLevel <= character.Level)
         {
@@ -237,7 +296,7 @@ public sealed class CharacterService
         ArgumentNullException.ThrowIfNull(character);
         var externalSkill = ContentRepository.GetExternalSkill(skillId);
         if (character.GetExternalSkillLevel(externalSkill.Id) is null &&
-            character.GetExternalSkills().Count >= Config.MaxExternalSkillCount)
+            character.GetExternalSkills().Count >= Capacity(character).External)
         {
             throw new InvalidOperationException("External skill count limit reached.");
         }
@@ -257,7 +316,7 @@ public sealed class CharacterService
         ArgumentNullException.ThrowIfNull(character);
         var internalSkill = ContentRepository.GetInternalSkill(skillId);
         if (character.GetInternalSkillLevel(internalSkill.Id) is null &&
-            character.GetInternalSkills().Count >= Config.MaxInternalSkillCount)
+            character.GetInternalSkills().Count >= Capacity(character).Internal)
         {
             throw new InvalidOperationException("Internal skill count limit reached.");
         }
@@ -270,10 +329,11 @@ public sealed class CharacterService
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(levels);
         var character = GetPartyMember(characterId);
         var definition = ContentRepository.GetExternalSkill(skillId);
+        CheckRoom(character, skillId, false);
         PublishSkillUpgradeResult(
             character,
-            character.UpgradeExternalSkillLevel(definition, levels, ResolveAbsoluteSkillMaxLevel()),
-            "外功");
+            character.UpgradeExternalSkillLevel(definition, levels, Math.Min(definition.Mastery?.MaxLevel ?? int.MaxValue, ResolveAbsoluteSkillMaxLevel())),
+            _session.Display.Ui("narrative.external"));
     }
 
     public void UpgradeInternalSkillLevel(string characterId, string skillId, int levels)
@@ -281,10 +341,11 @@ public sealed class CharacterService
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(levels);
         var character = GetPartyMember(characterId);
         var definition = ContentRepository.GetInternalSkill(skillId);
+        CheckRoom(character, skillId, true);
         PublishSkillUpgradeResult(
             character,
-            character.UpgradeInternalSkillLevel(definition, levels, ResolveAbsoluteSkillMaxLevel()),
-            "内功");
+            character.UpgradeInternalSkillLevel(definition, levels, Math.Min(definition.Mastery?.MaxLevel ?? int.MaxValue, ResolveAbsoluteSkillMaxLevel())),
+            _session.Display.Ui("narrative.internal"));
     }
 
     public void UpgradeSkillLevel(string characterId, string skillId, int levels = 1)
@@ -312,7 +373,8 @@ public sealed class CharacterService
         {
             PublishToastAndCharacterChanged(
                 character,
-                $"{character.Name} 获得天赋【{talentId}】",
+                _session.Display.Ui("narrative.talent", _session.Display.Name(character),
+                    _session.Display.Read(ContentRepository.GetTalent(talentId), "name", talentId)),
                 ToastTone.Important);
         }
     }
@@ -336,7 +398,8 @@ public sealed class CharacterService
         {
             PublishToastAndCharacterChanged(
                 character,
-                $"{character.Name} 习得特技【{specialSkillId}】",
+                _session.Display.Ui("narrative.special", _session.Display.Name(character),
+                    _session.Display.Read(ContentRepository.GetSpecialSkill(specialSkillId), "name", specialSkillId)),
                 ToastTone.Important);
         }
     }
@@ -405,7 +468,8 @@ public sealed class CharacterService
         ContentRepository.GetExternalSkill(skillId);
         if (!character.RemoveExternalSkill(skillId)) return;
 
-        PublishToastAndCharacterChanged(character, $"{character.Name} 移除外功【{skillId}】");
+        PublishToastAndCharacterChanged(character, _session.Display.Ui("narrative.remove_external", _session.Display.Name(character),
+                _session.Display.Read(ContentRepository.GetExternalSkill(skillId), "name", skillId)));
     }
 
     public void RemoveInternalSkill(CharacterInstance character, string skillId)
@@ -414,7 +478,8 @@ public sealed class CharacterService
         ContentRepository.GetInternalSkill(skillId);
         if (!character.RemoveInternalSkill(skillId)) return;
 
-        PublishToastAndCharacterChanged(character, $"{character.Name} 移除内功【{skillId}】");
+        PublishToastAndCharacterChanged(character, _session.Display.Ui("narrative.remove_internal", _session.Display.Name(character),
+                _session.Display.Read(ContentRepository.GetInternalSkill(skillId), "name", skillId)));
     }
 
     public void RemoveTalent(CharacterInstance character, string talentId)
@@ -424,7 +489,8 @@ public sealed class CharacterService
         ContentRepository.GetTalent(talentId);
         if (!character.RemoveTalent(talentId)) return;
 
-        PublishToastAndCharacterChanged(character, $"{character.Name} 移除天赋【{talentId}】");
+        PublishToastAndCharacterChanged(character, _session.Display.Ui("narrative.remove_talent", _session.Display.Name(character),
+                _session.Display.Read(ContentRepository.GetTalent(talentId), "name", talentId)));
     }
 
     public void RemoveSpecialSkill(CharacterInstance character, string specialSkillId)
@@ -434,7 +500,8 @@ public sealed class CharacterService
         ContentRepository.GetSpecialSkill(specialSkillId);
         if (!character.RemoveSpecialSkill(specialSkillId)) return;
 
-        PublishToastAndCharacterChanged(character, $"{character.Name} 移除特技【{specialSkillId}】");
+        PublishToastAndCharacterChanged(character, _session.Display.Ui("narrative.remove_special", _session.Display.Name(character),
+                _session.Display.Read(ContentRepository.GetSpecialSkill(specialSkillId), "name", specialSkillId)));
     }
 
     public void SetExternalSkillActive(string characterId, string skillId, bool isActive)
@@ -493,8 +560,8 @@ public sealed class CharacterService
         }
 
         var message = change.Created
-            ? $"{character.Name} 习得{skillKind}【{change.Skill.Name}】 {change.NewLevel}级"
-            : $"{character.Name} {skillKind}【{change.Skill.Name}】 +{change.NewLevel - change.OldLevel}";
+            ? _session.Display.Ui("narrative.learn", _session.Display.Name(character), skillKind, _session.Display.Name(change.Skill), change.NewLevel)
+            : $"{_session.Display.Name(character)} {skillKind}【{_session.Display.Name(change.Skill)}】 +{change.NewLevel - change.OldLevel}";
         PublishToastAndCharacterChanged(
             character,
             message,
@@ -503,31 +570,35 @@ public sealed class CharacterService
 
     private void ApplyGrantedExternalSkill(CharacterInstance character, ExternalSkillDefinition externalSkill, int level)
     {
+        level = Math.Min(level, externalSkill.Mastery?.MaxLevel ?? int.MaxValue);
         if (character.GetExternalSkillLevel(externalSkill.Id) is int currentLevel &&
             currentLevel >= level)
         {
             return;
         }
 
+        CheckRoom(character, externalSkill.Id, false);
         character.SetExternalSkillState(externalSkill, level, 0, true);
         PublishToastAndCharacterChanged(
             character,
-            $"{character.Name} 习得外功【{externalSkill.Name}】 {level}级",
+            _session.Display.Ui("narrative.learn", _session.Display.Name(character), _session.Display.Ui("narrative.external"), _session.Display.Name(externalSkill), level),
             ToastTone.Important);
     }
 
     private void ApplyGrantedInternalSkill(CharacterInstance character, InternalSkillDefinition internalSkill, int level)
     {
+        level = Math.Min(level, internalSkill.Mastery?.MaxLevel ?? int.MaxValue);
         if (character.GetInternalSkillLevel(internalSkill.Id) is int currentLevel &&
             currentLevel >= level)
         {
             return;
         }
 
+        CheckRoom(character, internalSkill.Id, true);
         character.SetInternalSkillState(internalSkill, level, 0);
         PublishToastAndCharacterChanged(
             character,
-            $"{character.Name} 习得内功【{internalSkill.Name}】 {level}级",
+            _session.Display.Ui("narrative.learn", _session.Display.Name(character), _session.Display.Ui("narrative.internal"), _session.Display.Name(internalSkill), level),
             ToastTone.Important);
     }
 

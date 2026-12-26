@@ -42,6 +42,8 @@ public partial class SelectSectScreen : Control
 		_ackButton.Pressed += ConfirmSelection;
 
 		InitializeSects();
+		Game.OnLanguageChanged(this, Refresh);
+		_nextButton.GrabFocus();
 	}
 
 	public async Task<SectDefinition> AwaitSelectionAsync(CancellationToken cancellationToken = default)
@@ -103,13 +105,19 @@ public partial class SelectSectScreen : Control
 
 	private void Refresh()
 	{
+		GetNode<Label>("ContentRoot/Facts/VBoxContainer/HBoxContainer/Label").Text = Game.Display.Ui("panel.master");
+		GetNode<Label>("ContentRoot/Facts/VBoxContainer/HBoxContainer2/Label2").Text = Game.Display.Ui("panel.top_skill");
+		GetNode<Label>("ContentRoot/Facts/VBoxContainer/HBoxContainer3/Label3").Text = Game.Display.Ui("panel.main_skill");
+		GetNode<Label>("ContentRoot/Facts/VBoxContainer/HBoxContainer4/Label4").Text = Game.Display.Ui("panel.sect");
+		GetNode<ScrollContainer>("ContentRoot/Facts").ScrollVertical = 0;
+		((ScrollContainer)_descLabel.GetParent()).ScrollVertical = 0;
 		var sect = _sects[_activeSectIndex];
-		_sectNameLabel.Text = sect.Name;
-		_masterLabel.Text = FormatList(sect.MasterNames, "无");
-		_topSkillLabel.Text = FormatList(sect.SignatureSkillNames, "无");
-		_majorLabel.Text = string.IsNullOrWhiteSpace(sect.PrimaryFocus) ? "未知" : sect.PrimaryFocus;
-		_featureLabel.Text = FormatList(sect.TraitTags, "无");
-		_descLabel.Text = sect.Description;
+		_sectNameLabel.Text = Game.Display.Name(sect);
+		_masterLabel.Text = FormatList(Game.Display.SectList(sect, "masterNames", sect.MasterNames), Game.Display.Ui("hero.none"));
+		_topSkillLabel.Text = FormatList(Game.Display.SectList(sect, "signatureSkillNames", sect.SignatureSkillNames), Game.Display.Ui("hero.none"));
+		_majorLabel.Text = string.IsNullOrWhiteSpace(sect.PrimaryFocus) ? Game.Display.Ui("hero.unknown") : Game.Display.Read(sect, "primaryFocus", sect.PrimaryFocus);
+		_featureLabel.Text = FormatList(Game.Display.SectList(sect, "traitTags", sect.TraitTags), Game.Display.Ui("hero.none"));
+		_descLabel.Text = Game.Display.Description(sect);
 		_background.Texture = AssetResolver.LoadTexture(sect.Background);
 		_masterAvatarBox.SetAvatarTexture(ResolveMasterPortrait(sect));
 	}

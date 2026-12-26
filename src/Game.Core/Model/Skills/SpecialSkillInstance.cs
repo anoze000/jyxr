@@ -12,6 +12,9 @@ public sealed class SpecialSkillInstance(
 
     public SpecialSkillDefinition Definition { get; } = definition ?? throw new ArgumentNullException(nameof(definition));
 
+    public string? SourceEquipmentId { get; internal init; }
+    public string? DerivedKey { get; internal init; }
+    public override string CooldownKey => DerivedKey ?? (SourceEquipmentId is { } source ? $"equipment:{source.Length}:{source}:{Id}" : Id);
     public override string Id => Definition.Id;
     public override string Name => Definition.Name;
     public override string Description => Definition.Description;

@@ -11,48 +11,51 @@ public static class ItemDescriptionFormatter
     private const string ExtraLinePrefix = "◆";
     private const char ContinuationIndent = '　';
 
-    public static string FormatBbCodeCn(ItemDefinition item, IContentRepository contentRepository)
+    public static string FormatBbCodeCn(ItemDefinition item, IContentRepository contentRepository, DataText display = default)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(contentRepository);
 
         return item switch
         {
-            EquipmentDefinition equipment => FormatEquipmentBbCodeCn(equipment, [], contentRepository),
-            _ => FormatItemBbCodeCn(item, contentRepository)
+            EquipmentDefinition equipment => FormatEquipmentBbCodeCn(equipment, [], contentRepository, display),
+            _ => FormatItemBbCodeCn(item, contentRepository, display)
         };
     }
 
-    public static string FormatBbCodeCn(EquipmentInstance equipment, IContentRepository contentRepository)
+    public static string FormatBbCodeCn(EquipmentInstance equipment, IContentRepository contentRepository, DataText display = default)
     {
         ArgumentNullException.ThrowIfNull(equipment);
         ArgumentNullException.ThrowIfNull(contentRepository);
 
-        return FormatEquipmentBbCodeCn(equipment.Definition, equipment.ExtraAffixes, contentRepository);
+        var description = FormatEquipmentBbCodeCn(equipment.Definition, equipment.ExtraAffixes, contentRepository, display);
+        if (equipment.Rank == 0) return description;
+        var bonuses = AffixFormatter.FormatEquipmentLinesCn(equipment.RankBonuses, contentRepository, display);
+        return description + display.Ui("iteminfo.rank", equipment.Rank, string.Join("、", bonuses));
     }
 
-    private static string FormatItemBbCodeCn(ItemDefinition item, IContentRepository contentRepository)
+    private static string FormatItemBbCodeCn(ItemDefinition item, IContentRepository contentRepository, DataText display = default)
     {
         var builder = new StringBuilder();
-        AppendDescription(builder, item.Description);
-        AppendSection(builder, "使用要求：", ItemRequirementFormatter.FormatLinesCn(item.Requirements, contentRepository), "red");
-        AppendPrefixedSection(builder, "使用效果：", ItemUseEffectFormatter.FormatLinesCn(item.UseEffects, contentRepository), "yellow", NormalLinePrefix);
-        AppendCooldown(builder, item.Cooldown);
+        AppendDescription(builder, display.Description(item));
+        AppendSection(builder, display.Ui("iteminfo.require"), ItemRequirementFormatter.FormatLinesCn(item.Requirements, contentRepository, display), "red");
+        AppendPrefixedSection(builder, display.Ui("iteminfo.effect"), ItemUseEffectFormatter.FormatLinesCn(item.UseEffects, contentRepository, display), "yellow", NormalLinePrefix);
+        AppendCooldown(builder, item.Cooldown, display);
         return builder.ToString().TrimEnd('\n');
     }
 
     private static string FormatEquipmentBbCodeCn(
         EquipmentDefinition equipment,
         IReadOnlyList<Game.Core.Affix.AffixDefinition> extraAffixes,
-        IContentRepository contentRepository)
+        IContentRepository contentRepository, DataText display = default)
     {
         var builder = new StringBuilder();
-        AppendDescription(builder, equipment.Description);
-        AppendSection(builder, "装备要求：", ItemRequirementFormatter.FormatLinesCn(equipment.Requirements, contentRepository), "red");
-        AppendPrefixedSection(builder, "使用效果：", ItemUseEffectFormatter.FormatLinesCn(equipment.UseEffects, contentRepository), "yellow", NormalLinePrefix);
-        AppendPrefixedSection(builder, "装备词条：", AffixFormatter.FormatEquipmentLinesCn(equipment.Affixes, contentRepository), "yellow", NormalLinePrefix);
-        AppendPrefixedSection(builder, "附加词条：", AffixFormatter.FormatEquipmentLinesCn(extraAffixes, contentRepository), "green", ExtraLinePrefix);
-        AppendCooldown(builder, equipment.Cooldown);
+        AppendDescription(builder, display.Description(equipment));
+        AppendSection(builder, display.Ui("iteminfo.equip"), ItemRequirementFormatter.FormatLinesCn(equipment.Requirements, contentRepository, display), "red");
+        AppendPrefixedSection(builder, display.Ui("iteminfo.effect"), ItemUseEffectFormatter.FormatLinesCn(equipment.UseEffects, contentRepository, display), "yellow", NormalLinePrefix);
+        AppendPrefixedSection(builder, display.Ui("iteminfo.affixes"), AffixFormatter.FormatEquipmentLinesCn(equipment.Affixes, contentRepository, display), "yellow", NormalLinePrefix);
+        AppendPrefixedSection(builder, display.Ui("iteminfo.extra"), AffixFormatter.FormatEquipmentLinesCn(extraAffixes, contentRepository, display), "green", ExtraLinePrefix);
+        AppendCooldown(builder, equipment.Cooldown, display);
         return builder.ToString().TrimEnd('\n');
     }
 
@@ -135,7 +138,7 @@ public static class ItemDescriptionFormatter
         return builder.ToString();
     }
 
-    private static void AppendCooldown(StringBuilder builder, int cooldown)
+    private static void AppendCooldown(StringBuilder builder, int cooldown, DataText display)
     {
         if (cooldown <= 0)
         {
@@ -147,7 +150,7 @@ public static class ItemDescriptionFormatter
             builder.Append('\n');
         }
 
-        AppendLine(builder, Colorize("white", $"冷却 {cooldown} 回合"));
+        AppendLine(builder, Colorize("white", display.Ui("iteminfo.cd", cooldown)));
     }
 
     private static void AppendLine(StringBuilder builder, string text)

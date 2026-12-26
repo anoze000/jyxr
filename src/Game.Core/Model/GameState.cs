@@ -2,9 +2,26 @@ namespace Game.Core.Model;
 
 public sealed class GameState
 {
+    private Dictionary<string,Guid>? _payments;
+    public IReadOnlyDictionary<string,Guid>? PaymentSnapshot() =>
+        _payments is { Count: > 0 } ? new Dictionary<string,Guid>(_payments,StringComparer.Ordinal) : null;
+    public void RecordPayment(string key, Guid stamp) => (_payments ??= new(StringComparer.Ordinal)).Add(key, stamp);
+    public void ForgetPayment(string key) => _payments?.Remove(key);
+
+    public Persistence.RewardLedger Rewards { get; } = new();
+
     public long PlayTimeSeconds { get; private set; }
 
     public AdventureState Adventure { get; private set; } = new();
+
+    public Persistence.BattleRewardRecord? CurrentReward { get; private set; }
+    public void SetCurrentReward(Persistence.BattleRewardRecord? row) => CurrentReward = row;
+
+    public Battle.BattleReport? LastBattleReport { get; private set; }
+    public void SetBattleReport(Battle.BattleReport? report) => LastBattleReport = report;
+
+    public Persistence.SeriesCheckpoint? PendingChallenge { get; private set; }
+    public void SetPendingChallenge(Persistence.SeriesCheckpoint? checkpoint) => PendingChallenge = checkpoint;
 
     public Party Party { get; private set; } = new();
 

@@ -18,14 +18,14 @@ public sealed class SpecialBattleService
     private const string ZhenlongqijuLoseStoryId = "珍珑棋局_失败";
     private const string DefaultTowerRewardId = "黑玉断续膏";
 
-    private static readonly string[] ArenaHardLevelNames =
+    private string[] ArenaHardLevelNames =>
     [
-        "初试",
-        "入门",
-        "进阶",
-        "精通",
-        "大成",
-        "极境",
+        _session.Display.Ui("challenge.arena_one"),
+        _session.Display.Ui("challenge.arena_two"),
+        _session.Display.Ui("challenge.arena_three"),
+        _session.Display.Ui("challenge.arena_four"),
+        _session.Display.Ui("challenge.arena_five"),
+        _session.Display.Ui("challenge.arena_six"),
     ];
 
     private readonly GameSession _session;
@@ -44,6 +44,7 @@ public sealed class SpecialBattleService
         IRuntimeHost host,
         CancellationToken cancellationToken = default)
     {
+        using var challenge = _session.ModState.Enter("challenge");
         var tower = await ChooseTowerAsync(host, cancellationToken);
         if (tower is null)
         {
@@ -53,7 +54,7 @@ public sealed class SpecialBattleService
         var stages = tower.Stages.OrderBy(static stage => stage.Index).ToArray();
         if (stages.Length == 0)
         {
-            await SayAsync(host, "北丑", $"天关【{tower.Name}】没有可挑战关卡。", cancellationToken);
+            await SayAsync(host, "北丑", _session.Display.Ui("challenge.no_stages", _session.Display.Name(tower)), cancellationToken);
             return StoryCommandResult.None;
         }
 
@@ -72,7 +73,7 @@ public sealed class SpecialBattleService
             if (!isWin)
             {
                 pendingRewards.Clear();
-                await SayAsync(host, "北丑", "此关未过，这一趟积下的奖励也都作废了。", cancellationToken);
+                await SayAsync(host, "北丑", _session.Display.Ui("challenge.tower_loss"), cancellationToken);
                 await SayAsync(host, "主角", "......", cancellationToken);
                 return StoryCommandResult.None;
             }
@@ -80,11 +81,11 @@ public sealed class SpecialBattleService
             UnlockStageAchievements(stage);
             var reward = SelectTowerReward(tower, stage);
             pendingRewards.Add(reward);
-            await SayAsync(host, "北丑", $"这一关赢得了【{reward.DisplayName}】。", cancellationToken);
+            await SayAsync(host, "北丑", _session.Display.Ui("challenge.tower_reward", reward.DisplayName), cancellationToken);
 
             if (index == stages.Length - 1)
             {
-                await SayAsync(host, "北丑", $"【{tower.Name}】已全部闯过，奖励归你！", cancellationToken);
+                await SayAsync(host, "北丑", _session.Display.Ui("challenge.tower_won", _session.Display.Name(tower)), cancellationToken);
                 GrantTowerRewards(pendingRewards);
                 return StoryCommandResult.None;
             }
@@ -92,7 +93,7 @@ public sealed class SpecialBattleService
             await SayAsync(host, "北丑", BuildPendingTowerRewardText(pendingRewards), cancellationToken);
             if (forbiddenCharacterIds.Count >= State.Party.Members.Count)
             {
-                await SayAsync(host, "北丑", "队里已无人能再出战，先领走这趟的奖励吧。", cancellationToken);
+                await SayAsync(host, "北丑", _session.Display.Ui("challenge.no_roster"), cancellationToken);
                 GrantTowerRewards(pendingRewards);
                 return StoryCommandResult.None;
             }
@@ -100,15 +101,15 @@ public sealed class SpecialBattleService
             var continueIndex = await ChooseAsync(
                 host,
                 "北丑",
-                "接下来，你打算如何？",
+                _session.Display.Ui("challenge.next_stage"),
                 [
-                    "继续闯关（若战败，本次奖励将全部作废）",
-                    "领取奖励，结束挑战",
+                    _session.Display.Ui("challenge.risk"),
+                    _session.Display.Ui("challenge.take_now"),
                 ],
                 cancellationToken);
             if (continueIndex != 0)
             {
-                await SayAsync(host, "北丑", "收好这些奖品，下次再会。", cancellationToken);
+                await SayAsync(host, "北丑", _session.Display.Ui("challenge.leave"), cancellationToken);
                 GrantTowerRewards(pendingRewards);
                 return StoryCommandResult.None;
             }
@@ -147,7 +148,7 @@ public sealed class SpecialBattleService
         var forbidden = State.SpecialBattle.TrialCompletedCharacterIds.ToHashSet(StringComparer.Ordinal);
         if (!State.Party.Members.Any(member => !forbidden.Contains(member.Id)))
         {
-            await SayAsync(host, "孔八拉", "当前队伍中没有可以继续试炼的角色。", cancellationToken);
+            await SayAsync(host, "孔八拉", _session.Display.Ui("challenge.no_trial"), cancellationToken);
             return StoryCommandResult.None;
         }
 
@@ -185,20 +186,20 @@ public sealed class SpecialBattleService
             .ToArray();
         if (arenaBattles.Length == 0)
         {
-            await SayAsync(host, "主角", "当前没有可用的竞技场战斗。", cancellationToken);
+            await SayAsync(host, "主角", _session.Display.Ui("challenge.no_arena"), cancellationToken);
             return CreateArenaReturn(callbackStoryId);
         }
 
         var battleIndex = await ChooseAsync(
             host,
             "主角",
-            "选择竞技场",
-            arenaBattles.Select(static battle => battle.Name.Replace("arena_", string.Empty, StringComparison.Ordinal)).ToArray(),
+            _session.Display.Ui("challenge.arena"),
+            arenaBattles.Select(battle => _session.Display.Name(battle).Replace("arena_", string.Empty, StringComparison.Ordinal)).ToArray(),
             cancellationToken);
         var hardLevelIndex = await ChooseAsync(
             host,
             "主角",
-            "选择难度",
+            _session.Display.Ui("challenge.difficulty"),
             ArenaHardLevelNames,
             cancellationToken);
 
@@ -245,15 +246,15 @@ public sealed class SpecialBattleService
             .ToArray();
         if (towers.Length == 0)
         {
-            await SayAsync(host, "北丑", "当前没有可挑战的天关。", cancellationToken);
+            await SayAsync(host, "北丑", _session.Display.Ui("challenge.no_tower"), cancellationToken);
             return null;
         }
 
         var index = await ChooseAsync(
             host,
             "北丑",
-            "选择要挑战的天关",
-            towers.Select(static tower => tower.Name).ToArray(),
+            _session.Display.Ui("challenge.tower"),
+            towers.Select(tower => _session.Display.Name(tower)).ToArray(),
             cancellationToken);
         return towers[index];
     }
@@ -274,12 +275,13 @@ public sealed class SpecialBattleService
         return selected;
     }
 
-    private static async ValueTask<bool> RunBattleAsync(
+    private async ValueTask<bool> RunBattleAsync(
         IRuntimeHost host,
         SpecialBattleRequest request,
         CancellationToken cancellationToken)
     {
         var specialHost = GetSpecialHost(host);
+        using var window = _session.ModState.Enter("battle");
         var isWin = await specialHost.RunBattleAsync(request, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return isWin;
@@ -320,7 +322,7 @@ public sealed class SpecialBattleService
                 stage.Id,
                 new ItemRewardDefinition { ItemId = DefaultTowerRewardId },
                 DefaultTowerRewardId,
-                _session.ContentRepository.GetItem(DefaultTowerRewardId).Name,
+                _session.Display.Name(_session.ContentRepository.GetItem(DefaultTowerRewardId)),
                 IsLimited: false);
         }
 
@@ -380,10 +382,10 @@ public sealed class SpecialBattleService
         }
     }
 
-    private static string BuildPendingTowerRewardText(IReadOnlyList<PendingTowerReward> pendingRewards) =>
+    private string BuildPendingTowerRewardText(IReadOnlyList<PendingTowerReward> pendingRewards) =>
         pendingRewards.Count == 0
-            ? "尚未取得额外奖品。"
-            : $"本次待领奖品：{string.Join("、", pendingRewards.Select(static reward => $"【{reward.DisplayName}】"))}！";
+            ? _session.Display.Ui("challenge.no_bonus")
+            : _session.Display.Ui("challenge.pending", string.Join("、", pendingRewards.Select(static reward => $"【{reward.DisplayName}】")));
 
     private static async ValueTask<int> ChooseAsync(
         IRuntimeHost host,

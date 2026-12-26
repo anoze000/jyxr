@@ -1,4 +1,5 @@
 using Game.Application;
+using Game.Application.Formatters;
 using Game.Core.Battle;
 using Game.Core.Model;
 using Godot;
@@ -36,7 +37,18 @@ internal sealed class BattleSettlementController(
         _isEnding = true;
         try
         {
-            appendLog(isWin ? "战斗胜利。" : "战斗失败。");
+            var decision = state?.Decision;
+            if (decision != null)
+                isWin = decision.Outcome.Kind == BattleOutcomeKind.Winner &&
+                    decision.Outcome.WinningTeam == state!.RuleSettings.PlayerTeam;
+            var title = decision?.Outcome.Kind switch
+            {
+                BattleOutcomeKind.Draw => GameRoot.Display.Ui("battle.draw"),
+                BattleOutcomeKind.Timeout => GameRoot.Display.Ui("battle.timeout"),
+                _ => isWin ? GameRoot.Display.Ui("battle.win") : GameRoot.Display.Ui("battle.lose")
+            };
+            var reason = state == null ? null : ChallengeFormatter.EndReason(state, _origin.Session.Display);
+            appendLog(reason == null ? title + "。" : $"{title}：{reason}。");
 
             OrdinaryBattleVictorySettlement? settlement = null;
             if (state is not null && request is not null)
@@ -46,7 +58,7 @@ internal sealed class BattleSettlementController(
                 if (!_origin.IsAlive(owner)) { Cancel(); return; }
                 service.RecordDefeatedEnemies(state);
                 if (!_origin.IsAlive(owner)) { Cancel(); return; }
-                if (isWin)
+                if (isWin && state.RuleSettings.Instance?.Entry.Rewards == null)
                 {
                     settlement = service.PreviewVictorySettlement(state, request);
                     service.ApplyOrdinaryVictorySettlement(state, settlement);
@@ -54,9 +66,15 @@ internal sealed class BattleSettlementController(
             }
 
             if (!_origin.IsAlive(owner)) { Cancel(); return; }
-            await ShowPanelAsync(isWin, settlement);
+            var statistics = state == null ? null : ChallengeFormatter.CurrentStatistics(state, _origin.Session.Display);
+            IReadOnlyList<InfoRow> challenge = state == null ? [] : new ChallengeFormatter(_origin.Session).Settlement(state, isWin);
+            await ShowPanelAsync(isWin, settlement, title, reason, statistics, challenge);
             if (!_origin.IsAlive(owner)) { Cancel(); return; }
             _completion.TrySetResult(isWin);
+        }
+        catch (OperationCanceledException)
+        {
+            Cancel();
         }
         catch (Exception exception)
         {
@@ -78,11 +96,12 @@ internal sealed class BattleSettlementController(
         if (_completion.TrySetCanceled(cancellationToken) && GodotObject.IsInstanceValid(owner)) owner.QueueFree();
     }
 
-    private async Task ShowPanelAsync(bool isWin, OrdinaryBattleVictorySettlement? settlement)
+    private async Task ShowPanelAsync(bool isWin, OrdinaryBattleVictorySettlement? settlement, string title, string? reason,
+        BattleStatistics? statistics, IReadOnlyList<InfoRow> challenge)
     {
         if (settlementPanelScene.Instantiate() is not BattleSettlementPanel panel)
             throw new InvalidOperationException("Battle settlement panel scene root must be BattleSettlementPanel.");
-        panel.Configure(BattlePresenter.CreateSettlementView(isWin, settlement));
+        panel.Configure(BattlePresenter.CreateSettlementView(isWin, settlement, title, reason), statistics, challenge);
         panels.Add(panel);
         await panel.AwaitConfirmationAsync();
     }

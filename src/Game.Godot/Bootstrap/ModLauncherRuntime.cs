@@ -1,3 +1,4 @@
+using Game.Application;
 using Game.Application.Mods;
 using Godot;
 using GodotFileAccess = global::Godot.FileAccess;
@@ -7,11 +8,12 @@ namespace Game.Godot;
 internal sealed class ModLauncherRuntime(ProjectDataRoot dataRoot)
 {
 	private readonly ModRegistry _registry = new(dataRoot);
-	private readonly LauncherSettingsStore _settings = new(dataRoot.LauncherSettingsPath);
 	private readonly ModArchiveImporter _importer = new(dataRoot);
+	public LauncherSettingsStore Settings { get; } = new(dataRoot.LauncherSettingsPath);
 
-	public (IReadOnlyList<ModContext> Mods, LauncherSettingsRecord Settings) Scan() =>
-		(_registry.DiscoverMods(), _settings.LoadOrEmpty());
+	public (IReadOnlyList<ModContext> Mods, LauncherSettingsRecord Settings) Scan(
+		Action<string> reportProblem, Action<string> rejectedFolder) =>
+		(_registry.DiscoverMods(reportProblem, rejectedFolder), Settings.LoadOrEmpty());
 
 	public IReadOnlyList<string> ImportArchive(string path)
 	{
@@ -34,13 +36,10 @@ internal sealed class ModLauncherRuntime(ProjectDataRoot dataRoot)
 		return _importer.Import(archive);
 	}
 
-	public void Start(ModLoadout loadout, SceneTree tree)
+	public void Start(ModLoadout loadout, SceneTree tree, IDiagnosticLogger logger)
 	{
-		GameRuntimeBootstrap.Initialize(loadout, tree);
-		_settings.Save(new LauncherSettingsRecord(
-			LauncherSettingsRecord.CurrentVersion,
-			loadout.PrimaryMod.ModId,
-			loadout.AddonMods.Select(static mod => mod.ModId).ToArray()));
-		GameFlow.EnterMainMenu(tree);
+		GameRuntimeBootstrap.Initialize(loadout, tree, enterMainMenu: true);
+		try { Settings.Save(Settings.LoadForUpdate().WithLoadout(loadout)); }
+		catch (Exception error) { logger.Warning($"已启动，未能记住本次 MOD 选择：{error.Message}"); }
 	}
 }

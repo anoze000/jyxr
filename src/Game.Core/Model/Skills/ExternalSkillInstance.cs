@@ -21,7 +21,30 @@ public sealed class ExternalSkillInstance(
 
     public override string Id => Definition.Id;
     public override double LifestealRate => Definition.LifestealRate;
-    public override string Name => Definition.Name;
+    public ExternalSkillInstance? LenderSkill { get; internal init; }
+    internal bool Revoked { get; set; }
+    public override string Name => LenderSkill is { } source ? $"{Definition.Name}（借自{source.Owner.Name}）" : Definition.Name;
+    public override string CooldownKey => LenderSkill is { } source
+        ? $"loan/{source.Owner.Id.Length}:{source.Owner.Id}/{Id.Length}:{Id}" : Id;
+
+    public override int Level
+    {
+        get => LenderSkill?.Level ?? base.Level;
+        set
+        {
+            if (LenderSkill != null) throw new InvalidOperationException("不能修改借用投影。");
+            base.Level = value;
+        }
+    }
+    public override int Exp
+    {
+        get => LenderSkill?.Exp ?? base.Exp;
+        set
+        {
+            if (LenderSkill != null) throw new InvalidOperationException("不能修改借用投影。");
+            base.Exp = value;
+        }
+    }
     public override string Description => Definition.Description;
     public override string Icon => Definition.Icon;
     public override string Animation => CurrentLevelOverride?.Animation ?? Definition.Animation;
@@ -48,7 +71,7 @@ public sealed class ExternalSkillInstance(
         }
     }
 
-    public override bool IsActive => _isActive;
+    public override bool IsActive => _isActive && (LenderSkill == null || Owner.IsCurrentLoan(this));
     public IReadOnlySet<string> DisabledFormSkillIds => _formSkillActivation.DisabledFormSkillIds;
     public override int MpCost => Definition.Cost?.Mp ?? SkillHelper.GetMpCost(this);
     public override int RageCost => Definition.Cost.Rage;
@@ -117,6 +140,7 @@ public sealed class ExternalSkillInstance(
             return new SkillLevelChange<ExternalSkillInstance>(this, oldLevel, targetLevel, false);
         }
 
+        SkillExperienceProgression.Award(this, targetLevel);
         Level = targetLevel;
         Exp = 0;
         return new SkillLevelChange<ExternalSkillInstance>(this, oldLevel, targetLevel, false);
@@ -127,6 +151,7 @@ public sealed class ExternalSkillInstance(
     public int GetLevelUpExp(int currentLevel)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(currentLevel, 1);
+        if (Definition.Mastery is { } plan) return plan.Cost(currentLevel);
         return (int)((currentLevel / 4f) * ((float)Definition.Hard + 1f) / 4f * 15f * 8f);
     }
 

@@ -26,6 +26,9 @@ public partial class MapScreen : Control
 	private RichTextLabel _mapDescriptionLabel = null!;
 	private IDisposable? _clockChangedSubscription;
 	private bool _isStoryPresentationActive;
+	private MapEnterResult? _shown;
+	private Label? _reminder;
+	private double _reminderDelay;
 
 	public override void _Ready()
 	{
@@ -41,15 +44,74 @@ public partial class MapScreen : Control
 		_mapEntityList = GetNode<HBoxContainer>("%MapEntityList");
 		_bottomBox = GetNode<Control>("%BottomBox");
 		_mapDescriptionLabel = GetNode<RichTextLabel>("%MapDescriptionLabel");
+		_mapDescriptionLabel.AddThemeFontOverride("normal_font", JianghuTheme.Face(Presentation.Reading.VisualFace.Kai));
+		_mapDescriptionLabel.AddThemeConstantOverride("line_separation", 8);
+		_mapDescriptionLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+		_mapDescriptionLabel.Language = Game.TextLanguage;
+		UIRoot.Instance.Themes.Mount(this, "map");
 		_clockChangedSubscription = Game.Session.Events.Subscribe<ClockChangedEvent>(OnClockChanged);
+		Game.OnLanguageChanged(this, () =>
+		{
+			_locationTooltipLayer.Dismiss();
+			_mapDescriptionLabel.Language = Game.TextLanguage;
+			if (_shown is { } shown)
+			{
+				_mapDescriptionLabel.Text = Game.Display.Description(shown.Map);
+				if (shown.Map.Kind == MapKind.Large)
+				{
+					_largeMapView.RefreshImages(shown.Map.Picture);
+					ApplyLargeMapTimeLighting();
+				}
+				else SetSmallMapBackground(shown.Map.Picture);
+			}
+			RefreshReminder();
+		});
 		_smallMapLocationScroll.ScrollStarted += _locationTooltipLayer.Dismiss;
+		SetProcess(Game.Session.Reminders.Enabled);
+		if (Game.Session.Reminders.Enabled)
+		{
+			_reminder = new Label
+			{
+				Name = "TaskReminder", MouseFilter = MouseFilterEnum.Ignore, ClipText = true,
+				HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+				TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis
+			};
+			AddChild(_reminder);
+			_reminder.SetAnchorsPreset(LayoutPreset.CenterTop);
+			_reminder.OffsetLeft = -380;
+			_reminder.OffsetRight = 380;
+			_reminder.OffsetTop = 110;
+			_reminder.OffsetBottom = 160;
+			_reminder.AddThemeFontSizeOverride("font_size", 25);
+			_reminder.AddThemeColorOverride("font_color", new Color("ffebb4"));
+			_reminder.AddThemeColorOverride("font_outline_color", new Color("171816"));
+			_reminder.AddThemeConstantOverride("outline_size", 7);
+			RefreshReminder();
+		}
 
 		if (_pendingInitialResult is not null)
 		{
-			Game.Audio.PlayBgm(_pendingInitialResult.Map.Musics);
+			if (!Game.Audio.TrySceneMusic(SoundEvent.Map, _pendingInitialResult.Map.Id))
+				Game.Audio.PlayBgm(_pendingInitialResult.Map.Musics);
 			Apply(_pendingInitialResult);
 			_pendingInitialResult = null;
 		}
+	}
+
+	public override void _Process(double delta)
+	{
+		if (_reminder == null || !IsVisibleInTree() || (_reminderDelay -= delta) > 0) return;
+		_reminderDelay = .18;
+		RefreshReminder();
+	}
+
+	private void RefreshReminder()
+	{
+		if (_reminder == null) return;
+		string? title = _isStoryPresentationActive || _isHandlingInteraction || Game.Session.Execution.Pending != null ? null :
+			Game.Session.Reminders.Headline(Game.TextLanguage);
+		_reminder.Text = title ?? "";
+		_reminder.Visible = title != null;
 	}
 
 	public override void _ExitTree()
@@ -92,7 +154,8 @@ public partial class MapScreen : Control
 	private void Apply(MapEnterResult result)
 	{
 		_locationTooltipLayer.Dismiss();
-		_mapDescriptionLabel.Text = result.Map.Description ?? "";
+		_shown = result;
+		_mapDescriptionLabel.Text = Game.Display.Description(result.Map);
 
 		if (result.Map.Kind == MapKind.Large)
 		{
@@ -235,6 +298,7 @@ public partial class MapScreen : Control
 
 	private void ApplyStoryPresentationVisibility()
 	{
+		RefreshReminder();
 		_locationTooltipLayer.Dismiss();
 		if (_isStoryPresentationActive)
 		{

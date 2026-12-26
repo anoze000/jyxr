@@ -21,6 +21,13 @@ public abstract class SkillInstance(CharacterInstance owner)
 
     public CharacterInstance Owner { get; } = owner ?? throw new ArgumentNullException(nameof(owner));
 
+    public Definitions.MasteryPlan? Mastery => this switch
+    {
+        ExternalSkillInstance external => external.Definition.Mastery,
+        InternalSkillInstance inner => inner.Definition.Mastery,
+        _ => null
+    };
+
     public virtual double Bonus => Owner.GetSkillBonusValue(Id);
     public abstract string Id { get; }
     public virtual string SourceSkillId => Id;
@@ -50,6 +57,16 @@ public abstract class SkillInstance(CharacterInstance owner)
         }
     }
 
+    public ExternalSkillInstance? Loan => this switch
+    {
+        ExternalSkillInstance { LenderSkill: not null } loan => loan,
+        FormSkillInstance form => form.Parent.Loan,
+        LegendSkillInstance legend => legend.Parent.Loan,
+        _ => null
+    };
+    public string SelectionKey => Loan is { } loan
+        ? ReferenceEquals(loan,this) ? loan.CooldownKey : $"{loan.CooldownKey}/{SkillKind}/{Id}"
+        : this is SpecialSkillInstance ? CooldownKey : Id;
     public virtual string CooldownKey => Id;
     public abstract int CurrentCooldown { get; set; }
     public abstract SkillKind SkillKind { get; }

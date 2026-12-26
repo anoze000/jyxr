@@ -21,6 +21,7 @@ public partial class CharacterEquipmentBox : Control
 	{
 		_avatar = GetNode<TextureRect>("%Avatar");
 		_nameLabel = GetNode<Label>("%NameLabel");
+		JianghuBook.ItemName(_nameLabel);
 		GuiInput += OnGuiInput;
 		Refresh();
 	}
@@ -29,7 +30,7 @@ public partial class CharacterEquipmentBox : Control
 	{
 		ArgumentNullException.ThrowIfNull(equipment);
 		_equipment = equipment;
-		TooltipText = equipment.Definition.Name;
+		TooltipText = Game.Display.Name(equipment.Definition);
 		Refresh();
 	}
 
@@ -64,7 +65,7 @@ public partial class CharacterEquipmentBox : Control
 		}
 
 		_avatar.Texture = AssetResolver.LoadTexture(_equipment.Definition.Picture);
-		_nameLabel.Text = _equipment.Definition.Name;
+		_nameLabel.Text = Game.Display.Name(_equipment.Definition);
 	}
 
 	private void OnGuiInput(InputEvent inputEvent)

@@ -16,6 +16,15 @@ public sealed record GameProfileRecord(
     int SaveCount = 0,
     long TotalPlayTimeSeconds = 0)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ModValueRecord>? ModValues { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, Guid>? Payments { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<BattleRewardRecord>? Rewards { get; init; }
+
     public const int CurrentVersion = 6;
 
     public static GameProfileRecord Create(GameProfile profile)
@@ -38,7 +47,8 @@ public sealed record GameProfileRecord(
             profile.CompletionCount,
             profile.HighestRound,
             profile.SaveCount,
-            profile.TotalPlayTimeSeconds);
+            profile.TotalPlayTimeSeconds) { ModValues = profile.ModValues, Payments = profile.PaymentSnapshot(),
+                Rewards = profile.Rewards.Snapshot() };
     }
 
     public GameProfile Restore()
@@ -52,6 +62,10 @@ public sealed record GameProfileRecord(
         profile.SetTotalPlayTimeSeconds(TotalPlayTimeSeconds);
         profile.SetSkillMaxLevelBonuses(SkillMaxLevelBonuses ?? new Dictionary<string, int>(StringComparer.Ordinal));
         profile.SetConsumedSkillMaxLevelKeys(ConsumedSkillMaxLevelKeys ?? []);
+        profile.SetModValues(ModValues);
+        profile.Rewards.Load(Rewards);
+        foreach (var (key, stamp) in Payments ?? new Dictionary<string, Guid>())
+            profile.RegisterPayment(key, stamp);
         return profile;
     }
 }

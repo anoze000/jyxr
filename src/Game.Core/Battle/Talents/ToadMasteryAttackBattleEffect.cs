@@ -34,10 +34,12 @@ internal sealed class ToadMasteryAttackBattleEffectHandler
     {
         double attackBonus;
         IReadOnlyList<string> speechLines;
+        string field;
         if (context.Skill?.Name.Contains(parameters.SkillNameFragment, StringComparison.Ordinal) == true)
         {
             attackBonus = parameters.SkillAttackBonus;
             speechLines = parameters.SkillSpeechLines;
+            field = "skillSpeechLines";
         }
         else if (context.Unit.Character.GetInternalSkills().Any(skill =>
             skill.IsEquipped && string.Equals(
@@ -47,6 +49,7 @@ internal sealed class ToadMasteryAttackBattleEffectHandler
         {
             attackBonus = parameters.InternalSkillAttackBonus;
             speechLines = parameters.InternalSkillSpeechLines;
+            field = "internalSkillSpeechLines";
         }
         else
         {
@@ -64,10 +67,10 @@ internal sealed class ToadMasteryAttackBattleEffectHandler
                 Lines = speechLines,
                 Chance = parameters.SpeechChance,
             },
-            context.Random);
+            context.Random, out int index);
         if (speech is not null)
         {
-            context.RequestSpeech(context.Unit, speech);
+            context.RequestSpeech(context.Unit, speech, $"parameters/{field}/{index}");
         }
     }
 }

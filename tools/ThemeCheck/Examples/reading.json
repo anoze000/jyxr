@@ -1,0 +1,14 @@
+{
+  "version": "1.0",
+  "kind": "simple",
+  "id": "ink.reading",
+  "scope": "game",
+  "styles": {
+    "global": { "normal": { "textColor": "#F5E6CC" } },
+    "component.button": { "focus": { "borderColor": "#F1BE64", "borderWidth": 3 } },
+    "document": { "normal": { "background": "#30271FEF" } },
+    "choice:ink-button": { "disabled": { "textColor": "#AFA696" } },
+    "inventory.grid": { "normal": { "rowHeight": 196 } },
+    "inspector.card": { "normal": { "padding": 14 }, "pinned": { "borderColor": "#F1BE64" } }
+  }
+}

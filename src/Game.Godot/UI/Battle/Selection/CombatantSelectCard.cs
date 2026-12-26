@@ -38,6 +38,19 @@ public partial class CombatantSelectCard : Button
 		_femaleLogo = GetNode<TextureRect>("%FemaleLogo");
 		_selectedMark = GetNode<TextureRect>("%SelectedMark");
 
+		JianghuBook.PortraitStats(_nameLabel, _levelLabel, _attackLabel, _defenceLabel);
+		_nameLabel.MaxLinesVisible = 5;
+		_selectedMark.SetAnchorsAndOffsetsPreset(LayoutPreset.TopLeft);
+		JianghuBook.Place(_selectedMark, 22, 191, 78, 78);
+		_nameLabel.Position = new(196, 47);
+		_nameLabel.AddThemeStyleboxOverride("normal", JianghuTheme.Flat(new Color("251915BF"), Colors.Transparent, 0, 2));
+		_levelLabel.GetParent<Control>().Position = new(17, 29);
+		foreach (var stats in new[] { _levelLabel, _attackLabel, _defenceLabel })
+		{
+			stats.AddThemeColorOverride("font_color", new Color("FFEDBF"));
+			stats.AddThemeStyleboxOverride("normal", JianghuTheme.Flat(new Color("201913D9"), Colors.Transparent, 0, 2));
+		}
+		FocusMode = FocusModeEnum.All;
 		Pressed += OnPressed;
 		Refresh();
 	}
@@ -69,19 +82,19 @@ public partial class CombatantSelectCard : Button
 			return;
 		}
 
-		_nameLabel.Text = _character.Name;
-		_levelLabel.Text = $"等级:{_character.Level}";
+		_nameLabel.Text = Game.Display.Name(_character);
+		_levelLabel.Text = Game.Display.Ui("battle.level", _character.Level);
 		var combatStats = CharacterCombatStatFormatter.Calculate(_character);
-		_attackLabel.Text = $"攻:{combatStats.Attack}";
-		_defenceLabel.Text = $"防:{combatStats.Defence}";
+		_attackLabel.Text = Game.Display.Ui("battle.attack", combatStats.Attack);
+		_defenceLabel.Text = Game.Display.Ui("battle.defence", combatStats.Defence);
 		_selectedMark.Visible = _isSelected;
 		Disabled = _isForbidden;
 		Modulate = _isForbidden ? new Color(0.55f, 0.55f, 0.55f, 0.8f) : Colors.White;
 		TooltipText = _isForbidden
-			? "本轮不能重复出战"
+			? Game.Display.Ui("battle.cannot_repeat")
 			: _isRequired
-				? "剧情要求出战"
-				: _character.Name;
+				? Game.Display.Ui("battle.required")
+				: Game.Display.Name(_character);
 
 		_avatar.Texture = AssetResolver.LoadTexture(_character.Portrait);
 

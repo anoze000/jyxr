@@ -1,0 +1,13 @@
+{
+  "version": "1.0",
+  "kind": "simple",
+  "id": "ink.brush",
+  "scope": "game",
+  "styles": {
+    "choice.regular": {
+      "normal": { "font": "builtin.martial", "texture": "builtin.ink" },
+      "hover": { "texture": "builtin.ink-bold" }
+    },
+    "inspector.body": { "normal": { "font": "builtin.ui" } }
+  }
+}

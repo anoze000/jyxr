@@ -19,6 +19,7 @@ public partial class BattleSkillBox : Button
 	private Label _formNameLabel = null!;
 
 	private SkillInstance? _skill;
+	private BattleSkillText? _battle;
 	private BattleSkillAvailability? _availability;
 
 	public override void _Ready()
@@ -28,17 +29,28 @@ public partial class BattleSkillBox : Button
 		_sealOverlay = GetNode<TextureRect>("%SealOverlay");
 		_nameLabel = GetNode<Label>("%NameLabel");
 		_formNameLabel = GetNode<Label>("%FormNameLabel");
+		foreach (var label in new[] { _nameLabel, _formNameLabel })
+		{
+			JianghuTheme.Caption(label, 30);
+			label.AddThemeConstantOverride("line_spacing", -9);
+			label.MaxLinesVisible = 5;
+			JianghuBook.Place(label, label == _nameLabel ? -32 : 1, -14, 34, 174);
+		}
+		Game.OnLanguageChanged(this, () =>
+		{
+			if (_skill != null) ApplySplitName(Game.Display.Name(_skill));
+		});
 		Refresh();
 	}
 
-	public void Setup(SkillInstance skill, bool selected, BattleSkillAvailability availability)
+	public void Setup(SkillInstance skill, bool selected, BattleSkillAvailability availability, BattleSkillText? battle = null)
 	{
 		ArgumentNullException.ThrowIfNull(skill);
 		ArgumentNullException.ThrowIfNull(availability);
 		_skill = skill;
+		_battle = battle;
 		_availability = availability;
 		SetPressedNoSignal(selected);
-		TooltipText = skill.Name;
 		Refresh();
 	}
 
@@ -54,7 +66,7 @@ public partial class BattleSkillBox : Button
 			throw new InvalidOperationException("SkillTooltip scene root must be SkillTooltip.");
 		}
 
-		tooltip.Setup(_skill);
+		tooltip.Setup(_skill, _battle);
 		return tooltip;
 	}
 
@@ -75,21 +87,33 @@ public partial class BattleSkillBox : Button
 			: DisabledModulate;
 		_avatar.Texture = AssetResolver.LoadTexture(_skill.Icon);
 		_sealOverlay.Visible = _availability?.IsSealed == true;
-		ApplySplitName(_skill.Name);
+		ApplySplitName(Game.Display.Name(_skill));
+	}
+
+	internal static string Short(string value, int limit)
+	{
+		var text = new System.Globalization.StringInfo(value);
+		return text.LengthInTextElements <= limit ? value : text.SubstringByTextElements(0, limit - 1) + "…";
 	}
 
 	private void ApplySplitName(string skillName)
 	{
+		TooltipText = _availability == null ? skillName : BattlePresenter.DescribeCost(_availability);
+		var face = LocaleFonts.Select("skill", Game.TextLanguage, "battle");
+		_nameLabel.AddThemeFontOverride("font", face);
+		_formNameLabel.AddThemeFontOverride("font", face);
 		var segments = skillName.Split('.', 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+		_nameLabel.Position = new(segments.Length == 2 ? -70 : -34, -14);
+		_formNameLabel.Position = new(-34, -14);
 		if (segments.Length == 2)
 		{
-			_nameLabel.Text = segments[0];
-			_formNameLabel.Text = segments[1];
+			_nameLabel.Text = Short(segments[0], 5);
+			_formNameLabel.Text = Short(segments[1], 5);
 			_formNameLabel.Visible = true;
 			return;
 		}
 
-		_nameLabel.Text = skillName;
+		_nameLabel.Text = Short(skillName, 5);
 		_formNameLabel.Text = string.Empty;
 		_formNameLabel.Visible = false;
 	}

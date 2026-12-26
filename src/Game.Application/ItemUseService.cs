@@ -1,4 +1,5 @@
 using Game.Core.Definitions;
+using Game.Core.Battle;
 using Game.Core.Model;
 using Game.Core.Model.Character;
 using Game.Core.Model.Skills;
@@ -94,17 +95,17 @@ public sealed class ItemUseService
         if (entry.Definition.UseEffects is not [ForgetSkillItemUseEffectDefinition] ||
             GetMaxUseQuantity(entry) != 1)
         {
-            return ItemUseResult.Failed("该物品不可用。");
+            return ItemUseResult.Failed(_session.Display.Ui("bag.unavailable"));
         }
         if (!state.Party.TryGetMember(skill.Owner.Id, out var target) || !ReferenceEquals(target, skill.Owner))
         {
-            return ItemUseResult.Failed("目标已不在队伍中。");
+            return ItemUseResult.Failed(_session.Display.Ui("bag.absent_target"));
         }
         var candidate = AnalyzeTarget(entry, target);
         if (!candidate.CanUse) return ItemUseResult.Failed(candidate.Reason);
         if (!_session.CharacterService.TryForgetSkill(skill))
         {
-            return ItemUseResult.Failed("该技能已无法遗忘。");
+            return ItemUseResult.Failed(_session.Display.Ui("bag.cannot_forget"));
         }
         if (ReferenceEquals(state, State)) CommitSuccessfulUse(entry);
         return ItemUseResult.Succeeded();
@@ -121,14 +122,14 @@ public sealed class ItemUseService
         ArgumentException.ThrowIfNullOrWhiteSpace(targetCharacterId);
         if (quantity <= 0 || quantity > GetMaxUseQuantity(entry))
         {
-            return new(0, "使用数量无效或超过可用数量。");
+            return new(0, _session.Display.Ui("bag.invalid_quantity"));
         }
 
         var state = State;
         var target = state.Party.Members.FirstOrDefault(character => character.Id == targetCharacterId);
         if (target is null)
         {
-            return new(0, "目标已不在队伍中。");
+            return new(0, _session.Display.Ui("bag.absent_target"));
         }
 
         var acceptedSkippedEffects = acceptPartialEffects
@@ -141,19 +142,19 @@ public sealed class ItemUseService
             cancellationToken.ThrowIfCancellationRequested();
             if (!ReferenceEquals(state, State))
             {
-                message = "游戏状态已切换，停止使用。";
+                message = _session.Display.Ui("bag.stale");
                 break;
             }
             if (!state.Party.Members.Contains(target))
             {
-                message = "目标已不在队伍中。";
+                message = _session.Display.Ui("bag.absent_target");
                 break;
             }
 
             var candidate = AnalyzeTarget(entry, target);
             if (candidate.SkippedEffects.Except(acceptedSkippedEffects).Any())
             {
-                message = "后续物品有新的效果无法生效，请重新确认后使用。";
+                message = _session.Display.Ui("bag.reconfirm");
                 break;
             }
 
@@ -168,7 +169,7 @@ public sealed class ItemUseService
 
         return new(usedQuantity, quantity == 1 || usedQuantity == 0
             ? message
-            : $"【{target.Name}】使用【{entry.Definition.Name}】×{usedQuantity}/{quantity}"
+            : _session.Display.Ui("bag.batch", _session.Display.Name(target), _session.Display.Name(entry.Definition), usedQuantity, quantity)
                 + (usedQuantity < quantity ? $"：{message}" : string.Empty));
     }
 
@@ -196,12 +197,12 @@ public sealed class ItemUseService
 
         if (!State.Inventory.ContainsEntry(entry))
         {
-            return ItemUseResult.Failed("物品已不在背包中。");
+            return ItemUseResult.Failed(_session.Display.Ui("bag.gone"));
         }
 
         if (!State.Party.TryGetMember(targetCharacterId, out var target))
         {
-            return ItemUseResult.Failed("目标已不在队伍中。");
+            return ItemUseResult.Failed(_session.Display.Ui("bag.absent_target"));
         }
         var candidate = AnalyzeTarget(entry, target);
         if (!candidate.CanUse)
@@ -210,7 +211,7 @@ public sealed class ItemUseService
         }
         if (candidate.RequiresConfirmation && !acceptPartialEffects)
         {
-            return ItemUseResult.Failed("该物品有部分效果无法生效，请确认后使用。");
+            return ItemUseResult.Failed(_session.Display.Ui("bag.partial_confirm"));
         }
 
         var support = ResolveSupport(entry);
@@ -227,7 +228,7 @@ public sealed class ItemUseService
 
         if (support.Effects is [ForgetSkillItemUseEffectDefinition])
         {
-            return ItemUseResult.Failed("请选择要遗忘的技能。");
+            return ItemUseResult.Failed(_session.Display.Ui("hero.choose_skill"));
         }
 
         if (support.Effects is [RunStoryItemUseEffectDefinition runStory])
@@ -243,13 +244,13 @@ public sealed class ItemUseService
             execution.Complete();
             if (outcome != Game.Core.Story.StoryOutcome.Completed)
             {
-                return ItemUseResult.Failed("物品剧情已结束当前流程。");
+                return ItemUseResult.Failed(_session.Display.Ui("bag.story_end"));
             }
             if (!string.IsNullOrWhiteSpace(State.Location.CurrentMapId))
             {
                 _session.MapService.ReturnToMap(execution.State, $"item story '{runStory.StoryId}' completed");
             }
-            return ItemUseResult.Succeeded($"【{target.Name}】使用【{entry.Definition.Name}】");
+            return ItemUseResult.Succeeded(_session.Display.Ui("bag.used", _session.Display.Name(target), _session.Display.Name(entry.Definition)));
         }
 
         var applicableEffects = AnalyzeEffectTargets(support.Effects, target).ApplicableEffects;
@@ -260,6 +261,16 @@ public sealed class ItemUseService
             CommitSuccessfulUse(entry);
         }
 
+        return result;
+    }
+
+    public BattleCommandResult<BattleActionResult> UseInBattle(BattleEngine engine, BattleState battle,
+        InventoryEntry entry, BattleItemPlan plan)
+    {
+        if (!State.Inventory.ContainsEntry(entry) || !ReferenceEquals(entry.Definition, plan.Item))
+            return BattleCommandResult.Failed<BattleActionResult>(BattleCommandFailureReason.ItemUnavailable);
+        var result = engine.UsePlannedItem(battle, plan);
+        if (result.Success) CommitSuccessfulUse(entry);
         return result;
     }
 
@@ -278,14 +289,14 @@ public sealed class ItemUseService
         {
             case StackInventoryEntry { Item: EquipmentDefinition equipmentDefinition }:
                 _session.InventoryService.EquipFromStack(target, equipmentDefinition);
-                return ItemUseResult.Succeeded($"【{target.Name}】装备【{equipmentDefinition.Name}】");
+                return ItemUseResult.Succeeded(_session.Display.Ui("bag.equipped", _session.Display.Name(target), _session.Display.Name(equipmentDefinition)));
 
             case EquipmentInstanceInventoryEntry equipmentEntry:
                 _session.InventoryService.EquipInstance(target, equipmentEntry.Equipment.Id);
-                return ItemUseResult.Succeeded($"【{target.Name}】装备【{equipmentEntry.Equipment.Definition.Name}】");
+                return ItemUseResult.Succeeded(_session.Display.Ui("bag.equipped", _session.Display.Name(target), _session.Display.Name(equipmentEntry.Equipment.Definition)));
 
             default:
-                return ItemUseResult.Failed("该装备条目无效。");
+                return ItemUseResult.Failed(_session.Display.Ui("bag.invalid_gear"));
         }
     }
 
@@ -328,7 +339,7 @@ public sealed class ItemUseService
                     break;
                 case SetGenderItemUseEffectDefinition setGender:
                     target.SetGender(setGender.Gender);
-                    resultDetails.Add($"{target.Name}已经变成了{FormatterTextCn.GetGenderNameCn(setGender.Gender)}");
+                    resultDetails.Add(_session.Display.Ui("bag.changed_gender", _session.Display.Name(target), FormatterTextCn.GetGenderNameCn(setGender.Gender, _session.Display)));
                     break;
                 case ReduceMaxResourceRatioItemUseEffectDefinition reduction:
                 {
@@ -350,43 +361,43 @@ public sealed class ItemUseService
         }
 
         _session.Events.Publish(new CharacterChangedEvent(target.Id));
-        var message = $"【{target.Name}】使用【{item.Name}】";
+        var message = _session.Display.Ui("bag.used", _session.Display.Name(target), _session.Display.Name(item));
         return ItemUseResult.Succeeded(resultDetails.Count == 0
             ? message
             : $"{message}：{string.Join("，", resultDetails)}");
     }
 
-    private static ItemUseSupport ResolveSupport(InventoryEntry entry)
+    private ItemUseSupport ResolveSupport(InventoryEntry entry)
     {
         var item = entry.Definition;
         if (item is EquipmentDefinition)
         {
-            return ItemUseSupport.Supported(ItemUseKind.Equipment, "请选择装备目标。", item.UseEffects);
+            return ItemUseSupport.Supported(ItemUseKind.Equipment, _session.Display.Ui("bag.equip_target"), item.UseEffects);
         }
 
         if (item.Type == ItemType.Consumable)
         {
-            return ItemUseSupport.Unsupported("消耗品只能在战斗中使用。");
+            return ItemUseSupport.Unsupported(_session.Display.Ui("bag.battle_only"));
         }
         if (item.Type == ItemType.QuestItem && item.UseEffects is not [RunStoryItemUseEffectDefinition])
         {
-            return ItemUseSupport.Unsupported("该物品仅在剧情中使用。");
+            return ItemUseSupport.Unsupported(_session.Display.Ui("bag.story_only"));
         }
         if (item.UseEffects.Count == 0)
         {
-            return ItemUseSupport.Unsupported("该物品没有可用效果。");
+            return ItemUseSupport.Unsupported(_session.Display.Ui("bag.no_effects"));
         }
         if (item.UseEffects.Any(effect => effect is ForgetSkillItemUseEffectDefinition) &&
             (item.Type != ItemType.Utility || item.UseEffects.Count != 1))
         {
-            return ItemUseSupport.Unsupported("遗忘技能必须是功能道具的唯一效果。");
+            return ItemUseSupport.Unsupported(_session.Display.Ui("bag.invalid_forget"));
         }
         if (!item.UseEffects.All(IsSupportedOutOfBattleEffect))
         {
-            return ItemUseSupport.Unsupported("该物品包含尚未接入的场外效果。");
+            return ItemUseSupport.Unsupported(_session.Display.Ui("bag.unsupported"));
         }
 
-        return ItemUseSupport.Supported(ItemUseKind.Effects, "请选择使用目标。", item.UseEffects);
+        return ItemUseSupport.Supported(ItemUseKind.Effects, _session.Display.Ui("bag.use_target"), item.UseEffects);
     }
 
     private static bool IsSupportedOutOfBattleEffect(ItemUseEffectDefinition effect) =>
@@ -402,6 +413,8 @@ public sealed class ItemUseService
 
     private string? ValidateRequirements(ItemDefinition item, CharacterInstance target)
     {
+        if (item.Access?.User is { } source && source.Match(target, null) == null)
+            return _session.Display.Ui("bag.invalid_user");
         foreach (var requirement in item.Requirements)
         {
             switch (requirement)
@@ -409,19 +422,19 @@ public sealed class ItemUseService
                 case StatItemRequirementDefinition stat:
                     if (ResolveRequirementStatValue(target, stat.StatId) < stat.Value)
                     {
-                        return $"需要{FormatStatName(stat.StatId)}达到{stat.Value}";
+                        return _session.Display.Ui("bag.need_stat", FormatStatName(stat.StatId), stat.Value);
                     }
                     break;
                 case TalentItemRequirementDefinition talent:
                     if (!target.HasCandidateTalent(talent.TalentId))
                     {
-                        return $"需要天赋「{talent.TalentId}」";
+                        return _session.Display.Ui("bag.need_talent", FormatterTextCn.ResolveTalentName(talent.TalentId, _session.ContentRepository, _session.Display));
                     }
                     break;
                 case GenderItemRequirementDefinition gender:
                     if (!gender.Genders.Contains(target.Gender))
                     {
-                        return $"仅限{string.Join("、", gender.Genders.Select(FormatterTextCn.GetGenderNameCn))}使用";
+                        return _session.Display.Ui("bag.need_gender", string.Join("、", gender.Genders.Select(g => FormatterTextCn.GetGenderNameCn(g, _session.Display))));
                     }
                     break;
             }
@@ -461,7 +474,7 @@ public sealed class ItemUseService
                 case ForgetSkillItemUseEffectDefinition:
                     if (!_session.CharacterService.GetForgettableSkills(target).Any())
                     {
-                        return EffectTargetAnalysis.Failed("没有可以遗忘的技能。");
+                        return EffectTargetAnalysis.Failed(_session.Display.Ui("bag.no_skill"));
                     }
                     applicableEffects.Add(effect);
                     break;
@@ -469,7 +482,7 @@ public sealed class ItemUseService
                 {
                     if (!externalSkillIds.Add(externalSkill.SkillId))
                     {
-                        return EffectTargetAnalysis.Failed("物品包含重复的外功学习效果");
+                        return EffectTargetAnalysis.Failed(_session.Display.Ui("bag.duplicate_external"));
                     }
 
                     var currentLevel = target.GetExternalSkillLevel(externalSkill.SkillId);
@@ -491,7 +504,7 @@ public sealed class ItemUseService
                 {
                     if (!internalSkillIds.Add(internalSkill.SkillId))
                     {
-                        return EffectTargetAnalysis.Failed("物品包含重复的内功学习效果");
+                        return EffectTargetAnalysis.Failed(_session.Display.Ui("bag.duplicate_internal"));
                     }
 
                     var currentLevel = target.GetInternalSkillLevel(internalSkill.SkillId);
@@ -512,7 +525,7 @@ public sealed class ItemUseService
                 case GrantSpecialSkillItemUseEffectDefinition specialSkill:
                     if (!specialSkillIds.Add(specialSkill.SkillId))
                     {
-                        return EffectTargetAnalysis.Failed("物品包含重复的特技学习效果");
+                        return EffectTargetAnalysis.Failed(_session.Display.Ui("bag.duplicate_special"));
                     }
                     if (target.GetSpecialSkills().Any(skill =>
                             string.Equals(skill.Definition.Id, specialSkill.SkillId, StringComparison.Ordinal)))
@@ -525,7 +538,7 @@ public sealed class ItemUseService
                 case GrantTalentItemUseEffectDefinition talent:
                     if (!talentIds.Add(talent.TalentId))
                     {
-                        return EffectTargetAnalysis.Failed("物品包含重复的天赋学习效果");
+                        return EffectTargetAnalysis.Failed(_session.Display.Ui("bag.duplicate_talent"));
                     }
                     if (target.HasTalent(talent.TalentId))
                     {
@@ -545,11 +558,11 @@ public sealed class ItemUseService
                         var result = currentValue + value;
                         if (result < 0)
                         {
-                            return EffectTargetAnalysis.Failed($"{FormatStatName(statType)}不能低于0");
+                            return EffectTargetAnalysis.Failed(_session.Display.Ui("bag.stat_low", FormatStatName(statType)));
                         }
                         if (result > int.MaxValue)
                         {
-                            return EffectTargetAnalysis.Failed($"{FormatStatName(statType)}超出有效范围");
+                            return EffectTargetAnalysis.Failed(_session.Display.Ui("bag.stat_high", FormatStatName(statType)));
                         }
 
                         simulatedBaseStats[statType] = result;
@@ -573,17 +586,17 @@ public sealed class ItemUseService
 
         if (applicableEffects.Count == 0)
         {
-            return EffectTargetAnalysis.Failed("该物品已无法带来新的效果");
+            return EffectTargetAnalysis.Failed(_session.Display.Ui("bag.no_new_effects"));
         }
         if (newExternalSkillCount > 0 &&
-            target.GetExternalSkills().Count + newExternalSkillCount > Config.MaxExternalSkillCount)
+            target.GetExternalSkills().Count + newExternalSkillCount > _session.CharacterService.Capacity(target).External)
         {
-            return EffectTargetAnalysis.Failed("外功数量已达上限");
+            return EffectTargetAnalysis.Failed(_session.Display.Ui("bag.external_full"));
         }
         if (newInternalSkillCount > 0 &&
-            target.GetInternalSkills().Count + newInternalSkillCount > Config.MaxInternalSkillCount)
+            target.GetInternalSkills().Count + newInternalSkillCount > _session.CharacterService.Capacity(target).Internal)
         {
-            return EffectTargetAnalysis.Failed("内功数量已达上限");
+            return EffectTargetAnalysis.Failed(_session.Display.Ui("bag.internal_full"));
         }
         if (requiredTalentPoints > 0)
         {
@@ -591,7 +604,7 @@ public sealed class ItemUseService
             var capacity = _session.CharacterService.GetTalentPointCapacity(target);
             if (spentPoints + requiredTalentPoints > capacity)
             {
-                return EffectTargetAnalysis.Failed($"武学常识不足，需要{requiredTalentPoints}");
+                return EffectTargetAnalysis.Failed(_session.Display.Ui("bag.points", requiredTalentPoints));
             }
         }
 
@@ -614,7 +627,7 @@ public sealed class ItemUseService
         return Math.Min(bookLevel.Value, currentMaxLevel);
     }
 
-    private static string FormatStatName(StatType statType) => StatCatalog.GetDisplayNameCn(statType);
+    private string FormatStatName(StatType statType) => _session.Display.Stat(statType);
 
     private enum ItemUseKind
     {

@@ -52,8 +52,9 @@ public sealed class StoryService
             executionState,
             Host,
             runtimeDispatcher,
+            execution.Execution, entry,
             new StoryTextInterpolator(_session, environment.Variables),
-            environment);
+            environment, executionContext);
 
         await foreach (var storyEvent in StoryRuntime.RunAsync(entry.Script, runtimeHost, entry.Segment.Name, execution.Token))
         {

@@ -48,10 +48,10 @@ internal sealed class SoulChasingBattleEffectHandler
                 Lines = parameters.SpeechLines,
                 Chance = parameters.SpeechChance,
             },
-            context.Random);
+            context.Random, out int index);
         if (speech is not null)
         {
-            context.RequestSpeech(context.Unit, speech);
+            context.RequestSpeech(context.Unit, speech, $"parameters/speechLines/{index}");
         }
 
         var existing = context.Target.TryGetBuff(parameters.Buff.Id);

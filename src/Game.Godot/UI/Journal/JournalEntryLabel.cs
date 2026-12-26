@@ -9,6 +9,6 @@ public partial class JournalEntryLabel : Label
     public void Setup(JournalEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        Text = $"{ClockFormatter.FormatLogPrefixCn(ClockState.Restore(entry.Timestamp))}，{entry.Text}";
+        Text = $"{ClockFormatter.FormatLogPrefix(ClockState.Restore(entry.Timestamp), Game.Display)}，{entry.Text}";
     }
 }

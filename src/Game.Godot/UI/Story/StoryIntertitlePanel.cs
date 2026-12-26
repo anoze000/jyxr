@@ -1,3 +1,4 @@
+using Game.Presentation.Reading;
 using Godot;
 
 namespace Game.Godot.UI.Story;
@@ -14,6 +15,7 @@ public sealed partial class StoryIntertitlePanel : Control
 	private double _charactersPerSecond;
 	private double _typewriterProgress;
 	private int _targetCharacters;
+	private ReadingPositions _positions = null!;
 
 	public override void _Ready()
 	{
@@ -41,7 +43,7 @@ public sealed partial class StoryIntertitlePanel : Control
 
 		_typewriterProgress += delta * _charactersPerSecond;
 		var visibleCharacters = Math.Min(_targetCharacters, (int)Math.Floor(_typewriterProgress));
-		_contentLabel.VisibleCharacters = visibleCharacters;
+		_contentLabel.VisibleCharacters = _positions.Reveal(0, visibleCharacters);
 		if (visibleCharacters >= _targetCharacters)
 		{
 			RevealFullText();
@@ -81,8 +83,12 @@ public sealed partial class StoryIntertitlePanel : Control
 		_completion = completion;
 		_charactersPerSecond = speed;
 		ApplyPosition(normalizedPosition);
+		_contentLabel.Theme = JianghuTheme.Reading(VisualArea.Dialogue, ReadingTypography.Current,
+			Game.TextLanguage, "body", "intertitle");
+		_continueHint.Text = Game.Ui["ui.story_intertitle_panel.text_0002"];
 		_contentLabel.Text = text;
-		_targetCharacters = _contentLabel.GetTotalCharacterCount();
+		_positions = ReadingPositions.FromParsed(_contentLabel.GetParsedText());
+		_targetCharacters = _positions.Count(0, _positions.Length);
 		Show();
 
 		if (normalizedMode == "typewriter" && _targetCharacters > 0)

@@ -1,0 +1,51 @@
+[
+  {
+    "theme":"tingyue", "version":"1.1", "page":"inventory", "inset":58, "root":"folio",
+    "nodes":{
+      "folio":{"kind":"column","gap":20,"children":["top","headings","spread","foot"]},
+      "top":{"kind":"canvas","fit":"contain","size":[1780,172],"children":["reeds","caption"]},
+      "reeds":{"kind":"image","slot":"frieze","rect":[0,0,1780,172]},
+      "caption":{"kind":"text","field":"title","rect":[88,50,400,72]},
+      "headings":{"kind":"row","gap":54,"children":["total","name"]},
+      "spread":{"kind":"row","gap":54,"weight":4,"children":["items","description"]},
+      "total":{"kind":"rich","weight":3,"bind":{"label":"riverfolio:contents"}},
+      "items":{"kind":"collection","weight":3,"columns":2,"pageSize":10,"gap":14},
+      "name":{"kind":"rich","weight":2,"bind":{"label":{"if":"riverfolio:chosen","then":"riverfolio:entry","else":"riverfolio:empty"}}},
+      "description":{"kind":"detail","weight":2},
+      "foot":{"kind":"row","gap":24,"children":["inspect","original","leave"]},
+      "inspect":{"kind":"button","action":"open","bind":{
+        "enabled":"riverfolio:chosen","label":"riverfolio:inspect","reason":"riverfolio:wait",
+        "hint":{"if":"riverfolio:chosen","then":{"text":"riverfolio:hint","delayMs":350},
+                "else":{"text":"riverfolio:why","delayMs":0,"trigger":"both"}}}},
+      "original":{"kind":"button","action":"native"},
+      "leave":{"kind":"button","action":"back"}
+    }
+  },
+  {
+    "theme":"tingyue", "version":"1.1", "page":"roster", "inset":58, "root":"album",
+    "nodes":{
+      "album":{"kind":"column","gap":18,"children":["title","scene","totals","turn","foot"]},
+      "title":{"kind":"rich","bind":{"label":"riverfolio:title"}},
+      "scene":{"kind":"canvas","fit":"contain","size":[1580,536],"children":["river","portrait","name","rank","robe","sword"]},
+      "river":{"kind":"image","slot":"preview","rect":[0,0,1580,536]},
+      "portrait":{"kind":"portrait","rect":[506,106,258,324]},
+      "name":{"kind":"text","field":"name","rect":[834,175,242,82]},
+      "rank":{"kind":"text","field":"level","rect":[834,267,242,74]},
+      "robe":{"kind":"hotspot","slot":"robe","action":"equipment","alpha":110,"rect":[1130,162,186,212]},
+      "sword":{"kind":"hotspot","slot":"blade","action":"skills","alpha":110,"rect":[1340,162,186,212]},
+      "totals":{"kind":"row","gap":24,"children":["vital","spirit","attack","defence"]},
+      "vital":{"kind":"text","field":"hp"},
+      "spirit":{"kind":"text","field":"mp"},
+      "attack":{"kind":"text","field":"attack"},
+      "defence":{"kind":"text","field":"defence"},
+      "turn":{"kind":"row","gap":24,"children":["previous","next"]},
+      "previous":{"kind":"button","action":"previous"},
+      "next":{"kind":"button","action":"next"},
+      "foot":{"kind":"row","gap":24,"children":["gear","moves","original","leave"]},
+      "gear":{"kind":"button","action":"equipment"},
+      "moves":{"kind":"button","action":"skills"},
+      "original":{"kind":"button","action":"native"},
+      "leave":{"kind":"button","action":"back"}
+    }
+  }
+]

@@ -45,6 +45,20 @@ public partial class SaveSlotCard : Button
 		_noRegretBadge = GetNode<Control>("%NoRegretBadge");
 		_structuralRiskBadge = GetNode<Control>("%StructuralRiskBadge");
 		_gameplayRiskBadge = GetNode<Control>("%GameplayRiskBadge");
+		GetNode<VBoxContainer>("VBox").AddThemeConstantOverride("separation", 2);
+		AddThemeStyleboxOverride("focus", JianghuTheme.Flat(Colors.Transparent, new Color("9E3824"), 4, 0));
+		foreach (var label in FindChildren("*", "Label", true, false).OfType<Label>())
+			label.AddThemeConstantOverride("line_spacing", 0);
+	}
+
+	private void Localize()
+	{
+		_latestBadge.GetNode<Label>("Label").Text = Game.Ui["ui.save_slot_card.text_0002"];
+		_noRegretBadge.GetNode<Label>("Label").Text = Game.Ui["ui.save_slot_card.text_0003"];
+		_structuralRiskBadge.GetNode<Label>("Label").Text = Game.Ui["ui.save_slot_card.text_0004"];
+		_gameplayRiskBadge.GetNode<Label>("Label").Text = Game.Ui["ui.save_slot_card.text_0005"];
+		_structuralRiskBadge.TooltipText = Game.Ui["ui.save_slot_card.tooltip_text_0001"];
+		_gameplayRiskBadge.TooltipText = Game.Ui["ui.save_slot_card.tooltip_text_0002"];
 	}
 
 	public void Configure(
@@ -53,6 +67,7 @@ public partial class SaveSlotCard : Button
 		bool isMostRecentNonAuto,
 		string mapName)
 	{
+		Localize();
 		SaveId = summary.SaveId;
 		Disabled = mode switch
 		{
@@ -62,11 +77,12 @@ public partial class SaveSlotCard : Button
 			_ => throw new InvalidOperationException($"Unsupported save slot panel mode: {mode}"),
 		};
 		Modulate = Disabled
-			? new Color(1f, 1f, 1f, 0.55f)
+			? new Color(1f, 1f, 1f, summary.HasSave ? .94f : .71f)
 			: Colors.White;
 		_titleLabel.Text = summary.SaveId.Title;
 		_noteLabel.Text = summary.CanLoad ? summary.Note ?? string.Empty : string.Empty;
 		TooltipText = _noteLabel.Text;
+		FocusMode = Disabled ? FocusModeEnum.None : FocusModeEnum.All;
 		_latestBadge.Visible = summary.CanLoad && isMostRecentNonAuto;
 		_noRegretBadge.Visible = summary.CanLoad && summary.NoRegret;
 		_structuralRiskBadge.Visible = summary.CanLoad && summary.ModWarningImpact == SaveImpact.Structural;
@@ -75,7 +91,7 @@ public partial class SaveSlotCard : Button
 		if (!summary.HasSave)
 		{
 			_portrait.Texture = null;
-			_nameLabel.Text = "空档";
+			_nameLabel.Text = Game.Ui["code.saveslotcard_0001"];
 			_partyCountLabel.Text = string.Empty;
 			_playTimeLabel.Text = string.Empty;
 			_gameTimeLabel.Text = string.Empty;
@@ -101,16 +117,31 @@ public partial class SaveSlotCard : Button
 		}
 
 		_portrait.Texture = AssetResolver.LoadTexture(summary.LeaderPortrait);
-		_nameLabel.Text = summary.LeaderName ?? "无名侠客";
-		_partyCountLabel.Text = $"队伍 {summary.PartyMemberCount}";
-		_playTimeLabel.Text = $"游玩 {PlayTimeFormatter.FormatHoursAndMinutes(summary.PlayTimeSeconds)}";
+		_nameLabel.Text = summary.LeaderName ?? Game.Ui["code.saveslotcard_0002"];
+		_partyCountLabel.Text = Game.Ui["code.saveslotcard_0003", summary.PartyMemberCount];
+		_playTimeLabel.Text = Game.Ui["code.saveslotcard_0004", FormatDuration(summary.PlayTimeSeconds)];
 		_gameTimeLabel.Text = BuildGameTimeText(summary.Clock);
-		_difficultyLabel.Text = GameDifficultyFormatter.FormatNameCn(summary.Difficulty);
-		_roundLabel.Text = $"周目 {summary.Round}";
-		_locationLabel.Text = $"当前位置  {mapName}";
+		_difficultyLabel.Text = summary.Difficulty switch
+		{
+			GameDifficulty.Normal => Game.Ui["save.normal"],
+			GameDifficulty.Hard => Game.Ui["save.hard"],
+			GameDifficulty.Crazy => Game.Ui["save.crazy"],
+			_ => GameDifficultyFormatter.FormatNameCn(summary.Difficulty)
+		};
+		_roundLabel.Text = Game.Ui["code.saveslotcard_0005", summary.Round];
+		_locationLabel.Text = Game.Ui["code.saveslotcard_0006", mapName];
+		TooltipText = string.Join("\n", new[] { SaveId.Title, _noteLabel.Text, _nameLabel.Text, _locationLabel.Text }
+			.Where(value => value.Length != 0));
 		_savedAtLabel.Text = summary.SavedAtUtc is null
 			? string.Empty
-			: $"保存于 {summary.SavedAtUtc.Value.ToLocalTime():yyyy-MM-dd HH:mm}";
+			: Game.Ui["code.saveslotcard_0007", summary.SavedAtUtc.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm")];
+	}
+
+	private static string FormatDuration(long seconds)
+	{
+		ArgumentOutOfRangeException.ThrowIfNegative(seconds);
+		long minutes = seconds / 60;
+		return minutes < 60 ? Game.Ui["save.minutes", minutes] : Game.Ui["save.hours", minutes / 60, minutes % 60];
 	}
 
 	private static string BuildGameTimeText(ClockRecord? clockRecord)
@@ -120,19 +151,23 @@ public partial class SaveSlotCard : Button
 			return string.Empty;
 		}
 
-		return ClockFormatter.FormatDateTimeCn(ClockState.Restore(clockRecord));
+		var clock = ClockState.Restore(clockRecord);
+		if (Game.Ui.Language == "en") return Game.Ui["save.clock", clock.Year, clock.Month, clock.Day, clock.TimeSlot];
+		return Game.Ui["save.clock", ClockFormatter.FormatPositiveInteger(clock.Year, Game.Display),
+			ClockFormatter.FormatPositiveIntegerCn(clock.Month), ClockFormatter.FormatPositiveIntegerCn(clock.Day),
+			clock.TimeSlot.ToChineseBranch()];
 	}
 
 	internal static string ResolveMapName(string? mapId)
 	{
 		if (string.IsNullOrWhiteSpace(mapId))
 		{
-			return "未进入地图";
+			return Game.Ui["save.no_map"];
 		}
 
 		if (Game.ContentRepository.TryGetMap(mapId, out var map))
 		{
-			return map.Name;
+			return Game.Display.Name(map);
 		}
 
 		Game.Logger.Warning($"Save slot map definition is missing: {mapId}");
@@ -142,9 +177,10 @@ public partial class SaveSlotCard : Button
 	private static string BuildInvalidSlotTitle(LocalSaveReadFailureReason failureReason) => failureReason switch
 	{
 		LocalSaveReadFailureReason.EnvelopeVersionMismatch or LocalSaveReadFailureReason.SaveVersionMismatch
-			=> "版本不兼容",
-		LocalSaveReadFailureReason.InvalidFormat => "存档已损坏",
-		LocalSaveReadFailureReason.MissingFile => "空档",
-		_ => "无法读取",
+			=> Game.Ui["save.bad_version"],
+		LocalSaveReadFailureReason.InvalidFormat => Game.Ui["save.corrupt"],
+		LocalSaveReadFailureReason.PrimaryGameMismatch => Game.Ui["save.foreign"],
+		LocalSaveReadFailureReason.MissingFile => Game.Ui["code.saveslotcard_0001"],
+		_ => Game.Ui["save.bad"],
 	};
 }

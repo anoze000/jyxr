@@ -8,6 +8,7 @@ using Game.Core.Model.Skills;
 namespace Game.Core.Battle;
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
+[JsonDerivedType(typeof(FilteredBattleUnitSelectorDefinition), "filtered_units")]
 [JsonDerivedType(typeof(SelfBattleUnitSelectorDefinition), "self")]
 [JsonDerivedType(typeof(SourceBattleUnitSelectorDefinition), "source")]
 [JsonDerivedType(typeof(TargetBattleUnitSelectorDefinition), "target")]
@@ -66,6 +67,16 @@ public sealed record ExplicitUnitsBattleUnitSelectorDefinition : BattleUnitSelec
 [JsonDerivedType(typeof(ModifyRecoveryBattleHookEffectDefinition), "modify_recovery")]
 [JsonDerivedType(typeof(ModifyLifestealBattleHookEffectDefinition), "modify_lifesteal")]
 [JsonDerivedType(typeof(StrengthenContextBuffBattleHookEffectDefinition), "strengthen_context_buff")]
+[JsonDerivedType(typeof(RouteDamageEffect), "route_damage")]
+[JsonDerivedType(typeof(AbsorbDamageEffect), "absorb_damage")]
+[JsonDerivedType(typeof(ResourceFlowEffect), "resource_flow")]
+[JsonDerivedType(typeof(LethalGuardEffect), "lethal_guard")]
+[JsonDerivedType(typeof(MarkDefeatEffect), "mark_defeat")]
+[JsonDerivedType(typeof(ReviveEffect), "revive")]
+[JsonDerivedType(typeof(CooldownEffect), "reduce_cooldown")]
+[JsonDerivedType(typeof(InterceptHpEffect), "intercept_hp")]
+[JsonDerivedType(typeof(NotifyFormEffect), "notify_form")]
+[JsonDerivedType(typeof(ReactionStrikeBattleEffectDefinition), "reaction_strike")]
 [JsonDerivedType(typeof(ExtraStrikeBattleHookEffectDefinition), "extra_strike")]
 [JsonDerivedType(typeof(CustomBattleEffectDefinition), "custom")]
 [JsonDerivedType(typeof(CustomAbilityBattleEffectDefinition), "custom_ability")]
@@ -93,6 +104,8 @@ public sealed record ApplyBuffBattleEffectDefinition(
     int Duration,
     int Chance = 100) : BattleEffectDefinition, ITargetedBattleEffectDefinition
 {
+    public string? ReapplyBuff { get; init; }
+
     [JsonIgnore]
     public BuffDefinition Buff { get; private set; } = null!;
 
@@ -107,6 +120,8 @@ public sealed record RemoveBuffBattleEffectDefinition(
     BattleUnitSelectorDefinition Target,
     string BuffId) : BattleEffectDefinition, ITargetedBattleEffectDefinition
 {
+    public DispelFilter? DispelFilter { get; init; }
+
     [JsonIgnore]
     public BuffDefinition Buff { get; private set; } = null!;
 
@@ -118,10 +133,16 @@ public sealed record RemoveBuffBattleEffectDefinition(
 }
 
 public sealed record RemoveNegativeBuffsBattleEffectDefinition(
-    BattleUnitSelectorDefinition Target) : BattleEffectDefinition, ITargetedBattleEffectDefinition;
+    BattleUnitSelectorDefinition Target) : BattleEffectDefinition, ITargetedBattleEffectDefinition
+{
+    public DispelFilter? DispelFilter { get; init; }
+}
 
 public sealed record RemovePositiveBuffsBattleEffectDefinition(
-    BattleUnitSelectorDefinition Target) : BattleEffectDefinition, ITargetedBattleEffectDefinition;
+    BattleUnitSelectorDefinition Target) : BattleEffectDefinition, ITargetedBattleEffectDefinition
+{
+    public DispelFilter? DispelFilter { get; init; }
+}
 
 public sealed record RemoveContextBuffBattleEffectDefinition : BattleEffectDefinition;
 
@@ -156,6 +177,15 @@ public sealed record ModifyLifestealBattleHookEffectDefinition(
 public sealed record CancelHitBattleHookEffectDefinition(
     bool SuppressHitEffects = true) : BattleEffectDefinition;
 
+// Ratios use basis points; integer products avoid ambiguity at an exact threshold.
+public sealed record InterceptHpEffect(int Below, int Damage = 1, int Offset = 1, bool ClearDebuffs = false)
+    : BattleEffectDefinition;
+
+public sealed record NotifyFormEffect(int Index = 0, bool StartCooldown = false) : BattleEffectDefinition;
+
+public sealed record ReactionStrikeBattleEffectDefinition(double Factor, bool IncludeSecondary = false)
+    : BattleEffectDefinition;
+
 public sealed record ExtraStrikeBattleHookEffectDefinition(
     BattleUnitSelectorDefinition Target,
     IReadOnlyList<double> DamageFactors,
@@ -188,8 +218,14 @@ public sealed record CustomBattleEffectDefinition(
                 $"Custom battle effect '{EffectId}' does not support timing '{context.Timing}'.");
         }
 
-        (Invocation.ExecuteHook ?? throw new InvalidOperationException(
-            $"Custom battle effect '{EffectId}' does not support hook execution."))(context);
+        var previous = context.TextOwner;
+        context.TextOwner = this;
+        try
+        {
+            (Invocation.ExecuteHook ?? throw new InvalidOperationException(
+                $"Custom battle effect '{EffectId}' does not support hook execution."))(context);
+        }
+        finally { context.TextOwner = previous; }
     }
 
 }

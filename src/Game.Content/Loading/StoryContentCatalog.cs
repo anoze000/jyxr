@@ -2,7 +2,7 @@ using Game.Core.Story;
 
 namespace Game.Content.Loading;
 
-internal sealed class StoryContentCatalog(ICollection<ContentLoadWarning> warnings)
+internal sealed class StoryContentCatalog(ICollection<ContentLoadWarning> warnings, ICollection<ContentOrigin> origins)
 {
     private readonly Dictionary<string, StoryScript> _scripts = new(StringComparer.Ordinal);
     private readonly Dictionary<(string ModId, string SegmentId), string> _sourceFiles = [];
@@ -32,6 +32,8 @@ internal sealed class StoryContentCatalog(ICollection<ContentLoadWarning> warnin
                         $"Story segment '{segment.Name}' from mod '{input.ModId}' in '{source.FilePath}' replaces the segment from mod '{previous.ModId}' in '{previous.FilePath}'."));
                 }
 
+                origins.Add(new("story", segment.Name, "", input.ModId, source.FilePath,
+                    previous is null ? "define" : "replace"));
                 _segments[segment.Name] = new SegmentSource(scriptId, input.ModId, source.FilePath);
             }
         }

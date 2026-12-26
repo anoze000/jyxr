@@ -119,7 +119,15 @@ public static class EquipmentRandomAffixGenerator
         ArgumentOutOfRangeException.ThrowIfLessThan(round, 1);
         ArgumentNullException.ThrowIfNull(excludedGroups);
 
-        var options = ResolveOptions(equipment, contentRepository, round)
+        var options = GetEligibleOptions(equipment, contentRepository, round, excludedGroups);
+        return options.Length == 0 ? null : RollEligibleOption(options, equipment, contentRepository, round, random);
+    }
+
+    internal static EquipmentRandomAffixOptionDefinition[] GetEligibleOptions(
+        EquipmentDefinition equipment, IContentRepository contentRepository, int round,
+        IReadOnlyList<IReadOnlyList<AffixDefinition>> excludedGroups, string? tableId = null) =>
+        ResolveOptions(equipment, contentRepository, round, tableId)
+            .Where(option => tableId == null || HasCandidate(option, equipment.Level, round, contentRepository))
             .Select(option => option.Kind is EquipmentRandomAffixKind.Talent or EquipmentRandomAffixKind.Speed
                 ? option with { Pool = option.Pool.Where(id => excludedGroups.All(group =>
                     !Matches(group, option.Kind, contentRepository, poolValue: id))).ToArray() }
@@ -129,16 +137,19 @@ public static class EquipmentRandomAffixGenerator
                 : excludedGroups.All(group => !Matches(group, option.Kind, contentRepository, weaponType: option.WeaponType)))
             .ToArray();
 
-        return options.Length == 0 ? null : GenerateRoll(
+    internal static GeneratedEquipmentAffixRoll RollEligibleOption(
+        EquipmentRandomAffixOptionDefinition[] options, EquipmentDefinition equipment,
+        IContentRepository contentRepository, int round, IRandomService random) =>
+        GenerateRoll(
             WeightedRandomSelector.Select(options, static option => option.Weight, random),
             equipment.Level, round, contentRepository, random);
-    }
 
     private static EquipmentRandomAffixOptionDefinition[] ResolveOptions(
         EquipmentDefinition equipment,
         IContentRepository contentRepository,
-        int round) =>
+        int round, string? tableId = null) =>
         contentRepository.GetEquipmentRandomAffixTables()
+            .Where(t => tableId == null || t.Id == tableId)
             .Where(table => EvaluateBoolean(table.When, equipment.Level, round, skillHard: null, $"table '{table.Id}' when"))
             .SelectMany(static table => table.Options)
             .ToArray();
@@ -403,6 +414,23 @@ public static class EquipmentRandomAffixGenerator
         var value = min == max ? min : min + random.NextDouble() * (max - min);
         return Math.Round(value, range.DecimalPlaces);
     }
+
+    private static bool HasCandidate(EquipmentRandomAffixOptionDefinition option, int level, int round,
+        IContentRepository repository) => option.Kind switch
+    {
+        EquipmentRandomAffixKind.ExternalSkillBonus =>
+            repository.GetExternalSkills().Any(s => IsCandidate(option, level, round, s.Hard)),
+        EquipmentRandomAffixKind.InternalSkillBonus =>
+            repository.GetInternalSkills().Any(s => IsCandidate(option, level, round, s.Hard)),
+        EquipmentRandomAffixKind.FormSkillBonus =>
+            repository.GetExternalSkills().SelectMany(s => s.FormSkills)
+                .Concat(repository.GetInternalSkills().SelectMany(s => s.FormSkills))
+                .Any(s => IsCandidate(option, level, round, s.Hard)),
+        EquipmentRandomAffixKind.LegendSkillBonus =>
+            repository.GetLegendSkills().Any(s => ResolveLegendSkillHard(s, repository) is { } hard &&
+                IsCandidate(option, level, round, hard)),
+        _ => true
+    };
 
     private static bool IsCandidate(
         EquipmentRandomAffixOptionDefinition option,

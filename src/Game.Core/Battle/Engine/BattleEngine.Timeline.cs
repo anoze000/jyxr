@@ -1,4 +1,5 @@
 using Game.Core.Affix;
+using Game.Core.Definitions;
 
 namespace Game.Core.Battle;
 
@@ -12,15 +13,17 @@ public sealed partial class BattleEngine
 
         if (TryGetBeginActionFailure(state, unitId) is { } failure)
         {
-            return BattleCommandResult.Failed<BattleActionContext?>(failure, command.Messages);
+            return BattleCommandResult.Failed<BattleActionContext?>(failure, command.Complete());
         }
 
         var context = BeginActionCore(state, unitId);
-        return BattleCommandResult.Succeeded(context, command.Messages);
+        var messages = command.Commit(context == null ? ObjectiveCheck.ActionEnd : ObjectiveCheck.ActionStart);
+        return BattleCommandResult.Succeeded(state.CurrentAction, messages);
     }
 
     private static BattleCommandFailureReason? TryGetBeginActionFailure(BattleState state, string unitId)
     {
+        if (state.CommandsClosed) return BattleCommandFailureReason.BattleEnded;
         if (state.CurrentAction is not null) return BattleCommandFailureReason.UnitAlreadyActing;
         var unit = state.GetUnit(unitId);
         if (!unit.IsAlive) return BattleCommandFailureReason.UnitDefeated;
@@ -47,25 +50,39 @@ public sealed partial class BattleEngine
             throw new InvalidOperationException($"Unit '{unit.Id}' is not ready to act.");
         }
 
-        var context = new BattleActionContext(unit);
+        var context = new BattleActionContext(unit)
+        {
+            Window = (RuleWindows as IBattleEventWindows)?.EnterAction(),
+        };
         state.CurrentAction = context;
         state.ActionSerial++;
-        TriggerHooks(state, HookTiming.BeforeActionReadiness, unit);
-        if (unit.HasBuff(BattleContentIds.Stun))
+        try
         {
-            SkipAction(state, unit, BattleContentIds.Stun);
-            return null;
-        }
+            state.EarnEarlyCooldown(unit);
+            AdvanceBuffTimelines(state, unit, "actionStart");
+            TriggerHooks(state, HookTiming.BeforeActionReadiness, unit);
+            if (unit.HasBuff(BattleContentIds.Stun))
+            {
+                SkipAction(state, unit, BattleContentIds.Stun);
+                return null;
+            }
 
-        var hookContext = TriggerHooks(state, HookTiming.BeforeActionStart, unit);
-        if (hookContext.IsActionSkipRequested)
+            var hookContext = TriggerHooks(state, HookTiming.BeforeActionStart, unit);
+            if (hookContext.IsActionSkipRequested)
+            {
+                SkipAction(state, unit, hookContext.ActionSkipReason, hookContext.SkipText);
+                return null;
+            }
+
+            state.RefreshForAction(unit, BuffResolver);
+            AddMessage(state, new BattleFact(BattleFactKind.ActionStarted, unit.Id));
+            return context;
+        }
+        catch
         {
-            SkipAction(state, unit, hookContext.ActionSkipReason);
-            return null;
+            state.CurrentAction = null;
+            throw;
         }
-
-        AddMessage(state, new BattleFact(BattleFactKind.ActionStarted, unit.Id));
-        return context;
     }
 
     public BattleCommandResult<BattleUnit> AdvanceUntilNextAction(BattleState state, int maxTicks = 100_000)
@@ -77,28 +94,33 @@ public sealed partial class BattleEngine
         if (state.CurrentAction is not null)
         {
             return BattleCommandResult.Failed<BattleUnit>(
-                BattleCommandFailureReason.UnitAlreadyActing, command.Messages);
+                BattleCommandFailureReason.UnitAlreadyActing, command.Complete());
         }
+
+        if (state.CommandsClosed)
+            return BattleCommandResult.Failed<BattleUnit>(BattleCommandFailureReason.BattleEnded, command.Complete());
 
         for (var i = 0; i < maxTicks; i++)
         {
             var ready = SelectReadyUnit(state);
             if (ready is not null)
             {
-                if (BeginActionCore(state, ready.Id) is not null)
-                {
-                    return BattleCommandResult.Succeeded(ready, command.Messages);
-                }
-
+                var action = BeginActionCore(state, ready.Id);
+                state.FinishBatch(action == null ? ObjectiveCheck.ActionEnd : ObjectiveCheck.ActionStart);
+                if (state.Decision != null) break;
+                if (action != null) return BattleCommandResult.Succeeded(ready, command.Complete());
                 continue;
             }
 
             state.Tick++;
             AdvanceTimelineTick(state);
+            state.FinishBatch(ObjectiveCheck.Tick);
+            if (state.Decision != null) break;
         }
 
         return BattleCommandResult.Failed<BattleUnit>(
-            BattleCommandFailureReason.TimelineAdvanceLimitReached, command.Messages);
+            state.Decision != null ? BattleCommandFailureReason.BattleEnded :
+                BattleCommandFailureReason.TimelineAdvanceLimitReached, command.Complete());
     }
 
     private static BattleUnit? SelectReadyUnit(BattleState state) =>
@@ -109,11 +131,12 @@ public sealed partial class BattleEngine
             .ThenBy(static unit => unit.Id, StringComparer.Ordinal)
             .FirstOrDefault();
 
-    private static void SkipAction(BattleState state, BattleUnit unit, string? reason)
+    private void SkipAction(BattleState state, BattleUnit unit, string? reason, BattleTextSource? text = null)
     {
+        AdvanceBuffTimelines(state, unit, "actionEnd", skipped: true);
         unit.ActionGauge = 0d;
         state.CurrentAction = null;
-        state.AddMessage(new BattleFact(BattleFactKind.ActionSkipped, unit.Id, detail: reason));
+        state.AddMessage(new BattleFact(BattleFactKind.ActionSkipped, unit.Id, detail: reason) { TextSource = text });
     }
 
     private void AdvanceTimelineTick(BattleState state)
@@ -123,7 +146,12 @@ public sealed partial class BattleEngine
             AdvanceBuffTimelines(state, unit);
         }
 
-        if (state.Tick % TimelineTicksPerRound == 0)
+        if (state.CooldownClock is { } clock)
+        {
+            if ((clock.ThroughTick == null || state.Tick <= clock.ThroughTick) && state.Tick % clock.Period == 0)
+                state.RecoverOnClock(state.Tick / clock.Period);
+        }
+        else if (state.Tick % TimelineTicksPerRound == 0)
         {
             RecoverCooldowns(state);
         }
@@ -136,46 +164,32 @@ public sealed partial class BattleEngine
 
     private static void RecoverCooldowns(BattleState state)
     {
+        var round = state.Tick / TimelineTicksPerRound;
         foreach (var unit in state.Units)
         {
-            foreach (var skill in unit.Character.GetExternalSkills())
+            foreach (var skill in unit.Character.GetExternalSkills().Concat(unit.Character.CachedLoans))
             {
-                if (skill.CurrentCooldown > 0)
-                {
-                    skill.CurrentCooldown--;
-                }
+                SkillBudget.Recover(skill, round);
 
                 foreach (var formSkill in skill.GetFormSkills())
                 {
-                    if (formSkill.CurrentCooldown > 0)
-                    {
-                        formSkill.CurrentCooldown--;
-                    }
+                    SkillBudget.Recover(formSkill, round);
                 }
             }
 
             foreach (var skill in unit.Character.GetInternalSkills())
             {
-                if (skill.CurrentCooldown > 0)
-                {
-                    skill.CurrentCooldown--;
-                }
+                SkillBudget.Recover(skill, round);
 
                 foreach (var formSkill in skill.GetFormSkills())
                 {
-                    if (formSkill.CurrentCooldown > 0)
-                    {
-                        formSkill.CurrentCooldown--;
-                    }
+                    SkillBudget.Recover(formSkill, round);
                 }
             }
 
-            foreach (var skill in unit.Character.GetSpecialSkills())
+            foreach (var skill in unit.Character.GetBattleSpecialSkills())
             {
-                if (skill.CurrentCooldown > 0)
-                {
-                    skill.CurrentCooldown--;
-                }
+                SkillBudget.Recover(skill, round);
             }
 
             unit.RecoverItemCooldown();

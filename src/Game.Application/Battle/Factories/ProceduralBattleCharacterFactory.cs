@@ -47,7 +47,7 @@ internal sealed class ProceduralBattleCharacterFactory
         var resolvedLevel = ResolveRandomSoldierLevel(participant.Tier);
         var externalSkill = PickRandomSkillByTier(participant.Tier);
 
-        character.Name = string.IsNullOrWhiteSpace(participant.Name) ? template.Name : participant.Name.Trim();
+        character.ApplyBattleName(participant);
         if (!string.IsNullOrWhiteSpace(participant.Model))
         {
             character.Model = participant.Model.Trim();
@@ -116,10 +116,7 @@ internal sealed class ProceduralBattleCharacterFactory
             $"battle_random_boss_{index}_{definition.Id}",
             definition,
             tempFactory);
-        if (!string.IsNullOrWhiteSpace(participant.Name))
-        {
-            character.Name = participant.Name.Trim();
-        }
+        character.ApplyBattleName(participant);
 
         if (!string.IsNullOrWhiteSpace(participant.Model))
         {
@@ -260,7 +257,7 @@ internal sealed class ProceduralBattleCharacterFactory
         character.UnlockedTalents.Add(ContentRepository.GetTalent(talentId));
     }
 
-    private static bool IsTalentAllowedForGender(string talentId, CharacterGender gender) =>
+    internal static bool IsTalentAllowedForGender(string talentId, CharacterGender gender) =>
         talentId switch
         {
             "好色" => gender is not CharacterGender.Female,

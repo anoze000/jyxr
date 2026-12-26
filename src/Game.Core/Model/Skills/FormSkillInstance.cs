@@ -68,7 +68,8 @@ public sealed class FormSkillInstance(
 
 	public double SourcePower => Parent.Power;
 
-	public bool IsSourceEquipped => Parent is not InternalSkillInstance internalSkill || internalSkill.IsEquipped;
+	public bool IsSourceEquipped => Parent.Loan is { } loan
+        ? loan.IsActive : Parent is not InternalSkillInstance internalSkill || internalSkill.IsEquipped;
 
 	public bool IsEnabled => Parent is not IFormSkillSource source || source.IsFormSkillEnabled(Id);
 

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UseAppHost>false</UseAppHost>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Game.Application/Game.Application.csproj" />
+    <ProjectReference Include="../../src/Game.Content/Game.Content.csproj" />
+    <ProjectReference Include="../../src/Game.StoryDsl/Game.StoryDsl.csproj" Aliases="runtime" />
+    <!-- Same lexer, spans and AST as the runtime. Extraction is offline only. -->
+    <Compile Include="../../src/Game.StoryDsl/StoryParser*.cs" />
+    <Compile Include="../../src/Game.StoryDsl/StoryCompilationException.cs" />
+  </ItemGroup>
+</Project>

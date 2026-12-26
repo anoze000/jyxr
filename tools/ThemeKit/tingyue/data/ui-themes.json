@@ -1,0 +1,11 @@
+[
+  {
+    "id": "tingyue", "version": "1.0", "kind": "advanced",
+    "resources": {
+      "preview": { "kind":"image", "key":"riverfolio/river", "required":true },
+      "frieze": { "kind":"image", "key":"riverfolio/reeds", "required":true },
+      "blade": { "kind":"image", "key":"riverfolio/sword", "required":true, "containsText":true },
+      "robe": { "kind":"image", "key":"riverfolio/coat", "required":true, "containsText":true }
+    }
+  }
+]

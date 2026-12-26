@@ -22,7 +22,20 @@ public interface IStoryRuntimeContext : IRuntimeHost
 {
     bool IsExecutionActive { get; }
 
+    void EnterStep(string segment, long ordinal) { }
+
+    Definitions.BattleEntry ResolveBattleEntry(string id) =>
+        throw new StoryRuntimeException($"当前宿主不支持战斗入口 {id}。");
+
+    ValueTask<Definitions.BattleSeriesResult> ResolveSeriesAsync(BattleContext battle, BattleStep step,
+        CancellationToken cancellationToken) =>
+        throw new StoryRuntimeException($"当前宿主不支持连战 {battle.EntryId}。");
+
     ExpressionEnvironment ExpressionEnvironment { get; }
+
+    ValueTask<StoryCommandResult> ExecuteCommandAsync(
+        ParsedCall call, IReadOnlyList<ExpressionValue> args, CancellationToken cancellationToken) =>
+        ExecuteCommandAsync(call.Root.Name, args, cancellationToken);
 
     ValueTask<StoryCommandResult> ExecuteCommandAsync(
         string name,

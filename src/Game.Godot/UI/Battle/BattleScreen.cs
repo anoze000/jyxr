@@ -6,6 +6,7 @@ using Game.Core.Model;
 using Game.Core.Model.Skills;
 using Game.Presentation.Battle;
 using Game.Application;
+using Game.Application.Formatters;
 using Game.Godot.Resources;
 using Game.Godot.Audio;
 using Godot;
@@ -37,6 +38,10 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 	private BattleFlowStateMachine? _flow;
 	private BattleInteractionState? _interaction;
 	private bool _isConfigured;
+	private MediaOwner? _lifetime;
+	internal bool Owns(BattleState state) => ReferenceEquals(state, _state) && _lifetime?.IsCurrent == true;
+	internal bool PlayingAction => _skillPresentationController.Busy;
+	internal Task PlayRestAsync() => _skillPresentationController.RestAsync();
 	private Task _startTask = Task.CompletedTask;
 	private readonly TaskCompletionSource<bool> _flowFailure =
 		new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -58,6 +63,8 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 	private BaseButton _autoBattleButton = null!;
 	private CanvasItem _autoBattleActive = null!;
 	private BattleBoardView _boardGrid = null!;
+	private readonly Label _actor = new() { Name = "ActorReadout" };
+	private readonly Label _vitals = new() { Name = "ActorVitals" };
 	private Control _bottomHud = null!;
 	private BattleSelectedSkillBox _selectedSkillBox = null!;
 	private BaseButton _moveButton = null!;
@@ -75,6 +82,10 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 
 	public override void _Ready()
 	{
+		GetNode<Label>("%TimelineCaptionLabel").Text = GameRoot.Display.Ui("panel.timeline");
+		GetNode<TextureButton>("%SurrenderButton").TooltipText = GameRoot.Display.Ui("panel.surrender");
+		GetNode<TextureButton>("%AutoBattleButton").TooltipText = GameRoot.Display.Ui("panel.auto");
+		GetNode<TextureButton>("%SpeedUpButton").TooltipText = GameRoot.Display.Ui("panel.speed");
 		_background = GetNode<TextureRect>("%Background");
 		_background.Texture = null;
 		_titleLabel = GetNode<Label>("%TitleLabel");
@@ -97,6 +108,7 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 		_listContainer = GetNode<HBoxContainer>("%ListContainer");
 		_logDrawer = GetNode<BattleLogDrawer>("%BattleLogDrawer");
 		_overlayRoot = GetNode<Control>("%OverlayRoot");
+		_lifetime = new MediaOwner(this);
 		_panels = new PanelHost(_overlayRoot);
 		_skillPresentationController = new BattleSkillPresentationController(
 			this,
@@ -113,7 +125,9 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 			_boardGrid,
 			PlayerTeam,
 			() => _state,
-			() => _flowContext?.GetReachablePositions() ?? new Dictionary<GridPosition, int>());
+			() => _flowContext?.GetReachablePositions() ?? new Dictionary<GridPosition, int>(),
+			() => _lifetime?.IsCurrent == true && !_surrenderCoordinator.IsConfirming &&
+				!_panels.HasPanels && _flow?.IsBattleEnded != true && !GetTree().Paused);
 		_surrenderCoordinator = new BattleSurrenderCoordinator(
 			() => _flow,
 			() => _flowContext,
@@ -160,6 +174,7 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 		_autoBattleButton.Pressed += () => DispatchIntent(new BattleUiIntent.ToggleAutoBattle());
 		_actionPanelController.BindButtons();
 		_settingsController.RefreshButtons();
+		ArrangeField();
 
 		if (_isConfigured)
 		{
@@ -167,8 +182,116 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 		}
 	}
 
+	private void ArrangeField()
+	{
+		var chrome = GetNode<Control>("BattleUiRoot");
+		var clock = chrome.GetNode<TextureRect>("TopClock");
+		JianghuTheme.Band(chrome, BattlefieldLayout.Header);
+		clock.SetAnchorsPreset(LayoutPreset.TopWide);
+		clock.OffsetLeft = clock.OffsetTop = clock.OffsetRight = 0;
+		clock.OffsetBottom = BattlefieldLayout.Header;
+		clock.SelfModulate = new Color(1, 1, 1, .38f);
+		clock.AddChild(_actor);
+		clock.AddChild(_vitals);
+		var caption = GetNode<Label>("%TimelineCaptionLabel");
+		JianghuTheme.Caption(_titleLabel, 40, true);
+		JianghuTheme.Caption(_subtitleLabel, 25);
+		JianghuTheme.Caption(caption, 25);
+		JianghuTheme.Caption(_timelineValueLabel, 30, true);
+		JianghuTheme.Caption(_actor, 31, true);
+		JianghuTheme.Caption(_vitals, 24);
+		JianghuBook.Place(_titleLabel, 70, 6, 555, 54);
+		JianghuBook.Place(caption, 650, 12, 120, 42);
+		JianghuBook.Place(_timelineValueLabel, 776, 10, 196, 46);
+		JianghuBook.Place(_subtitleLabel, 72, 57, 880, 70);
+		_subtitleLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+		_subtitleLabel.MaxLinesVisible = 2;
+		_subtitleLabel.MouseFilter = _titleLabel.MouseFilter = MouseFilterEnum.Pass;
+		_subtitleLabel.AddThemeConstantOverride("line_spacing", 0);
+		JianghuBook.Place(_actor, 976, 12, 474, 45);
+		JianghuBook.Place(_vitals, 976, 56, 537, 58);
+		JianghuTheme.Field(clock, "battle");
+		int i = 0;
+		foreach (var op in new[] { _speedUpButton, _autoBattleButton, _surrenderButton })
+		{
+			op.Scale = new(.68f, .68f);
+			op.OffsetLeft = -136 - i++ * 132;
+			op.OffsetRight = op.OffsetLeft + (op == _autoBattleButton ? 185 : 158);
+			op.Position = new(op.Position.X, 10);
+		}
+		_bottomHud.OffsetTop = -BattlefieldLayout.Actions;
+		JianghuTheme.Band(_bottomHud, BattlefieldLayout.Actions, true);
+		var backdrop = _bottomHud.GetNode<TextureRect>("ActionBarBg");
+		backdrop.OffsetTop = 0;
+		backdrop.Modulate = new Color(1, 1, 1, .45f);
+		var stroke = _bottomHud.GetNode<TextureRect>("BottomStrip");
+		stroke.OffsetTop = 0;
+		stroke.OffsetBottom = BattlefieldLayout.Actions;
+		_selectedSkillBox.SetAnchorsPreset(LayoutPreset.TopLeft);
+		_selectedSkillBox.Scale = new(.68f, .68f);
+		_selectedSkillBox.Position = new(53, 7);
+		var list = _bottomHud.GetNode<ScrollContainer>("ListScroll");
+		list.SetAnchorsPreset(LayoutPreset.FullRect);
+		list.OffsetLeft = 248;
+		list.OffsetRight = -708;
+		list.OffsetTop = 4;
+		list.OffsetBottom = -4;
+		var margin = _listContainer.GetParent<MarginContainer>();
+		margin.AddThemeConstantOverride("margin_left", 74);
+		_listContainer.AddThemeConstantOverride("separation", 78);
+		margin.AddThemeConstantOverride("margin_top", 25);
+		margin.AddThemeConstantOverride("margin_bottom", 12);
+		JianghuTheme.Field(_bottomHud, "action");
+		_boardGrid.InputAvailable = () => _lifetime?.IsCurrent == true && !_panels.HasPanels &&
+			!_surrenderCoordinator.IsConfirming && !GetTree().Paused && _flow?.IsBattleEnded != true;
+		_logDrawer.OccupiedSpaceChanged += FitBoard;
+		Resized += FitBoard;
+		// A wide viewport also translates the centered design root during layout.
+		_boardGrid.GetParent<Control>().ItemRectChanged += FitBoard;
+		Game.OnLanguageChanged(this, () =>
+		{
+			_boardGrid.CancelGesture();
+			caption.Text = Game.Display.Ui("panel.timeline");
+			_surrenderButton.TooltipText = Game.Display.Ui("panel.surrender");
+			_autoBattleButton.TooltipText = Game.Display.Ui("panel.auto");
+			_speedUpButton.TooltipText = Game.Display.Ui("panel.speed");
+			if (_state == null || _interaction == null) return;
+			_boardController.Translate(_interaction);
+			RenderHeader(_state, _interaction.Kind);
+		});
+	}
+
+	private void FitBoard()
+	{
+		var grid = _boardGrid.CustomMinimumSize;
+		if (grid.X <= 0 || grid.Y <= 0 || Size.X <= 552 || Size.Y <= BattlefieldLayout.Header + BattlefieldLayout.Actions) return;
+		_boardGrid.LogOpen = _logDrawer.ReservesSpace;
+		var layout = BattlefieldLayout.Fit(Size.X, Size.Y, grid.X, grid.Y, _logDrawer.ReservesSpace);
+		var offset = new Vector2(layout.Left, layout.Top) - _boardGrid.GetParent<Control>().Position;
+		var scale = Vector2.One * layout.Zoom;
+		if (_boardGrid.Position != offset || _boardGrid.Scale != scale) _boardGrid.CancelGesture();
+		_boardGrid.Position = offset;
+		_boardGrid.Scale = scale;
+	}
+
+	public override void _Process(double delta)
+	{
+		if (_lifetime is not { IsCurrent: false } || IsQueuedForDeletion()) return;
+		_flow?.Close();
+		_skillPresentationController.Close();
+		_settlementController.Cancel();
+		QueueFree();
+	}
+
 	public override void _Input(InputEvent @event)
 	{
+		if (@event is InputEventKey { Keycode: Key.Space, Pressed: true, Echo: false } &&
+			_lifetime?.IsCurrent == true && IsVisibleInTree() && !_surrenderCoordinator.IsConfirming && !_panels.HasPanels &&
+			_flow?.IsBattleEnded != true && !GetTree().Paused && _skillPresentationController.Skip())
+		{
+			GetViewport().SetInputAsHandled();
+			return;
+		}
 		if (@event is not InputEventMouseButton { Pressed: true } button ||
 			button.ButtonIndex is not (MouseButton.WheelUp or MouseButton.WheelDown))
 		{
@@ -209,6 +332,9 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 
 	public override void _ExitTree()
 	{
+		_flow?.Close();
+		_lifetime?.Dispose();
+		_skillPresentationController?.Close();
 		_surrenderCoordinator?.Dispose();
 		_actionPanelController?.Dispose();
 		_settingsController.RestoreTimeScale();
@@ -230,7 +356,9 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 		_flow.BackgroundTaskFailed += exception => _flowFailure.TrySetException(exception);
 		_settingsController.Load();
 		_eventPresenter.Clear();
-		AppendLog($"战斗开始：{_battleDefinition.Name}");
+		AppendLog(GameRoot.Display.Ui("battle.begin", Game.Display.Name(_battleDefinition)));
+		if (_state.RuleSettings.Instance is { SeriesPosition: not null } opening)
+			AppendLog(ChallengeFormatter.Opening(opening, Game.Display));
 		_flowContext.StartBattle();
 		await _flow.StartAsync();
 	}
@@ -238,6 +366,7 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 	private void ApplyBattlePresentation(BattleDefinition battle)
 	{
 		_background.Texture = AssetResolver.LoadTexture(battle.Background);
+		if (GameRoot.Audio.TrySceneMusic(SoundEvent.Battle, battle.Id)) return;
 		if (!string.IsNullOrWhiteSpace(battle.Music))
 		{
 			GameRoot.Audio.PlayBgm(battle.Music);
@@ -254,9 +383,11 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 			return;
 		}
 
+		if (_interaction?.Kind != interaction.Kind || _interaction.SelectedItem != interaction.SelectedItem ||
+			_interaction.SelectedSkill != interaction.SelectedSkill) _boardGrid.CancelGesture();
 		_interaction = interaction;
-		RenderHeader(_state, interaction.Kind);
 		_boardController.RenderInteraction(interaction);
+		RenderHeader(_state, interaction.Kind);
 		_actionPanelController.RefreshActions(ResolveCapabilities(interaction));
 		RefreshControlAvailability(interaction);
 		_settingsController.RefreshButtons();
@@ -273,9 +404,11 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 		}
 
 		_interaction = interaction;
-		RenderHeader(_state, interaction.Kind);
+		_boardGrid.CancelGesture();
 		_boardController.Commit(interaction);
-		_actionPanelController.Render(interaction);
+		FitBoard();
+		RenderHeader(_state, interaction.Kind);
+		_actionPanelController.Render(interaction with { Capabilities = ResolveCapabilities(interaction) });
 		RefreshControlAvailability(interaction);
 		_settingsController.RefreshButtons();
 	}
@@ -283,8 +416,29 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 	private void RenderHeader(BattleState state, BattleFlowStateKind mode)
 	{
 		var header = BattlePresenter.CreateHeader(state, mode);
-		_titleLabel.Text = _battleDefinition?.Name ?? header.Title;
+		var name = _battleDefinition == null ? header.Title : Game.Display.Name(_battleDefinition);
+		if (state.RuleSettings.Instance is { SeriesPosition: { } round } opening)
+		{
+			_titleLabel.Text = GameRoot.Display.Ui("battle.position", round.Slot, round.Count, name);
+			_titleLabel.ClipText = true;
+			_titleLabel.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+			_titleLabel.TooltipText = name + "\n" + ChallengeFormatter.Opening(opening, Game.Display);
+		}
+		else _titleLabel.Text = name;
+		var unit = BattlePresenter.TryGetActingUnit(state);
+		_actor.Text = unit == null ? "" : header.Title;
+		_vitals.Text = unit == null ? "" :
+			BattleUnitView.Vitals(unit.Hp, unit.MaxHp, unit.Mp, unit.MaxMp, unit.Rage).Replace("\n", "   ");
 		_subtitleLabel.Text = header.Subtitle;
+		if (_interaction is { Kind: BattleFlowStateKind.SelectingSkillTarget,
+			SelectedSkill: { } skill, HoveredPosition: { } center } &&
+			_flowContext?.Engine is { } engine &&
+			GameRoot.ContentRepository.Texts.Find(TextSlot.Forecast, skill.Id) != null &&
+			RuleTextView.Formatter(_subtitleLabel).Forecast(engine, state, skill, center) is { } forecast)
+			_subtitleLabel.Text = forecast;
+		if (_boardController.RangeHint is { } range)
+			_subtitleLabel.Text = _subtitleLabel.Text == header.Subtitle ? range : $"{_subtitleLabel.Text}\n{range}";
+		_subtitleLabel.TooltipText = _subtitleLabel.Text;
 		_timelineValueLabel.Text = header.TimelineTick.ToString(CultureInfo.InvariantCulture);
 	}
 
@@ -312,7 +466,7 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 			return;
 		}
 
-		UIRoot.Instance.ShowToast(BattleCommandFailurePresenter.Format(result.Failure), ToastTone.Error);
+		UIRoot.Instance.ShowToast(BattleCommandFailurePresenter.Format(result.Failure, Game.Display), ToastTone.Error);
 		GameRoot.Logger.Warning(
 			$"Battle command rejected: reason={result.Failure.Reason}, " +
 			$"remainingTurns={result.Failure.RemainingTurns?.ToString(CultureInfo.InvariantCulture) ?? "none"}.");
@@ -380,19 +534,25 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 				CanOpenStatus = false,
 				CanSurrender = false,
 			}
-			: interaction.Capabilities;
+			: _flowContext?.State.CanSurrender == false
+				? interaction.Capabilities with { CanSurrender = false }
+				: interaction.Capabilities;
 
 	private void RefreshControlAvailability(BattleInteractionState interaction)
 	{
 		_bottomHud.Visible = !GameRoot.UserSettings.Current.HideBattleHudDuringAutomatedTurns ||
-			(_flowContext?.ActingUnit?.Team == PlayerTeam && !_flowContext.IsAutoBattleEnabled);
+			(_flowContext?.ActingUnit is { } actor && _flow?.IsManual(actor) == true);
 		_speedUpButton.Disabled = interaction.Kind == BattleFlowStateKind.BattleEnded;
 		_autoBattleButton.Disabled = interaction.Kind == BattleFlowStateKind.BattleEnded ||
+			_state is { AcceptsCommands: false } ||
 			_flowContext?.IsSurrenderRequested == true;
 	}
 
 	private void DispatchIntent(BattleUiIntent intent)
 	{
+		if (_panels.HasPanels || _surrenderCoordinator.IsConfirming) return;
+		if (intent is not BattleUiIntent.HoverCell) _boardGrid.CancelGesture();
+		if (PlayingAction && intent is not (BattleUiIntent.ToggleAutoBattle or BattleUiIntent.Surrender)) return;
 		if (_flow is not null)
 		{
 			_ = ObserveIntentAsync(_flow.DispatchAsync(intent));

@@ -37,6 +37,7 @@ public partial class PartyCharacterBox : Button
 
 	public override void _Ready()
 	{
+		GetNode<Label>("%LockLabel").Text = Game.Display.Ui("panel.hero");
 		_avatar = GetNode<TextureRect>("%Avatar");
 		_avatar.Texture = null;
 		_nameLabel = GetNode<Label>("%NameLabel");
@@ -47,6 +48,9 @@ public partial class PartyCharacterBox : Button
 		_femaleLogo = GetNode<TextureRect>("%FemaleLogo");
 		_lockLabel = GetNode<Label>("%LockLabel");
 
+		JianghuBook.PortraitStats(_nameLabel, _levelLabel, _attackLabel, _defenceLabel);
+		_nameLabel.MaxLinesVisible = 5;
+		Game.OnLanguageChanged(this, () => _lockLabel.Text = Game.Display.Ui("panel.hero"));
 		Pressed += OnPressed;
 		SetProcess(false);
 		RefreshView();
@@ -134,11 +138,11 @@ public partial class PartyCharacterBox : Button
 			return;
 		}
 
-		_nameLabel.Text = _character.Name;
-		_levelLabel.Text = $"等级:{_character.Level}";
+		_nameLabel.Text = Game.Display.Name(_character);
+		_levelLabel.Text = Game.Display.Ui("party.level", _character.Level);
 		var combatStats = CharacterCombatStatFormatter.Calculate(_character);
-		_attackLabel.Text = $"攻:{combatStats.Attack}";
-		_defenceLabel.Text = $"防:{combatStats.Defence}";
+		_attackLabel.Text = Game.Display.Ui("party.attack", combatStats.Attack);
+		_defenceLabel.Text = Game.Display.Ui("party.defence", combatStats.Defence);
 		_lockLabel.Visible = IsHeroLocked;
 		TooltipText = string.Empty;
 

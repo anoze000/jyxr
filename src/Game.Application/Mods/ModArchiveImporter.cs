@@ -94,7 +94,9 @@ public sealed class ModArchiveImporter(ProjectDataRoot projectDataRoot)
             {
                 var children = Directory.GetDirectories(directory);
                 if (children.Length == 0)
-                    throw new InvalidDataException($"压缩包中缺少 MOD 清单：{Path.GetRelativePath(payload, manifestPath)}");
+                    throw ModDiagnostic.Attach(
+                        new InvalidDataException($"压缩包中缺少 MOD 清单：{Path.GetRelativePath(payload, manifestPath)}"),
+                        "zip_empty");
 
                 foreach (var child in children.OrderDescending(StringComparer.Ordinal))
                     pending.Push(child);
@@ -103,7 +105,7 @@ public sealed class ModArchiveImporter(ProjectDataRoot projectDataRoot)
 
             var mod = ModRegistry.LoadMod(projectDataRoot, directory);
             if (mod.ModId is "." or ".." || !ids.Add(mod.ModId))
-                throw new InvalidDataException($"压缩包中的 MOD ID 无效或重复：{mod.ModId}");
+                throw ModDiagnostic.Attach(new InvalidDataException($"压缩包中的 MOD ID 无效或重复：{mod.ModId}"), "zip_id", mod.ModId);
 
             mods.Add(mod);
         }
@@ -120,11 +122,11 @@ public sealed class ModArchiveImporter(ProjectDataRoot projectDataRoot)
             if (parts.Any(part => part is "" or "." or ".." ||
                                   part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || part.Contains(':')) ||
                 ((entry.ExternalAttributes >> 16) & 0xF000) == 0xA000)
-                throw new InvalidDataException($"压缩包包含不安全的路径：{entry.FullName}");
+                throw ModDiagnostic.Attach(new InvalidDataException($"压缩包包含不安全的路径：{entry.FullName}"), "zip_path", entry.FullName);
 
             var target = Path.GetFullPath(Path.Combine(destination, Path.Combine(parts)));
             if (!target.StartsWith(destination + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-                throw new InvalidDataException($"压缩包路径超出 MOD 目录：{entry.FullName}");
+                throw ModDiagnostic.Attach(new InvalidDataException($"压缩包路径超出 MOD 目录：{entry.FullName}"), "zip_path", entry.FullName);
 
             if (name.EndsWith('/'))
             {

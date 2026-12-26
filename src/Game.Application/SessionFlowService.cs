@@ -92,7 +92,7 @@ public sealed class SessionFlowService
     private void ReplaceState(GameState state, bool stopPlayTime = false)
     {
         ArgumentNullException.ThrowIfNull(state);
-        _session.ReplaceState(state, stopPlayTime);
+        _session.ReplaceState(state, stopPlayTime, stopPlayTime ? null : _session.ModState.Snapshot(carry: true));
         _session.Events.Publish(new SaveLoadedEvent());
     }
 }

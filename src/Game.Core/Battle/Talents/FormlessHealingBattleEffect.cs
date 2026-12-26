@@ -24,7 +24,7 @@ internal sealed class FormlessHealingBattleEffectHandler
         var actual = context.ApplyHpRecovery(context.Unit, recovery, "无相");
         context.RequestFloatText(
             context.Unit,
-            $"恢复生命{actual}",
-            BattleFloatTextStyle.Recovery);
+            "恢复生命",
+            BattleFloatTextStyle.Recovery, "healing", actual);
     }
 }

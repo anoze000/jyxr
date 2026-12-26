@@ -1,3 +1,4 @@
+using Game.Core.Definitions;
 using Game.Core.Story;
 using Godot;
 
@@ -11,8 +12,9 @@ internal sealed class StoryPresentationCoordinator(
 	StoryVideoPlayer video,
 	StoryVisualEffects effects)
 {
-	public Task ShowDialogueAsync(string speaker, string text, CancellationToken cancellationToken = default) =>
-		dialogue.ShowAsync(speaker, text, cancellationToken);
+	public Task ShowDialogueAsync(string speaker, string text, CancellationToken cancellationToken = default,
+		IReadingText? reading = null, string? speakerLabel = null, string? lineKey = null, string? subtitleLocale = null) =>
+		dialogue.ShowAsync(speaker, text, cancellationToken, reading, speakerLabel, lineKey, subtitleLocale);
 
 	public Task ShowIntertitleAsync(
 		string text,
@@ -56,13 +58,21 @@ internal sealed class StoryPresentationCoordinator(
 		CancellationToken cancellationToken = default) =>
 		ShowChoicesCoreAsync(speaker, prompt, options, style, true, cancellationToken);
 
+	internal Task<int?> ShowMusicChoicesAsync(string prompt, IReadOnlyList<string> tracks) =>
+		ShowChoicesCoreAsync(null, prompt, tracks, ChoiceStyle.Regular, true, default, music: true);
+
+	internal Task<int?> ShowStoryOptionsAsync(ChoiceContext choice, CancellationToken cancellationToken) =>
+		ShowChoicesCoreAsync(choice.PromptSpeaker, choice.PromptText,
+			choice.Options.Select(o => o.Text).ToArray(), choice.Style, choice.CancelIndex.HasValue,
+			cancellationToken, choice.Page);
+
 	private Task<int?> ShowChoicesCoreAsync(
 		string? speaker,
 		string prompt,
 		IReadOnlyList<string> options,
 		ChoiceStyle style,
 		bool allowCancel,
-		CancellationToken cancellationToken)
+		CancellationToken cancellationToken, IStoryOptionPage? page = null, bool music = false)
 	{
 		ArgumentNullException.ThrowIfNull(options);
 		if (options.Count == 0 && !allowCancel)
@@ -76,7 +86,7 @@ internal sealed class StoryPresentationCoordinator(
 		boldChoices.HidePanel();
 
 		var dialog = GetStoryChoicePanel(style);
-		return dialog.ShowAsync(speaker, prompt, options, allowCancel, cancellationToken);
+		return dialog.ShowAsync(speaker, prompt, options, allowCancel, cancellationToken, page, music);
 	}
 
 	private StoryChoicePanel GetStoryChoicePanel(ChoiceStyle style) => style switch

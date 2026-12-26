@@ -19,6 +19,9 @@ public partial class PlayTimeCoordinator : Node
 
 	public override void _Process(double delta)
 	{
+		if (_session is { PlayTimeService.IsRunning: true } current && !GetTree().Paused &&
+			current.Capabilities.PulseOwners.Count > 0)
+			current.ModState.AdvancePulses(current.Generation, delta);
 		var isTreePaused = GetTree().Paused;
 		if (isTreePaused != _wasTreePaused)
 		{

@@ -1,3 +1,4 @@
+using Game.Godot.Resources;
 using Godot;
 
 namespace Game.Godot.UI;
@@ -6,6 +7,7 @@ public partial class SelectHeadPanel : Control
 {
 	private readonly TaskCompletionSource<string> _completion = new();
 	private string _selectedHead = string.Empty;
+	internal PortraitSelection Selection { get; set; } = null!;
 	private VirtualGrid _headContainer = null!;
 	private TextureButton _ackButton = null!;
 
@@ -14,9 +16,12 @@ public partial class SelectHeadPanel : Control
 
 	public override void _Ready()
 	{
+		GetNode<Label>("%HintLabel").Text = Game.Display.Ui("panel.avatar");
 		_headContainer = GetNode<VirtualGrid>("%HeadContainer");
 		_ackButton = GetNode<TextureButton>("%AckButton");
+		_ackButton.Disabled = true;
 		_ackButton.Pressed += Submit;
+		Game.OnLanguageChanged(this, () => GetNode<Label>("%HintLabel").Text = Game.Display.Ui("panel.avatar"));
 		FillHeads();
 	}
 
@@ -45,8 +50,16 @@ public partial class SelectHeadPanel : Control
 
 	private void FillHeads()
 	{
-		_headContainer.SetItems(Game.Config.SelectablePortraitIds, CreateHeadSlot,
-			(slot, head, _) => slot.Setup(head, string.Equals(head, _selectedHead, StringComparison.Ordinal)));
+		bool initial = true;
+		_headContainer.SetItems(Selection.Choices, CreateHeadSlot, (slot, head, index) =>
+		{
+			slot.Setup(head, Selection.Load(head), head == _selectedHead, Selection.Local);
+			if (initial && index == 0 && slot.IsVisibleInTree())
+			{
+				initial = false;
+				slot.GrabFocus();
+			}
+		});
 	}
 
 	private SelectHeadSlot CreateHeadSlot()
@@ -62,12 +75,20 @@ public partial class SelectHeadPanel : Control
 
 	private void SelectHead(string head)
 	{
+		if (!Selection.IsCurrent || IsQueuedForDeletion()) return;
 		_selectedHead = head;
+		_ackButton.Disabled = false;
 		_headContainer.RefreshItems();
 	}
 
 	private void Submit()
 	{
+		if (!Selection.IsCurrent || !IsInsideTree() || IsQueuedForDeletion())
+		{
+			_completion.TrySetCanceled();
+			if (IsInsideTree()) QueueFree();
+			return;
+		}
 		if (string.IsNullOrWhiteSpace(_selectedHead))
 		{
 			return;

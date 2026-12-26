@@ -46,7 +46,7 @@ public partial class QuickSaveCoordinator : Node
 		if (!Game.Session.Execution.CanSave) return;
 		if (Game.State.Adventure.NoRegret)
 		{
-			UIRoot.Instance.ShowToast("无悔周目只允许自动存档", ToastTone.Error);
+			UIRoot.Instance.ShowToast(Game.Ui["code.quicksavecoordinator_0001"], ToastTone.Error);
 			return;
 		}
 
@@ -54,7 +54,7 @@ public partial class QuickSaveCoordinator : Node
 		{
 			_saveStore.SaveCurrentSession(LocalSaveId.Quick);
 			Game.Audio.PlaySfx("音效.装备");
-			UIRoot.Instance.ShowToast("已写入快速存档");
+			UIRoot.Instance.ShowToast(Game.Ui["code.quicksavecoordinator_0002"]);
 		}
 		catch (Exception exception)
 		{
@@ -66,11 +66,18 @@ public partial class QuickSaveCoordinator : Node
 	{
 		try
 		{
-			if (!_saveStore.TryLoad(LocalSaveId.Quick, out var envelope, out _) || envelope is null)
+			if (!_saveStore.TryLoad(LocalSaveId.Quick, out var envelope, out var reason) || envelope is null)
 			{
+				if (reason == LocalSaveReadFailureReason.PrimaryGameMismatch)
+					UIRoot.Instance.ShowSuggestion(Game.Ui["save.foreign"]);
 				return;
 			}
 
+			if (Application.Mods.SavePolicy.RequiresUpgrade(Game.ActiveModLoadout, envelope.Mods))
+			{
+				UIRoot.Instance.ShowSuggestion(Game.Ui["save.upgrade_menu"]);
+				return;
+			}
 			var owner = Game.CaptureOwner();
 			if (!await SaveLoadWarningCoordinator.ConfirmAsync(envelope) || !owner.IsAlive(this) || !CanUseQuickSaveOrLoad())
 			{
@@ -79,7 +86,7 @@ public partial class QuickSaveCoordinator : Node
 
 			GameFlow.LoadSave(envelope.SaveGame);
 			Game.Audio.PlaySfx("音效.装备");
-			UIRoot.Instance.ShowToast("已读取快速存档");
+			UIRoot.Instance.ShowToast(Game.Ui["code.quicksavecoordinator_0004"]);
 		}
 		catch (Exception exception)
 		{

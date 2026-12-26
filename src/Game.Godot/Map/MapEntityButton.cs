@@ -17,6 +17,7 @@ public partial class MapEntityButton : Button
 	private AutoFitRichTextLabel _nameLabel = null!;
 	private TextureRect _notice = null!;
 	private MapObjectState? _location;
+	private Func<bool>? _press;
 
 	public event Action<
 		MapObjectState,
@@ -27,6 +28,14 @@ public partial class MapEntityButton : Button
 		_avatar = GetNode<TextureRect>("%Avatar");
 		_nameLabel = GetNode<AutoFitRichTextLabel>("%NameLabel");
 		_notice = GetNode<TextureRect>("%Notice");
+		Game.OnLanguageChanged(this, Refresh);
+		ButtonDown += () =>
+		{
+			var current = JianghuBook.Capture(this);
+			var location = _location;
+			var bounds = GetGlobalRect();
+			_press = () => current() && ReferenceEquals(_location, location) && GetGlobalRect() == bounds;
+		};
 		Pressed += OnPressed;
 		Refresh();
 	}
@@ -40,7 +49,7 @@ public partial class MapEntityButton : Button
 		_location is { } location ? MapEntityPresentation.BuildTooltipText(location) : string.Empty;
 
 	public Control? CreateTooltipView(string text) =>
-		string.IsNullOrWhiteSpace(text) ? null : MapEntityTooltip.Create(TooltipScene, text);
+		string.IsNullOrWhiteSpace(text) ? null : MapEntityTooltip.Create(TooltipScene, text, _location);
 
 	public void Setup(MapObjectState location)
 	{
@@ -65,7 +74,9 @@ public partial class MapEntityButton : Button
 
 	private void OnPressed()
 	{
-		Activate();
+		var press = _press;
+		_press = null;
+		if (press?.Invoke() != false) Activate();
 	}
 
 	public void Activate()

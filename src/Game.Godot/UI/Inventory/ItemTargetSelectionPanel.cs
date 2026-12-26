@@ -20,14 +20,39 @@ public partial class ItemTargetSelectionPanel : JyPanel
 	private InventoryEntry? _entry;
 	private IDisposable? _saveLoadedSubscription;
 	private bool _isUsing;
+	private int _generation;
+	private long _revision;
 
 	public override void _Ready()
 	{
 		base._Ready();
+		GetNode<Label>("ContentRoot/TitleLabel").Text = Game.Display.Ui("panel.target");
+		GetNode<Label>("ContentRoot/ItemUseRow/QuantityLabel").Text = Game.Display.Ui("panel.amount");
 		_gridContainer = GetNode<VirtualGrid>("%VirtualGrid");
 		_itemLabel = GetNode<Label>("%ItemLabel");
 		_hintLabel = GetNode<Label>("%HintLabel");
 		_quantityInput = GetNode<SpinBox>("%QuantityInput");
+		var title = GetNode<Label>("ContentRoot/TitleLabel");
+		JianghuBook.LabelStyle(title, true);
+		JianghuBook.LabelStyle(_itemLabel);
+		JianghuBook.LabelStyle(_hintLabel);
+		JianghuBook.LabelStyle(GetNode<Label>("ContentRoot/ItemUseRow/QuantityLabel"));
+		_itemLabel.ClipText = true;
+		_itemLabel.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+		_itemLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+		JianghuBook.Place(title, 670, 133, 580, 70);
+		JianghuBook.Place(GetNode<Control>("ContentRoot/ItemUseRow"), 423, 212, 1050, 62);
+		JianghuBook.Place(_gridContainer.GetParent<ScrollContainer>(), 254, 301, 1392, 534);
+		JianghuBook.Place(_hintLabel, 230, 854, 1460, 83);
+		JianghuBook.Open(this, "recipient", Presentation.Reading.VisualArea.Item);
+		Game.OnLanguageChanged(this, () =>
+		{
+			title.Text = Game.Display.Ui("panel.target");
+			GetNode<Label>("ContentRoot/ItemUseRow/QuantityLabel").Text = Game.Display.Ui("panel.amount");
+			var quantity = _quantityInput.Value;
+			Refresh();
+			_quantityInput.Value = quantity;
+		});
 		_saveLoadedSubscription = Game.Session.Events.Subscribe<SaveLoadedEvent>(_ => QueueFree());
 		Refresh();
 	}
@@ -42,6 +67,8 @@ public partial class ItemTargetSelectionPanel : JyPanel
 	public void Configure(InventoryEntry entry)
 	{
 		ArgumentNullException.ThrowIfNull(entry);
+		_generation++;
+		_revision = entry.Revision;
 		_entry = entry;
 		Refresh();
 	}
@@ -54,7 +81,9 @@ public partial class ItemTargetSelectionPanel : JyPanel
 		}
 
 		var analysis = Game.ItemUseService.Analyze(_entry);
-		_itemLabel.Text = _entry.Definition.Name;
+		_itemLabel.Text = Game.Display.Name(_entry.Definition) +
+			(_entry is EquipmentInstanceInventoryEntry ? $"   ◇ {_entry.EntryNumber}" : "");
+		_itemLabel.TooltipText = _itemLabel.Text;
 		_hintLabel.Text = analysis.Message;
 		var maxQuantity = Game.ItemUseService.GetMaxUseQuantity(_entry);
 		_quantityInput.MaxValue = Math.Max(1, maxQuantity);
@@ -90,6 +119,12 @@ public partial class ItemTargetSelectionPanel : JyPanel
 			return;
 		}
 
+		if (!Game.State.Inventory.ContainsEntry(_entry) || _entry.Revision != _revision)
+		{
+			QueueFree();
+			UIRoot.Instance.ShowSuggestion(Game.Ui["book.stale"]);
+			return;
+		}
 		_isUsing = true;
 		var entry = _entry;
 		var owner = Game.CaptureOwner();
@@ -105,7 +140,7 @@ public partial class ItemTargetSelectionPanel : JyPanel
 		catch (Exception exception)
 		{
 			Game.Logger.Error("Using inventory item failed.", exception);
-			if (owner.IsCurrent) UIRoot.Instance.ShowSuggestion(exception.Message);
+			if (owner.IsCurrent) UIRoot.Instance.ShowSuggestion(Game.Display.Ui("panel.unexpected"));
 		}
 		finally
 		{
@@ -121,6 +156,11 @@ public partial class ItemTargetSelectionPanel : JyPanel
 			if (!owner.IsAlive(this) || !Game.State.Party.TryGetMember(characterId, out var character)) return;
 			_quantityInput.Apply();
 			var quantity = (int)_quantityInput.Value;
+			var current = JianghuBook.Capture(this);
+			int generation = _generation;
+			bool Valid() => current() && _generation == generation && ReferenceEquals(_entry, entry) &&
+				quantity == _quantityInput.Value && Game.State.Inventory.ContainsEntry(entry) && entry.Revision == _revision &&
+				Game.State.Party.TryGetMember(characterId, out var member) && ReferenceEquals(member, character);
 			var candidate = Game.ItemUseService.AnalyzeTarget(entry, character);
 			if (!candidate.CanUse)
 			{
@@ -130,7 +170,7 @@ public partial class ItemTargetSelectionPanel : JyPanel
 
 			if (entry.Definition.UseEffects is [ForgetSkillItemUseEffectDefinition])
 			{
-				await ChooseSkillAsync(owner, entry, character);
+				await ChooseSkillAsync(owner, entry, character, Valid);
 				return;
 			}
 
@@ -138,10 +178,10 @@ public partial class ItemTargetSelectionPanel : JyPanel
 			if (candidate.RequiresConfirmation)
 			{
 				var skippedEffectLines = candidate.SkippedEffects
-					.Select(effect => ItemUseEffectFormatter.FormatCn(effect, Game.ContentRepository)
+					.Select(effect => ItemUseEffectFormatter.FormatCn(effect, Game.ContentRepository, Game.Display)
 						.Replace('\n', ' '));
-				var confirmationText =
-					$"以下效果不会生效：\n{string.Join("\n", skippedEffectLines.Select(line => $"• {line}"))}\n\n仍要使用【{entry.Definition.Name}】×{quantity}吗？";
+				var skipped = string.Join("\n", skippedEffectLines.Select(line => $"• {line}"));
+				var confirmationText = Game.Display.Ui("bag.partial", skipped, Game.Display.Name(entry.Definition), quantity);
 				acceptPartialEffects = await UIRoot.Instance.ShowConfirmAsync(
 					confirmationText,
 					ConfirmDialogTone.Warning);
@@ -151,8 +191,10 @@ public partial class ItemTargetSelectionPanel : JyPanel
 				}
 			}
 
-			if (!owner.IsAlive(this))
+			if (!Valid() || acceptPartialEffects &&
+				!candidate.SkippedEffects.SequenceEqual(Game.ItemUseService.AnalyzeTarget(entry, character).SkippedEffects))
 			{
+				if (owner.IsAlive(this)) UIRoot.Instance.ShowSuggestion(Game.Ui["book.stale"]);
 				return;
 			}
 
@@ -192,14 +234,14 @@ public partial class ItemTargetSelectionPanel : JyPanel
 		}
 	}
 
-	private async Task ChooseSkillAsync(Game.StateOwner owner, InventoryEntry entry, CharacterInstance character)
+	private async Task ChooseSkillAsync(Game.StateOwner owner, InventoryEntry entry, CharacterInstance character, Func<bool> current)
 	{
 		var skills = Game.CharacterService.GetForgettableSkills(character).ToArray();
 		var options = skills.Select(skill => skill switch
 		{
-			SpecialSkillInstance => $"特技　{skill.Name}",
-			InternalSkillInstance => $"内功　{skill.Name}（{skill.Level}级）",
-			_ => $"外功　{skill.Name}（{skill.Level}级）",
+			SpecialSkillInstance => Game.Display.Ui("hero.special_choice", Game.Display.Name(skill)),
+			InternalSkillInstance => Game.Display.Ui("hero.internal_choice", Game.Display.Name(skill), skill.Level),
+			_ => Game.Display.Ui("hero.external_choice", Game.Display.Name(skill), skill.Level),
 		}).ToArray();
 		// 与剧情选项同属 ModalLayer，选择时让出输入和显示层。
 		Hide();
@@ -207,13 +249,19 @@ public partial class ItemTargetSelectionPanel : JyPanel
 		try
 		{
 			index = await UIRoot.Instance.ShowCancelableChoicesAsync(
-				null, $"【{character.Name}】要遗忘哪项技能？选中后消耗一本【{entry.Definition.Name}】。", options);
+				null, Game.Display.Ui("hero.choose_forget", Game.Display.Name(character), Game.Display.Name(entry.Definition)), options);
 		}
 		finally
 		{
 			if (owner.IsAlive(this)) Show();
 		}
 		if (!owner.IsAlive(this) || index is not int selected) return;
+		if (!current() || (uint)selected >= skills.Length ||
+			!Game.CharacterService.GetForgettableSkills(character).Any(s => ReferenceEquals(skills[selected], s)))
+		{
+			UIRoot.Instance.ShowSuggestion(Game.Ui["book.stale"]);
+			return;
+		}
 		var forgotten = Game.ItemUseService.UseForgetSkillItem(entry, skills[selected]);
 		if (!owner.IsAlive(this)) return;
 		if (!forgotten.Success)

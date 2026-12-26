@@ -76,7 +76,7 @@ public abstract class BattleFlowState : IBattleFlowState
 		switch (intent)
 		{
 			case BattleUiIntent.ToggleAutoBattle:
-				machine.Context.ToggleAutoBattle();
+				machine.ToggleControl();
 				break;
 			case BattleUiIntent.Surrender:
 				machine.Context.RequestSurrender();
@@ -89,7 +89,7 @@ public abstract class BattleFlowState : IBattleFlowState
 		new HashSet<BattleFlowStateKind>(kinds);
 }
 
-public sealed class BattleFlowStateMachine
+public sealed partial class BattleFlowStateMachine
 {
 	private TaskCompletionSource? _intentTail;
 	private IBattleFlowState? _current;
@@ -112,13 +112,19 @@ public sealed class BattleFlowStateMachine
 	public Task DispatchAsync(BattleUiIntent intent)
 	{
 		ArgumentNullException.ThrowIfNull(intent);
+		if (!Active || IsBattleEnded || Context.IsSurrenderRequested ||
+			Context.State is { AcceptsCommands: false }) return Task.CompletedTask;
 		if (intent is BattleUiIntent.ToggleAutoBattle or BattleUiIntent.Surrender)
 		{
 			return DispatchGlobalAsync(intent);
 		}
 
 		var dispatchedStateVersion = _stateVersion;
-		return SerializeAsync(() => _current is not null && dispatchedStateVersion == _stateVersion
+		var action = Context.State?.CurrentAction;
+		var revision = _controlRevision;
+		return SerializeAsync(() => Active && _current is not null && dispatchedStateVersion == _stateVersion &&
+			revision == _controlRevision && ReferenceEquals(action, Context.State?.CurrentAction) &&
+			Context.State is not { AcceptsCommands: false }
 			? _current.HandleAsync(this, intent)
 			: Task.CompletedTask);
 	}
@@ -126,6 +132,7 @@ public sealed class BattleFlowStateMachine
 	public async Task TransitionAsync(IBattleFlowState next)
 	{
 		ArgumentNullException.ThrowIfNull(next);
+		if (!Active) return;
 		var current = Current;
 		if (!current.AllowedTransitions.Contains(next.Kind))
 		{
@@ -134,6 +141,7 @@ public sealed class BattleFlowStateMachine
 		}
 
 		await current.ExitAsync(this);
+		if (!Active || !ReferenceEquals(current, _current)) return;
 		_current = next;
 		_stateVersion++;
 		await next.EnterAsync(this);
@@ -182,7 +190,8 @@ public sealed class BattleFlowStateMachine
 
 	private async Task ResumeAfterGlobalIntentAsync()
 	{
-		if (_current is null || IsBattleEnded || IsPresentingAction)
+		if (!Active || _current is null || IsBattleEnded || IsPresentingAction ||
+			Context.State is { AcceptsCommands: false, Decision: null })
 		{
 			return;
 		}
@@ -193,27 +202,13 @@ public sealed class BattleFlowStateMachine
 			return;
 		}
 
-		if (Context.IsAutoBattleEnabled &&
-			_current.Kind is BattleFlowStateKind.SelectingMove or BattleFlowStateKind.UnitActing or
-				BattleFlowStateKind.SelectingSkillTarget or BattleFlowStateKind.SelectingItemTarget)
-		{
-			var waitingState = new WaitingTimelineState();
-			if (Context.ActingUnit is { } actingUnit)
-			{
-				await TransitionAsync(PresentingActionState.RollbackMove(
-					actingUnit,
-					waitingState,
-					waitingState));
-			}
-			else
-			{
-				await TransitionAsync(waitingState);
-			}
-		}
+		if (_current is InteractiveBattleFlowState && Context.ActingUnit is { } actingUnit && !IsManual(actingUnit))
+			await TakeOverAsync(actingUnit);
 	}
 
 	private async Task SetInitialStateAsync(IBattleFlowState state)
 	{
+		if (!Active) return;
 		_current = state;
 		_stateVersion++;
 		await state.EnterAsync(this);

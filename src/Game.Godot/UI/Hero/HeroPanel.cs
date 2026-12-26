@@ -31,7 +31,23 @@ public partial class HeroPanel : JyPanel
 	public override void _Ready()
 	{
 		base._Ready();
-
+		void Localize()
+		{
+			GetNode<Label>("ContentRoot/TabButtonRow/AdventureTabButton/Label").Text = Game.Display.Ui("panel.adventure");
+			GetNode<Label>("ContentRoot/TabButtonRow/AchievementTabButton/Label").Text = Game.Display.Ui("panel.achievement");
+			GetNode<Label>("ContentRoot/TabButtonRow/MasteryTabButton/Label").Text = Game.Display.Ui("panel.mastery");
+			GetNode<Label>("ContentRoot/HeroTabContainer/AchievementTab/Label").Text = Game.Display.Ui("panel.achievement_hint");
+			GetNode<CheckBox>("%PreviewCheckBox").Text = Game.Display.Ui("panel.preview");
+			GetNode<Label>("ContentRoot/HeroTabContainer/MasteryTab/Label").Text = Game.Display.Ui("panel.mastery_hint");
+			GetNode<CheckBox>("%MasteryPreviewHardMaxCheckBox").Text = Game.Display.Ui("panel.preview");
+			GetNode<Label>("ContentRoot/HeroTabContainer/MasteryTab/HBoxContainer/AllButton/Label").Text = Game.Display.Ui("bag.all");
+			GetNode<Label>("ContentRoot/HeroTabContainer/MasteryTab/HBoxContainer/QuanzhangButton/Label").Text = Game.Display.Ui("stat.quanzhang");
+			GetNode<Label>("ContentRoot/HeroTabContainer/MasteryTab/HBoxContainer/JianfaButton/Label").Text = Game.Display.Ui("stat.jianfa");
+			GetNode<Label>("ContentRoot/HeroTabContainer/MasteryTab/HBoxContainer/DaofaButton/Label").Text = Game.Display.Ui("stat.daofa");
+			GetNode<Label>("ContentRoot/HeroTabContainer/MasteryTab/HBoxContainer/QimenButton/Label").Text = Game.Display.Ui("stat.qimen");
+			GetNode<Label>("ContentRoot/HeroTabContainer/MasteryTab/HBoxContainer/NeigongButton/Label").Text = Game.Display.Ui("effect.internal");
+		}
+		Localize();
 		_heroTabContainer = GetNode<TabContainer>("%HeroTabContainer");
 		_adventureTabButton = GetNode<JyButton>("%AdventureTabButton");
 		_achievementTabButton = GetNode<JyButton>("%AchievementTabButton");
@@ -55,6 +71,41 @@ public partial class HeroPanel : JyPanel
 		_subscriptions.Add(Game.Session.Events.Subscribe<AdventureStateChangedEvent>(OnAdventureStateChanged));
 		_subscriptions.Add(Game.Session.Events.Subscribe<SaveLoadedEvent>(OnSaveLoaded));
 
+		_heroTabContainer.Theme = null;
+		_heroTabContainer.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
+		var stats = _heroTabContainer.GetNode<PanelContainer>("AdventureTab/ScrollContainer/AdventureContentCenter/AdventureSurface");
+		var surface = new StyleBoxFlat { BgColor = new Color("203B3A"), BorderColor = new Color("987547") };
+		surface.SetBorderWidthAll(2);
+		surface.SetContentMarginAll(22);
+		stats.AddThemeStyleboxOverride("panel", surface);
+		JianghuBook.LabelStyle(_completionLabel);
+		foreach (var key in new[] { "AchievementTab", "MasteryTab" })
+		{
+			var hint = _heroTabContainer.GetNode<Label>(key + "/Label");
+			JianghuBook.LabelStyle(hint);
+			hint.AddThemeFontSizeOverride("font_size", 27);
+		}
+		JianghuBook.Open(this, "hero", Presentation.Reading.VisualArea.Character);
+		var row = GetNode<Control>("ContentRoot/TabButtonRow");
+		row.Size = new(1220,112);
+		row.Position = new(240,135);
+		foreach (var tab in new[] { _adventureTabButton, _achievementTabButton, _masteryTabButton })
+		{
+			tab.TextureNormal = (row.GetThemeStylebox("normal", "Button") as StyleBoxTexture)?.Texture ?? tab.TextureNormal;
+			tab.IgnoreTextureSize = true;
+			tab.StretchMode = TextureButton.StretchModeEnum.Scale;
+			var label = tab.GetNode<Label>("Label");
+			JianghuBook.LabelStyle(label, true);
+			label.AddThemeColorOverride("font_color", new Color("FFE9BC"));
+		}
+		Game.OnLanguageChanged(this, () =>
+		{
+			Localize();
+			RenderAdventure();
+			RenderProfileStats();
+			RenderAchievements();
+			if (_isMasteryViewInitialized) _masteryView.Render();
+		});
 		Game.PlayTimeService.Checkpoint();
 		RenderAdventure();
 		RenderProfileStats();
@@ -116,24 +167,24 @@ public partial class HeroPanel : JyPanel
 	{
 		var adventure = Game.State.Adventure;
 		var noRegretTag = adventure.NoRegret
-			? " [color=#c58aa7]【无悔】[/color]"
+			? $" [color=#c58aa7]【{Game.Display.Ui("hero.no_regret")}】[/color]"
 			: string.Empty;
 		var builder = new StringBuilder(
-			"[center][font_size=34][color=#f0ebe3]本周目历练[/color][/font_size]\n[table=5]");
-		AppendAdventureStat(builder, "门派", ResolveSectName(), "#fbf8f1");
-		AppendAdventureStat(builder, "道德", adventure.Morality.ToString(CultureInfo.InvariantCulture), "#fbf8f1");
+			$"[center][font_size=34][color=#f0ebe3]{Game.Display.Ui("hero.adventure")}[/color][/font_size]\n[table=5]");
+		AppendAdventureStat(builder, Game.Display.Ui("hero.sect"), ResolveSectName(), "#fbf8f1");
+		AppendAdventureStat(builder, Game.Display.Ui("hero.morality"), adventure.Morality.ToString(CultureInfo.InvariantCulture), "#fbf8f1");
 		AppendAdventureStat(
 			builder,
-			"难度",
-			GameDifficultyFormatter.FormatNameCn(adventure.Difficulty) + noRegretTag,
+			Game.Display.Ui("hero.difficulty"),
+			GameDifficultyFormatter.FormatNameCn(adventure.Difficulty, Game.Display) + noRegretTag,
 			"#d86b62");
-		AppendAdventureStat(builder, "周目", adventure.Round.ToString(CultureInfo.InvariantCulture), "#fbf8f1");
+		AppendAdventureStat(builder, Game.Display.Ui("hero.round"), adventure.Round.ToString(CultureInfo.InvariantCulture), "#fbf8f1");
 		AppendAdventureStat(
 			builder,
-			"血内上限",
+			Game.Display.Ui("hero.max_hp_mp"),
 			Game.CharacterResourceLimitPolicy.GetMaxHpMp().ToString(CultureInfo.InvariantCulture),
 			"#fbf8f1");
-		builder.Append("[/table]\n[font_size=32][color=#f0ebe3]人物好感[/color][/font_size]\n");
+		builder.Append($"[/table]\n[font_size=32][color=#f0ebe3]{Game.Display.Ui("hero.favor")}[/color][/font_size]\n");
 		AppendFavorabilityGrid(builder);
 		builder.Append("[/center]");
 		_adventurePageSubtitle.Text = builder.ToString();
@@ -143,13 +194,13 @@ public partial class HeroPanel : JyPanel
 	{
 		var profile = Game.Profile;
 		var builder = new StringBuilder(
-			"[center][font_size=34][color=#f0ebe3]生涯留痕[/color][/font_size]\n[table=3]");
-		AppendProfileStat(builder, "死亡次数", profile.DeathCount.ToString(CultureInfo.InvariantCulture), "#d86b62");
-		AppendProfileStat(builder, "存档次数", profile.SaveCount.ToString(CultureInfo.InvariantCulture), "#fbf8f1");
-		AppendProfileStat(builder, "击杀数量", profile.KillCount.ToString(CultureInfo.InvariantCulture), "#fbf8f1");
-		AppendProfileStat(builder, "通关次数", profile.CompletionCount.ToString(CultureInfo.InvariantCulture), "#fbf8f1");
-		AppendProfileStat(builder, "最高周目", profile.HighestRound.ToString(CultureInfo.InvariantCulture), "#fbf8f1");
-		AppendProfileStat(builder, "总游玩时间", PlayTimeFormatter.FormatHoursAndMinutes(profile.TotalPlayTimeSeconds), "#fbf8f1");
+			$"[center][font_size=34][color=#f0ebe3]{Game.Display.Ui("hero.career")}[/color][/font_size]\n[table=3]");
+		AppendProfileStat(builder, Game.Display.Ui("hero.death_count"), profile.DeathCount.ToString(CultureInfo.InvariantCulture), "#d86b62");
+		AppendProfileStat(builder, Game.Display.Ui("hero.save_count"), profile.SaveCount.ToString(CultureInfo.InvariantCulture), "#fbf8f1");
+		AppendProfileStat(builder, Game.Display.Ui("hero.kill_count"), profile.KillCount.ToString(CultureInfo.InvariantCulture), "#fbf8f1");
+		AppendProfileStat(builder, Game.Display.Ui("hero.win_count"), profile.CompletionCount.ToString(CultureInfo.InvariantCulture), "#fbf8f1");
+		AppendProfileStat(builder, Game.Display.Ui("hero.max_round"), profile.HighestRound.ToString(CultureInfo.InvariantCulture), "#fbf8f1");
+		AppendProfileStat(builder, Game.Display.Ui("hero.play_time"), PlayTimeFormatter.FormatHoursAndMinutes(profile.TotalPlayTimeSeconds, Game.Display), "#fbf8f1");
 		builder.Append("[/table][/center]");
 		_profileStatsLabel.Text = builder.ToString();
 	}
@@ -181,10 +232,11 @@ public partial class HeroPanel : JyPanel
 		var favorabilityViews = HeroFavorabilityPresenter.Build(
 			Game.State.Adventure,
 			Game.State.Party,
-			Game.ContentRepository);
+			Game.ContentRepository,
+			Game.Display);
 		if (favorabilityViews.Count == 0)
 		{
-			builder.Append("[font_size=32][color=#bbb5ab]暂无[/color][/font_size]");
+			builder.Append($"[font_size=32][color=#bbb5ab]{Game.Display.Ui("hero.empty")}[/color][/font_size]");
 			return;
 		}
 
@@ -204,7 +256,7 @@ public partial class HeroPanel : JyPanel
 	{
 		var achievements = Game.ContentRepository.GetResourcesByGroup(AchievementGroup);
 		_completionLabel.Text = BuildCompletionText(achievements);
-		_achievementLabel.Text = BuildAchievementsText(achievements, _previewCheckBox.ButtonPressed);
+		_achievementLabel.Text = JianghuBook.Ink(BuildAchievementsText(achievements, _previewCheckBox.ButtonPressed));
 	}
 
 	private HeroSkillMasteryView CreateMasteryView() =>
@@ -235,14 +287,14 @@ public partial class HeroPanel : JyPanel
 		{
 			var achievement = achievements[index];
 			var title = GetAchievementTitle(achievement);
-			var description = achievement.Value.Trim();
+			var description = Game.Display.Resource(achievement).Trim();
 			var isUnlocked = Game.Profile.IsAchievementUnlocked(title);
 			var color = isUnlocked ? "green" : "red";
 
 			builder.Append("[color=");
 			builder.Append(color);
 			builder.Append(']');
-			builder.Append(title);
+			builder.Append(Game.Display.Read(achievement, "displayName", title));
 			if (isUnlocked || isPreviewEnabled)
 			{
 				if (!string.IsNullOrWhiteSpace(description))
@@ -253,7 +305,7 @@ public partial class HeroPanel : JyPanel
 			}
 			else
 			{
-				builder.Append(": 尚未解锁");
+				builder.Append(Game.Display.Ui("hero.locked"));
 			}
 			builder.Append("[/color]");
 
@@ -270,12 +322,12 @@ public partial class HeroPanel : JyPanel
 	{
 		if (achievements.Count == 0)
 		{
-			return "完成度：0.00%";
+			return Game.Display.Ui("hero.completion", "0.00");
 		}
 
 		var unlockedCount = achievements.Count(achievement => Game.Profile.IsAchievementUnlocked(GetAchievementTitle(achievement)));
 		var completionRate = unlockedCount * 100d / achievements.Count;
-		return $"完成度：{completionRate.ToString("0.00", CultureInfo.InvariantCulture)}%";
+		return Game.Display.Ui("hero.completion", completionRate.ToString("0.00", CultureInfo.InvariantCulture));
 	}
 
 	private static string ResolveSectName()
@@ -283,12 +335,12 @@ public partial class HeroPanel : JyPanel
 		var sectId = Game.State.Adventure.SectId;
 		if (string.IsNullOrWhiteSpace(sectId))
 		{
-			return "无门派";
+			return Game.Display.Ui("hero.no_sect");
 		}
 
 		if (Game.ContentRepository.TryGetSect(sectId, out var sect))
 		{
-			return sect.Name;
+			return Game.Display.Name(sect);
 		}
 
 		Game.Logger.Warning($"Hero panel sect definition is missing: {sectId}");

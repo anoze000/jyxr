@@ -15,6 +15,8 @@ public partial class ItemTagBar : HFlowContainer
     public event Action? SelectionChanged;
     public string? SelectedTagId => _filter.SelectedTagId;
 
+    public override void _Ready() => Game.OnLanguageChanged(this, RefreshButtons);
+
     public void SetItems(IEnumerable<ItemDefinition> items, ItemType? itemType)
     {
         var previousType = _filter.ItemType;
@@ -49,10 +51,10 @@ public partial class ItemTagBar : HFlowContainer
             return;
         }
 
-        AddButton(null, "全部");
+        AddButton(null, Game.Display.Ui("bag.all"));
         foreach (var tag in _filter.AvailableTags)
         {
-            AddButton(tag.Id, tag.Name);
+            AddButton(tag.Id, Game.Display.Name(tag));
         }
     }
 

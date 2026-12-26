@@ -27,6 +27,9 @@ public partial class LightnessTrainingScreen : Control
 
 	public override void _Ready()
 	{
+		GetNode<Label>("Header/TitleLabel").Text = Game.Display.Ui("panel.agility");
+		GetNode<Label>("%HintLabel").Text = Game.Display.Ui("panel.agility_hint");
+		GetNode<Button>("%StartButton").Text = Game.Display.Ui("panel.start");
 		GetNode<TextureRect>("%Background").Texture = AssetResolver.LoadTexture("地图.客栈");
 		_playArea = GetNode<Control>("%PlayArea");
 		_hero = GetNode<TextureRect>("%Hero");
@@ -39,6 +42,15 @@ public partial class LightnessTrainingScreen : Control
 		_obstacles.Add(CreateObstacle("%SouthObstacle", SouthPortraitId));
 		_obstacles.Add(CreateObstacle("%WestObstacle", WestPortraitId));
 		_obstacles.Add(CreateObstacle("%NorthObstacle", NorthPortraitId));
+		JianghuTheme.Training(this, "lightness");
+		JianghuTheme.Field(_startButton, "lightness");
+		Game.OnLanguageChanged(this, () =>
+		{
+			GetNode<Label>("Header/TitleLabel").Text = Game.Display.Ui("panel.agility");
+			_hintLabel.Text = Game.Display.Ui(_isRunning ? "training.hint" : "panel.agility_hint");
+			_startButton.Text = Game.Display.Ui("panel.start");
+			RefreshTimeLabel();
+		});
 		_startButton.Pressed += StartTraining;
 		CallDeferred(MethodName.ResetPositions);
 		RefreshTimeLabel();
@@ -76,8 +88,8 @@ public partial class LightnessTrainingScreen : Control
 
 		switch (@event)
 		{
-			case InputEventMouseMotion:
-				MoveHeroTo(GetGlobalMousePosition());
+			case InputEventMouseMotion motion:
+				MoveHeroTo(motion.GlobalPosition);
 				break;
 			case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } mouseButton:
 				MoveHeroTo(mouseButton.GlobalPosition);
@@ -133,7 +145,7 @@ public partial class LightnessTrainingScreen : Control
 		_elapsedSeconds = 0d;
 		_speedUpElapsedSeconds = 0d;
 		_startButton.Hide();
-		_hintLabel.Text = "拖动头像，躲开四方来客。";
+		_hintLabel.Text = Game.Display.Ui("training.hint");
 		MoveHeroTo(GetGlobalMousePosition());
 	}
 
@@ -208,7 +220,7 @@ public partial class LightnessTrainingScreen : Control
 	private void RefreshTimeLabel()
 	{
 		var seconds = Math.Max(0, (int)Math.Floor(_elapsedSeconds));
-		_timeLabel.Text = $"坚持时间：{seconds} 秒";
+		_timeLabel.Text = Game.Display.Ui("training.survival", seconds);
 	}
 
 	private Vector2 ClampCenterToPlayArea(Vector2 center, Vector2 size)

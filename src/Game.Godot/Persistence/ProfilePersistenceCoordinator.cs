@@ -17,27 +17,38 @@ public partial class ProfilePersistenceCoordinator : Node
 
     public override void _Ready() => ProcessMode = ProcessModeEnum.Always;
 
-    public void Bind(GameSession session, LocalProfileStore store, UserSettingsService settings)
+    public void Bind(GameSession session, LocalProfileStore store, UserSettingsService settings, string snapshot)
     {
         _session = session;
         _settings = settings;
         _store = store;
-        _savedSnapshot = Snapshot();
+        _savedSnapshot = snapshot;
         _lastCheckpoint = TimeProvider.System.GetTimestamp();
     }
 
     public void FlushNow()
     {
-        TryPersist(() =>
-        {
-            if (_session is null) return;
-            _session.PlayTimeService.Checkpoint();
-            var snapshot = Snapshot();
-            if (snapshot == _savedSnapshot) return;
-            _store!.Save(snapshot);
-            _savedSnapshot = snapshot;
-        });
+        TryPersist(FlushProfile);
         TryPersist(() => _settings?.Flush());
+    }
+
+    // A failed write must stop a switch: this coordinator is the only owner of pending edits.
+    internal void FlushBeforeSwitch()
+    {
+        if (_session?.Payments.Pending == true)
+            throw new InvalidOperationException("请等待结算结束再切换 MOD。");
+        FlushProfile();
+        _settings?.Flush();
+    }
+
+    private void FlushProfile()
+    {
+        if (_session is null || _session.Payments.Pending) return;
+        _session.PlayTimeService.Checkpoint();
+        var snapshot = Snapshot(_session);
+        if (snapshot == _savedSnapshot) return;
+        _store!.Save(snapshot);
+        _savedSnapshot = snapshot;
     }
 
     public override void _Process(double delta)
@@ -57,7 +68,7 @@ public partial class ProfilePersistenceCoordinator : Node
         FlushNow();
     }
 
-    private string Snapshot() => JsonSerializer.Serialize(GameProfileRecord.Create(_session!.Profile), GameJson.Default);
+    internal static string Snapshot(GameSession session) => JsonSerializer.Serialize(GameProfileRecord.Create(session.Profile), GameJson.Default);
 
     private static void TryPersist(Action action)
     {

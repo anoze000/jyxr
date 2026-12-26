@@ -7,8 +7,27 @@ namespace Game.Core.Abstractions;
 
 public interface IContentRepository
 {
+    ReadingConditionCatalog ReadingConditions => ReadingConditionCatalog.Empty;
+    ReadingTextCatalog ReadingTexts => ReadingTextCatalog.Empty;
+    TaskReminderCatalog TaskReminders => TaskReminderCatalog.Empty;
+    EncounterCatalog Encounters => EncounterCatalog.Empty;
+    StoryPreviewCatalog StoryPreviews => StoryPreviewCatalog.Empty;
+    StoryOptionCatalog StoryOptions => StoryOptionCatalog.Empty;
+    ReadingDocumentCatalog ReadingDocuments => ReadingDocumentCatalog.Empty;
+    ReadingButtonCatalog ReadingButtons => ReadingButtonCatalog.Empty;
+    RuleTextCatalog Texts => RuleTextCatalog.Empty;
+    ILanguageCatalog? Languages => null;
+    DataTextCatalog DataTexts => DataTextCatalog.Empty;
+    InfoPanelCatalog Panels => InfoPanelCatalog.Empty;
+    BattleFeedbackCatalog Feedback => BattleFeedbackCatalog.Empty;
+    BattleVisualCatalog Visuals => BattleVisualCatalog.Empty;
+    SoundCatalog Sounds => SoundCatalog.Empty;
+    PresentationTiming Timing => PresentationTiming.Default;
+    RuleCatalog Tables { get; }
+    IReadOnlyDictionary<string, GameConstant> Constants { get; }
     OrderedDictionary<string, SectDefinition> Sects { get; }
 
+    IReadOnlyDictionary<string, BattleEntry> BattleEntries { get; }
     BattleDefinition GetBattle(string id);
     bool TryGetBattle(string id, [NotNullWhen(true)] out BattleDefinition? definition);
     IReadOnlyCollection<BattleDefinition> GetBattles();

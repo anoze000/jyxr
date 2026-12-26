@@ -1,4 +1,5 @@
 using Game.Application;
+using Game.Content.Loading;
 using Game.Godot.Resources;
 using Game.Godot.UI;
 
@@ -29,9 +30,14 @@ public sealed partial class GodotStoryRuntimeHost
 	[StoryCommand("video", "movie")]
 	private static async ValueTask ExecuteVideoAsync(string videoId, CancellationToken cancellationToken)
 	{
-		var stream = AssetResolver.LoadVideo(videoId)
-			?? throw new InvalidOperationException(
+		var stream = AssetResolver.LoadVideo(videoId);
+		if (stream == null)
+		{
+			if (AssetResolver.Media.Resolve(MediaAssetKind.Video, videoId) is { DeclaredBy: not null, Required: false })
+				return;
+			throw new InvalidOperationException(
 				$"Video resource '{videoId}' could not be loaded. Expected an Ogg Theora .ogv file.");
+		}
 		using var bgmSuspension = Game.Audio.SuspendBgm();
 		await UIRoot.Instance.ShowVideoAsync(stream, cancellationToken);
 	}

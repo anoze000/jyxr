@@ -27,6 +27,12 @@ public sealed class LocalProfileStore
 		}
 
 		Directory.CreateDirectory(directoryPath);
+		PaymentJournal.RecoverProfile(absolutePath);
+		var previous = File.Exists(absolutePath) ? File.ReadAllText(absolutePath) : "";
+		if (previous.Contains("\"Payments\"", StringComparison.Ordinal) || previous.Contains("\"Rewards\"", StringComparison.Ordinal))
+			PaymentJournal.CheckPriorReceipts(absolutePath,
+				JsonSerializer.Deserialize<GameProfileRecord>(json, GameJson.Default)
+				?? throw new InvalidDataException("档案写入内容为空。"));
 		AtomicTextFile.Write(absolutePath, json, absolutePath + ".bak");
 		Logger.Info($"Saved global profile to '{absolutePath}'.");
 		return absolutePath;
@@ -35,6 +41,7 @@ public sealed class LocalProfileStore
 	public bool TryLoad(out GameProfileRecord? profile)
 	{
 		var absolutePath = ResolveAbsolutePath();
+		PaymentJournal.RecoverProfile(absolutePath);
 		if (!File.Exists(absolutePath))
 		{
 			profile = null;

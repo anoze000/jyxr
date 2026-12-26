@@ -19,7 +19,8 @@ internal sealed class BattleSettlementService(
         var battle = session.ContentRepository.GetBattle(request.BattleId);
         return request is ZhenlongqijuBattleRequest zhenlongqiju
             ? PreviewZhenlongqijuSettlement(state, zhenlongqiju.Level)
-            : PreviewOrdinarySettlement(state, battle.ExperienceMultiplier);
+            : PreviewOrdinarySettlement(state,
+                state.RuleSettings.Instance?.Entry.Parameters.ExperienceMultiplier ?? battle.ExperienceMultiplier);
     }
 
     public void ApplyVictorySettlement(BattleState state, OrdinaryBattleVictorySettlement settlement)
@@ -57,7 +58,7 @@ internal sealed class BattleSettlementService(
             session.ContentRepository,
             session.Config,
             session.SkillMaxLevelPolicy,
-            State.Adventure.Difficulty,
+            state.RuleSettings.Instance?.Entry.Parameters.Difficulty ?? State.Adventure.Difficulty,
             State.Adventure.Round,
             PlayerTeam,
             session.Config.OrdinaryBattleDropChance,
@@ -81,5 +82,5 @@ internal sealed class BattleSettlementService(
 
     private IEnumerable<BattleUnit> GetRewardUnits(BattleState state) =>
         state.Units.Where(unit =>
-            unit.Team == PlayerTeam && State.Party.ContainsMember(unit.Character.Id));
+            !unit.IsReinforcement && unit.Team == PlayerTeam && State.Party.ContainsMember(unit.Character.Id));
 }

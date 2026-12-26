@@ -25,6 +25,12 @@ public sealed record BattleSkillAvailability(
     int RemainingCooldown = 0,
     BattleSkillDisabledReason DisabledReason = BattleSkillDisabledReason.None)
 {
+    public SkillChargePoint ChargeAt => SkillBudget.For(Skill)?.ChargeAt ?? SkillChargePoint.Cast;
+    public int? RemainingUses { get; init; }
+    // A withdrawn source is rejected before even evaluating the price.
+    public bool HasPrice { get; init; } = true;
+    public int? QuotedMp => HasPrice ? MpCost : null;
+
     public bool IsAvailable => Status == BattleSkillAvailabilityStatus.Available;
 
     public bool IsSealed => Status == BattleSkillAvailabilityStatus.Disabled &&

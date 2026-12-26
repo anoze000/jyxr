@@ -120,19 +120,24 @@ public partial class CharacterEquipmentTab : Control
 	{
 		if (IsReadOnly)
 		{
-			UIRoot.Instance.ShowEquipmentDetailPanel(equipment);
+			UIRoot.Instance.ShowEquipmentDetailPanel(equipment, holder: _character);
 			return;
 		}
 
+		var holder = _character;
+		var revision = equipment.Revision;
+		var owner = Game.CaptureOwner();
 		var action = new DetailPanelAction(
-			"卸下",
+			Game.Display.Ui("bag.unequip"),
 			true,
 			() =>
 			{
+				if (!owner.IsAlive(this) || IsReadOnly || !IsVisibleInTree() || revision != equipment.Revision || !ReferenceEquals(holder, _character) ||
+					!ReferenceEquals(holder?.GetEquipment(slotType), equipment)) return Task.CompletedTask;
 				Unequip(slotType);
 				return Task.CompletedTask;
 			});
-		UIRoot.Instance.ShowEquipmentDetailPanel(equipment, action);
+		UIRoot.Instance.ShowEquipmentDetailPanel(equipment, action, holder);
 	}
 
 	private void ShowEquipmentSelection(EquipmentSlotType slotType)
@@ -167,7 +172,7 @@ public partial class CharacterEquipmentTab : Control
 
 		if (_character is null || _character.GetEquipment(slotType) is null)
 		{
-			UIRoot.Instance.ShowSuggestion("该装备槽为空。");
+			UIRoot.Instance.ShowSuggestion(Game.Display.Ui("bag.empty_slot"));
 			return;
 		}
 
@@ -175,12 +180,12 @@ public partial class CharacterEquipmentTab : Control
 		{
 			var equipment = Game.InventoryService.UnequipToInventory(_character, slotType);
 			Game.Audio.PlaySfx("音效.装备");
-			UIRoot.Instance.ShowToast($"卸下【{equipment.Definition.Name}】");
+			UIRoot.Instance.ShowToast(Game.Display.Ui("bag.unequipped", Game.Display.Name(equipment.Definition)));
 		}
 		catch (Exception exception)
 		{
 			Game.Logger.Error("Unequipping character equipment failed.", exception);
-			UIRoot.Instance.ShowSuggestion(exception.Message);
+			UIRoot.Instance.ShowSuggestion(Game.Display.Ui("panel.unexpected"));
 		}
 	}
 }

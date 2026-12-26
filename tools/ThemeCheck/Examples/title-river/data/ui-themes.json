@@ -1,0 +1,4 @@
+[{"id":"river","kind":"advanced","version":"1.0","resources":{
+  "moon":{"kind":"image","key":"river/moon","required":true},
+  "preview":{"kind":"image","key":"river/moon"}
+}}]

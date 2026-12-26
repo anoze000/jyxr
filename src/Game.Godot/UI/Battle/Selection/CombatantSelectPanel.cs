@@ -25,9 +25,12 @@ public partial class CombatantSelectPanel : JyPanel
 	private readonly HashSet<string> _forbiddenIds = new(StringComparer.Ordinal);
 	private readonly HashSet<string> _selectedIds = new(StringComparer.Ordinal);
 	private string _battleId = string.Empty;
+	private BattleDefinition? _field;
 	private string _battleName = string.Empty;
 	private int _deploySlotCount;
 	private bool _isConfigured;
+	private BattleDeploymentPlan? _deployment;
+	internal bool WasCancelled { get; private set; }
 	private readonly TaskCompletionSource<IReadOnlyList<string>> _deploymentCompletion =
 		new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -36,6 +39,7 @@ public partial class CombatantSelectPanel : JyPanel
 	public override void _Ready()
 	{
 		base._Ready();
+		GetNode<Label>("%ConfirmButtonLabel").Text = GameRoot.Display.Ui("panel.deploy");
 		_gridContainer = GetNode<VirtualGrid>("%VirtualGrid");
 		_titleLabel = GetNode<Label>("%TitleLabel");
 		_capacityLabel = GetNode<Label>("%CapacityLabel");
@@ -43,7 +47,37 @@ public partial class CombatantSelectPanel : JyPanel
 		_warningLabel = GetNode<Label>("%WarningLabel");
 		_confirmButton = GetNode<TextureButton>("%ConfirmButton");
 		_confirmButtonLabel = GetNode<Label>("%ConfirmButtonLabel");
+		JianghuBook.LabelStyle(_titleLabel, true);
+		JianghuBook.Place(_titleLabel, 207, 134, 1200, 70);
+		_titleLabel.ClipText = true;
+		_titleLabel.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+		JianghuBook.Place(_gridContainer.GetParent<Control>(), 211, 227, 1190, 671);
+		foreach (var label in new[] { _capacityLabel, _selectedCountLabel, _warningLabel })
+		{
+			JianghuBook.LabelStyle(label);
+			label.AddThemeFontSizeOverride("font_size", label == _warningLabel ? 24 : 31);
+			label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+			label.HorizontalAlignment = HorizontalAlignment.Center;
+			label.Size = new(272, label.Size.Y);
+			label.Position = new(0, label.Position.Y);
+		}
+		_warningLabel.ThemeTypeVariation = JianghuTheme.Heading;
+		JianghuBook.Open(this, "deployment", Presentation.Reading.VisualArea.Character, 1432);
+		Game.OnLanguageChanged(this, () =>
+		{
+			_confirmButtonLabel.Text = GameRoot.Display.Ui("panel.deploy");
+			if (_field != null) _battleName = Game.Display.Name(_field);
+			Refresh();
+		});
 		_confirmButton.Pressed += ConfirmSelection;
+		ClosePanelRequested += () =>
+		{
+			if (_deployment != null && !_deploymentCompletion.Task.IsCompleted)
+			{
+				WasCancelled = true;
+				_deploymentCompletion.TrySetResult([]);
+			}
+		};
 
 		if (!string.IsNullOrWhiteSpace(PreviewBattleId))
 		{
@@ -62,13 +96,29 @@ public partial class CombatantSelectPanel : JyPanel
 
 	public void Configure(BattleDefinition battle) => Configure(battle, EmptyForbiddenSet);
 
+	internal void ConfigureDeployment(BattleDefinition battle, BattleDeploymentPlan deployment)
+	{
+		_deployment = deployment;
+		CloseButton.Visible = true;
+		_field = battle;
+		_battleId = battle.Id;
+		_battleName = string.IsNullOrWhiteSpace(battle.Name) ? battle.Id : Game.Display.Name(battle);
+		_deploySlotCount = deployment.Maximum;
+		_requiredIds.UnionWith(deployment.Required);
+		_forbiddenIds.UnionWith(deployment.Forbidden);
+		_selectedIds.UnionWith(deployment.Required);
+		_isConfigured = true;
+		Refresh();
+	}
+
 	public void Configure(BattleDefinition battle, IReadOnlySet<string> forbiddenCharacterIds)
 	{
 		ArgumentNullException.ThrowIfNull(battle);
 		ArgumentNullException.ThrowIfNull(forbiddenCharacterIds);
 
+		_field = battle;
 		_battleId = battle.Id;
-		_battleName = string.IsNullOrWhiteSpace(battle.Name) ? battle.Id : battle.Name;
+		_battleName = string.IsNullOrWhiteSpace(battle.Name) ? battle.Id : Game.Display.Name(battle);
 		_deploySlotCount = CountPlayerDeploySlots(battle);
 		_requiredIds.Clear();
 		_forbiddenIds.Clear();
@@ -133,15 +183,18 @@ public partial class CombatantSelectPanel : JyPanel
 		}
 
 		_titleLabel.Text = string.IsNullOrWhiteSpace(_battleName)
-			? "出战人物选择"
-			: $"出战人物选择 - {_battleName}";
+			? GameRoot.Display.Ui("battle.choose")
+			: GameRoot.Display.Ui("battle.choose_for", _battleName);
 
-		var members = Game.State.Party.Members;
+		_titleLabel.TooltipText = _titleLabel.Text;
+		var members = _deployment?.Members ?? Game.State.Party.Members;
 		_gridContainer.SetItems(members, CreateCard, (card, member, _) =>
 		{
 			var isRequired = _requiredIds.Contains(member.Id);
 			card.Setup(member, _selectedIds.Contains(member.Id), isRequired,
 				_forbiddenIds.Contains(member.Id) && !isRequired);
+			if (_deployment != null && _forbiddenIds.Contains(member.Id))
+				card.TooltipText = GameRoot.Display.Ui("battle.not_selectable");
 		});
 
 		RefreshFooter();
@@ -174,7 +227,7 @@ public partial class CombatantSelectPanel : JyPanel
 
 		if (_forbiddenIds.Contains(characterId))
 		{
-			RefreshFooter("该角色本轮不能重复出战。");
+			RefreshFooter(GameRoot.Display.Ui("battle.repeat_error"));
 			return;
 		}
 
@@ -187,7 +240,7 @@ public partial class CombatantSelectPanel : JyPanel
 
 		if (_selectedIds.Count >= _deploySlotCount)
 		{
-			RefreshFooter("出战人数已满。");
+			RefreshFooter(GameRoot.Display.Ui("battle.full"));
 			return;
 		}
 
@@ -215,8 +268,9 @@ public partial class CombatantSelectPanel : JyPanel
 
 	private void RefreshFooter(string? transientWarning = null)
 	{
-		_capacityLabel.Text = $"可选择{_deploySlotCount}人";
-		_selectedCountLabel.Text = $"已选择{_selectedIds.Count}人";
+		_capacityLabel.Text = _deployment == null ? GameRoot.Display.Ui("battle.capacity", _deploySlotCount)
+			: GameRoot.Display.Ui("battle.limits", _deployment.Minimum, _deployment.Maximum);
+		_selectedCountLabel.Text = GameRoot.Display.Ui("battle.chosen", _selectedIds.Count);
 
 		var warning = transientWarning ?? GetValidationMessage();
 		_warningLabel.Text = warning;
@@ -230,36 +284,38 @@ public partial class CombatantSelectPanel : JyPanel
 
 	private string GetValidationMessage()
 	{
+		if (_deployment != null) return _deployment.Validate(GetSelectedCharacterIds()) ?? string.Empty;
+
 		if (_deploySlotCount <= 0)
 		{
-			return "当前战斗没有可部署的玩家位置。";
+			return GameRoot.Display.Ui("battle.no_slot");
 		}
 
 		if (_requiredIds.Count > _deploySlotCount)
 		{
-			return "必选角色数量超过可部署人数。";
+			return GameRoot.Display.Ui("battle.too_many_required");
 		}
 
 		if (_selectedIds.Count == 0)
 		{
-			return "至少选择1名角色。";
+			return GameRoot.Display.Ui("battle.at_least_one");
 		}
 
 		if (_selectedIds.Any(selectedId => _forbiddenIds.Contains(selectedId) && !_requiredIds.Contains(selectedId)))
 		{
-			return "已选择角色中包含本轮禁选角色。";
+			return GameRoot.Display.Ui("battle.forbidden");
 		}
 
 		if (_selectedIds.Count > _deploySlotCount)
 		{
-			return "已选择人数超过可部署人数。";
+			return GameRoot.Display.Ui("battle.too_many");
 		}
 
 		return string.Empty;
 	}
 
 	private string[] GetSelectedCharacterIds() =>
-		Game.State.Party.Members
+		(_deployment?.Members ?? Game.State.Party.Members)
 			.Where(member => _selectedIds.Contains(member.Id))
 			.Select(member => member.Id)
 			.ToArray();

@@ -7,6 +7,9 @@ public sealed record ProjectDataRoot(string Path)
     public string ModsDirectoryPath => System.IO.Path.Combine(Path, "mods");
     public string LauncherDirectoryPath => System.IO.Path.Combine(Path, "launcher");
     public string LauncherSettingsPath => System.IO.Path.Combine(LauncherDirectoryPath, "settings.json");
+    public string ThemeDirectory(bool launcher) =>
+        System.IO.Path.Combine(LauncherDirectoryPath, "themes", launcher ? "launcher" : "game");
+    public string LanguageKeyDirectory => System.IO.Path.Combine(LauncherDirectoryPath, "language-keys");
     public string UserDataDirectoryPath => System.IO.Path.Combine(Path, UserDataDirectoryName);
 
     public static ProjectDataRoot FromPath(string path)

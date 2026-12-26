@@ -34,6 +34,10 @@ public sealed class BattleDamageCalculationContext
 
     public double Defence { get; set; }
 
+    // Exposed to damage formulas only after the calculator has applied both sides' modifiers.
+    internal double AttackRoll { get; set; }
+    internal double CriticalFactor { get; set; } = 1d;
+
     public double AdditionalLifestealRate { get; set; }
 
     public void AddModifier(BattleDamageContextField field, ModifierOp op, double value)

@@ -7,41 +7,41 @@ namespace Game.Application.Formatters;
 
 internal static class FormatterTextCn
 {
-    public static string ResolveTalentName(string talentId, IContentRepository contentRepository)
+    public static string ResolveTalentName(string talentId, IContentRepository contentRepository, DataText display = default)
         => contentRepository.TryGetTalent(talentId, out var talent)
-            ? talent.Name
+            ? display.Name(talent)
             : talentId;
 
-    public static string ResolveExternalSkillName(string skillId, IContentRepository contentRepository)
+    public static string ResolveExternalSkillName(string skillId, IContentRepository contentRepository, DataText display = default)
         => contentRepository.TryGetExternalSkill(skillId, out var skill)
-            ? skill.Name
+            ? display.Name(skill)
             : skillId;
 
-    public static string ResolveInternalSkillName(string skillId, IContentRepository contentRepository)
+    public static string ResolveInternalSkillName(string skillId, IContentRepository contentRepository, DataText display = default)
         => contentRepository.TryGetInternalSkill(skillId, out var skill)
-            ? skill.Name
+            ? display.Name(skill)
             : skillId;
 
-    public static string ResolveSpecialSkillName(string skillId, IContentRepository contentRepository)
+    public static string ResolveSpecialSkillName(string skillId, IContentRepository contentRepository, DataText display = default)
         => contentRepository.TryGetSpecialSkill(skillId, out var skill)
-            ? skill.Name
+            ? display.Name(skill)
             : skillId;
 
-    public static string ResolveSkillName(string skillId, IContentRepository contentRepository)
+    public static string ResolveSkillName(string skillId, IContentRepository contentRepository, DataText display = default)
     {
         if (contentRepository.TryGetExternalSkill(skillId, out var externalSkill))
         {
-            return externalSkill.Name;
+            return display.Name(externalSkill);
         }
 
         if (contentRepository.TryGetInternalSkill(skillId, out var internalSkill))
         {
-            return internalSkill.Name;
+            return display.Name(internalSkill);
         }
 
         if (contentRepository.TryGetSpecialSkill(skillId, out var specialSkill))
         {
-            return specialSkill.Name;
+            return display.Name(specialSkill);
         }
 
         var legendSkill = contentRepository.GetLegendSkills()
@@ -49,45 +49,45 @@ internal static class FormatterTextCn
                 string.Equals(definition.Id, skillId, StringComparison.Ordinal) ||
                 string.Equals(definition.Name, skillId, StringComparison.Ordinal));
 
-        return legendSkill?.Name ?? skillId;
+        return legendSkill == null ? skillId : display.Name(legendSkill);
     }
 
-    public static string ResolveBuffName(string buffId, IContentRepository contentRepository)
+    public static string ResolveBuffName(string buffId, IContentRepository contentRepository, DataText display = default)
         => contentRepository.TryGetBuff(buffId, out var buff)
-            ? buff.Name
+            ? display.Name(buff)
             : buffId;
 
-    public static string GetStatNameCn(StatType statType) => StatCatalog.GetDisplayNameCn(statType);
+    public static string GetStatNameCn(StatType statType, DataText display = default) => display.Stat(statType);
 
-    public static string GetGenderNameCn(CharacterGender gender) =>
+    public static string GetGenderNameCn(CharacterGender gender, DataText display = default) =>
         gender switch
         {
-            CharacterGender.Male => "男性",
-            CharacterGender.Female => "女性",
-            CharacterGender.Neutral => "中性",
-            CharacterGender.Animal => "动物",
-            CharacterGender.Eunuch => "太监",
+            CharacterGender.Male => display.Ui("kind.male"),
+            CharacterGender.Female => display.Ui("kind.female"),
+            CharacterGender.Neutral => display.Ui("kind.neutral"),
+            CharacterGender.Animal => display.Ui("kind.animal"),
+            CharacterGender.Eunuch => display.Ui("kind.eunuch"),
             _ => throw new ArgumentOutOfRangeException(nameof(gender), gender, null)
         };
 
-    public static string GetWeaponTypeNameCn(WeaponType weaponType) =>
+    public static string GetWeaponTypeNameCn(WeaponType weaponType, DataText display = default) =>
         weaponType switch
         {
-            WeaponType.Quanzhang => "拳掌",
-            WeaponType.Jianfa => "剑法",
-            WeaponType.Daofa => "刀法",
-            WeaponType.Qimen => "奇门",
-            WeaponType.InternalSkill => "内功",
-            WeaponType.Unknown => "未知",
+            WeaponType.Quanzhang => display.Ui("kind.fist"),
+            WeaponType.Jianfa => display.Ui("kind.sword"),
+            WeaponType.Daofa => display.Ui("kind.blade"),
+            WeaponType.Qimen => display.Ui("kind.odd"),
+            WeaponType.InternalSkill => display.Ui("effect.internal"),
+            WeaponType.Unknown => display.Ui("kind.unknown"),
             _ => throw new ArgumentOutOfRangeException(nameof(weaponType), weaponType, null)
         };
 
-    public static string GetSkillSchoolNameCn(WeaponType weaponType) =>
+    public static string GetSkillSchoolNameCn(WeaponType weaponType, DataText display = default) =>
         weaponType switch
         {
-            WeaponType.Jianfa => "剑",
-            WeaponType.Daofa => "刀",
-            _ => GetWeaponTypeNameCn(weaponType)
+            WeaponType.Jianfa => display.Ui("kind.jian"),
+            WeaponType.Daofa => display.Ui("kind.dao"),
+            _ => GetWeaponTypeNameCn(weaponType, display)
         };
 
     public static string FormatNumber(double value) =>

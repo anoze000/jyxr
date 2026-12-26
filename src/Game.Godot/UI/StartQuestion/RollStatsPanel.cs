@@ -14,12 +14,20 @@ public partial class RollStatsPanel : Control
 
 	public override void _Ready()
 	{
+		GetNode<Label>("ContentRoot/RollButton/Label").Text = Game.Display.Ui("panel.reset");
+		GetNode<Label>("ContentRoot/AckButton/Label").Text = Game.Display.Ui("panel.confirm");
 		_characterPanel = GetNode<CharacterPanel>("%CharacterPanel");
 		_rollButton = GetNode<TextureButton>("%RollButton");
 		_ackButton = GetNode<TextureButton>("%AckButton");
 		_rollButton.Pressed += OnRollButtonPressed;
 		_ackButton.Pressed += Submit;
 		_characterPanel.GetNode<Control>("%CloseButton").Hide();
+		_ackButton.GrabFocus();
+		Game.OnLanguageChanged(this, () =>
+		{
+			_rollButton.GetNode<Label>("Label").Text = Game.Display.Ui("panel.reset");
+			_ackButton.GetNode<Label>("Label").Text = Game.Display.Ui("panel.confirm");
+		});
 	}
 
 	public async Task AwaitRollAsync(string characterId, CancellationToken cancellationToken = default)

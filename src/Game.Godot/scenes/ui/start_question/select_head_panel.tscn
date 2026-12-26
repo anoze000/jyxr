@@ -42,20 +42,21 @@ stretch_mode = 5
 [node name="HintLabel" type="Label" parent="ContentRoot" unique_id=166081965]
 unique_name_in_owner = true
 layout_mode = 0
-offset_left = 756.0
-offset_top = 121.0
-offset_right = 1106.0
+offset_left = 436.0
+offset_top = 120.0
+offset_right = 1484.0
 offset_bottom = 181.0
-theme_override_colors/font_color = Color(1, 1, 0, 1)
-theme_override_font_sizes/font_size = 50
+theme_override_colors/font_color = Color(0.51, 0.14, 0.09, 1)
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 44
 text = "请选择人物头像"
 
 [node name="ScrollContainer" type="ScrollContainer" parent="ContentRoot" unique_id=218737271]
 layout_mode = 0
 offset_left = 334.0
-offset_top = 169.0
+offset_top = 181.0
 offset_right = 1588.0
-offset_bottom = 813.0
+offset_bottom = 835.0
 
 [node name="HeadContainer" type="Control" parent="ContentRoot/ScrollContainer" unique_id=409473605]
 unique_name_in_owner = true

@@ -1,0 +1,25 @@
+[
+  {
+    "id":"title","contexts":["game"],"fallback":"同行录",
+    "parts":[{"text":"同行录","typography":{"font":"river.brush","size":46,"color":"#FFE1A0","spacing":5}},"    /    ",{"value":"input_text('name')"}],
+    "locales":{"zh-Hant":[{"text":"同行錄","typography":{"font":"builtin.readable","size":46,"color":"#FFE1A0","spacing":5}},"    /    ",{"value":"input_text('name')"}]}
+  },
+  {
+    "id":"contents","contexts":["game"],"fallback":"行囊",
+    "parts":[{"text":"随身物","typography":{"font":"river.brush","size":42,"color":"#FFE1A0","spacing":4}},"    /    共 ",{"value":"input_number('count')"}," 项"],
+    "locales":{"zh-Hant":[{"text":"隨身物","typography":{"font":"builtin.readable","size":42,"color":"#FFE1A0","spacing":4}},"    /    共 ",{"value":"input_number('count')"}," 項"]}
+  },
+  {
+    "id":"entry","contexts":["game"],"fallback":"物品",
+    "parts":[{"value":"input_text('selected')","typography":{"color":"#EFD29C","scale":1.18}},"   ×  ",{"value":"input_number('quantity')"}]
+  },
+  {"id":"empty","contexts":["game"],"fallback":"行囊空空","parts":["行囊空空，且向江湖去。"]},
+  {"id":"inspect","contexts":["game"],"fallback":"查看","parts":["查看此物"]},
+  {"id":"wait","contexts":["game"],"fallback":"尚无物品","parts":["尚无物品"],"locales":{"zh-Hant":["尚無物品"]}},
+  {
+    "id":"hint","contexts":["game"],"fallback":"查看详情",
+    "parts":["查看「",{"value":"input_text('selected')"},"」的详情；不会立即使用。"],
+    "locales":{"zh-Hant":["查看「",{"value":"input_text('selected')"},"」的詳情；不會立即使用。"]}
+  },
+  {"id":"why","contexts":["game"],"fallback":"暂无物品","parts":["获得物品后，可在这里查看。"],"locales":{"zh-Hant":["獲得物品後，可在這裡查看。"]}}
+]

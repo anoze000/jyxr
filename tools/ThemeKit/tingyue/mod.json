@@ -1,0 +1,20 @@
+{
+  "id": "riverfolio",
+  "name": "汀月行舟",
+  "version": "1.0",
+  "type": "addon",
+  "saveImpact": "none",
+  "dependencies": ["jyx-original"],
+  "capabilities": [
+    { "id": "ui.pages", "minVersion": "1.1" },
+    { "id": "ui.conditions", "minVersion": "1.0" },
+    { "id": "ui.rich-text", "minVersion": "1.2" },
+    { "id": "ui.buttons", "minVersion": "1.0" },
+    { "id": "ui.inspection", "minVersion": "1.0" },
+    { "id": "ui.fonts", "minVersion": "1.0" },
+    { "id": "ui.theme-resources", "minVersion": "1.0" },
+    { "id": "media.index", "minVersion": "1.1" },
+    { "id": "ui.theme-selection", "minVersion": "1.0" },
+    { "id": "ui.theme-parameters", "minVersion": "1.0" }
+  ]
+}

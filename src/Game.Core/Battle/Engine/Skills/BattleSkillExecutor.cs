@@ -10,28 +10,37 @@ internal sealed class BattleSkillExecutor(
         BattleState state,
         BattleUnit source,
         IReadOnlyList<BattleUnit> targets,
-        BattleSkillExecutionPlan plan)
+        BattleSkillExecutionPlan plan, BattleSkillPayment? payment,
+        BattleTargetPlan? space, Displacement? move, SkillDamagePlan? damage, ImpactOpening? opening)
     {
         var result = new BattleSkillExecutionResult(source);
+        // Special skills have their own effects. Process each selected target once, not once per effect.
+        if (opening != null && plan.Skill is SpecialSkillInstance)
+            foreach (var target in targets)
+            {
+                if (!state.IsCastLifeCurrent || !state.IsCastSourceCurrent()) break;
+                opening.Apply(engine, state, source, target, plan.Skill);
+            }
         foreach (var step in plan.Steps)
         {
+            if (!state.IsCastLifeCurrent) break;
             using var stepScope = state.EnterEffect($"skill-step:{plan.Skill.Id}:{step.GetType().Name}");
             switch (step)
             {
                 case ResolveSkillDamageStep:
-                    result.RecordTargets(targets);
-                    engine.ExecuteSkillDamageStep(state, source, targets, plan.Skill);
+                    engine.ExecuteSkillDamageStep(state, source, space?.Targets() ?? targets, plan.Skill,
+                        result, payment, move, damage, space, opening);
                     break;
                 case ApplySkillBuffsStep:
                     foreach (var target in targets)
                     {
                         foreach (var buff in plan.Skill.Buffs)
                             result.RecordTarget(BattleSkillBuffChanceResolver.Recipient(buff, source, target));
-                        engine.ApplySkillBuffs(state, source, target, plan.Skill.Buffs);
+                        engine.ApplySkillBuffs(state, source, target, plan.Skill.Buffs, payment);
                     }
                     break;
                 case ApplyDefinedSkillEffectsStep definedEffects:
-                    ExecuteDefinedEffects(state, source, targets, plan.Skill, definedEffects.Effects, result);
+                    ExecuteDefinedEffects(state, source, targets, plan.Skill, definedEffects.Effects, result, payment);
                     break;
                 case AttemptAttackRageGainStep:
                     if (result.TargetedEnemy)
@@ -50,12 +59,13 @@ internal sealed class BattleSkillExecutor(
         IReadOnlyList<BattleUnit> targets,
         SkillInstance skill,
         IReadOnlyList<BattleEffectDefinition> effects,
-        BattleSkillExecutionResult result)
+        BattleSkillExecutionResult result, BattleSkillPayment? payment)
     {
         foreach (var effect in effects)
         {
+            if (!state.IsCastLifeCurrent) break;
             using var effectScope = state.EnterEffect($"skill:{effect.GetType().Name}");
-            result.RecordTargets(effectExecutor.ExecuteAbility(state, source, targets, effect, skill));
+            result.RecordTargets(effectExecutor.ExecuteAbility(state, source, targets, effect, skill, payment));
         }
     }
 }
