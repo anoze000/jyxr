@@ -39,7 +39,7 @@ public partial class InventoryItemBox : TextureButton
 		Refresh();
 	}
 
-	public override Control? _MakeCustomTooltip(string forText)
+	public override GodotObject? _MakeCustomTooltip(string forText)
 	{
 		if (_entry is null)
 		{

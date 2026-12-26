@@ -15,7 +15,7 @@ public partial class AutoFitRichTextLabel : RichTextLabel
 	private bool _isApplyingFontSize;
 
 	[Export(PropertyHint.Range, "1,256,1")]
-	public int MaximumFontSize
+	public int FitMaximumFontSize
 	{
 		get => _maximumFontSize;
 		set
@@ -26,7 +26,7 @@ public partial class AutoFitRichTextLabel : RichTextLabel
 	}
 
 	[Export(PropertyHint.Range, "1,256,1")]
-	public int MinimumFontSize
+	public int FitMinimumFontSize
 	{
 		get => _minimumFontSize;
 		set
@@ -95,8 +95,8 @@ public partial class AutoFitRichTextLabel : RichTextLabel
 			return;
 		}
 
-		var minimum = MinimumFontSize;
-		var maximum = Math.Max(minimum, MaximumFontSize);
+		var minimum = FitMinimumFontSize;
+		var maximum = Math.Max(minimum, FitMaximumFontSize);
 		var bestFit = minimum;
 		var lowerBound = minimum;
 		var upperBound = maximum;

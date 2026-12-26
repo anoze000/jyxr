@@ -58,7 +58,7 @@ public partial class SkillBox : Button
 		Refresh();
 	}
 
-	public override Control? _MakeCustomTooltip(string forText)
+	public override GodotObject? _MakeCustomTooltip(string forText)
 	{
 		if (_skill is null)
 		{

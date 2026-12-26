@@ -33,7 +33,7 @@ public partial class MapEntityButton : Button
 
 	public override string _GetTooltip(Vector2 atPosition) => BuildTooltipText();
 
-	public override Control? _MakeCustomTooltip(string forText) =>
+	public override GodotObject? _MakeCustomTooltip(string forText) =>
 		CreateTooltipView(forText);
 
 	public string BuildTooltipText() =>

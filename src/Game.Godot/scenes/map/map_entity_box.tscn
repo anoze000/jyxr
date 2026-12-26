@@ -115,8 +115,8 @@ scroll_active = false
 horizontal_alignment = 1
 vertical_alignment = 1
 script = ExtResource("6_auto_fit")
-MaximumFontSize = 65
-MinimumFontSize = 20
+FitMaximumFontSize = 65
+FitMinimumFontSize = 20
 
 [node name="Notice" type="TextureRect" parent="." unique_id=376641715]
 unique_name_in_owner = true

@@ -85,7 +85,7 @@ public partial class ShopItemBox : TextureButton
 		Refresh();
 	}
 
-	public override Control? _MakeCustomTooltip(string forText)
+	public override GodotObject? _MakeCustomTooltip(string forText)
 	{
 		if (_item is null)
 		{

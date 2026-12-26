@@ -1,6 +1,6 @@
 # jyxr
 
-基于 .NET 10 与 Godot 4.7.2 C# 的 2D 半即时制战棋 RPG 内核原型。
+基于 .NET 10 与 Godot 4.8 stable C# 的 2D 半即时制战棋 RPG 内核原型。
 
 项目已接通角色与技能、背包装备、商店、地图与剧情、MOD 启动器、存读档，以及战斗 AI、结算和演出链路。
 
@@ -14,7 +14,11 @@
 
 ## 开发与运行
 
-使用 [global.json](global.json) 指定的 .NET 10 SDK 和 Godot 4.7.2 .NET。运行游戏前，需准备场景依赖的图片、字体等资源和自己的主内容包，见[配置与资源边界](docs/external-content-audit.md#内容包迁移)。使用 Godot 打开 [src/Game.Godot/project.godot](src/Game.Godot/project.godot)，在启动器中选择主包与扩展。
+准备 [global.json](global.json) 指定的 .NET 10 SDK 和 [Godot 4.8 stable .NET](https://github.com/godotengine/godot-builds/releases/tag/4.8-stable)（`Godot.NET.Sdk/4.8.0`）。运行游戏前，需准备场景依赖的图片、字体等资源和自己的主内容包，见[配置与资源边界](docs/external-content-audit.md#内容包迁移)。
+
+在新目录导入 [src/Game.Godot/project.godot](src/Game.Godot/project.godot)，不要复制旧版的 `.godot` 缓存。工程通过 `dotnet/project/solution_directory` 使用仓库根的 [engine-free-rpg.slnx](engine-free-rpg.slnx)。在启动器中选择主包与扩展。窗口模式由游戏设置管理，工程已关闭 4.8 内建的 Alt+Enter 全屏快捷键。
+
+在简体中文 Windows 环境中，4.8 .NET 无窗口编辑器可能在扫描资源前崩溃。手动导入时使用 `--headless --language en --import`，这只指定编辑器语言。多版本 .NET 环境和模板配置见[导出与发布](docs/exporting.md)。
 
 普通 .NET 测试使用仓库自带样例，无需原版游戏、玩家存档或参考子模块：
 

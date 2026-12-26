@@ -18,7 +18,7 @@ config/name="金庸群侠传XR"
 config/description="金庸群侠传x Godot C# 重置版"
 config/version="1.1.0"
 run/main_scene="res://scenes/ui/mod_launcher/mod_launcher_panel.tscn"
-config/features=PackedStringArray("4.7", "C#")
+config/features=PackedStringArray("4.8", "C#")
 run/max_fps=60
 config/icon="uid://cvs3nr6ssgkoh"
 
@@ -30,6 +30,7 @@ buses/default_bus_layout="uid://d2lejqn64nqph"
 
 window/size/viewport_width=1920
 window/size/viewport_height=1080
+window/size/enable_toggle_fullscreen_shortcut=false
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=4
@@ -37,6 +38,7 @@ window/handheld/orientation=4
 [dotnet]
 
 project/assembly_name="engine-free-rpg"
+project/solution_directory="../.."
 
 [gui]
 

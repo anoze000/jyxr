@@ -73,7 +73,7 @@ public partial class LargeMapView : Control
 			: string.Empty;
 	}
 
-	public override Control? _MakeCustomTooltip(string forText) =>
+	public override GodotObject? _MakeCustomTooltip(string forText) =>
 		_tooltipMarker is not null &&
 		GodotObject.IsInstanceValid(_tooltipMarker) &&
 		!string.IsNullOrWhiteSpace(forText)

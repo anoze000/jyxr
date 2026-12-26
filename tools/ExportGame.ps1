@@ -12,7 +12,6 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $projectRoot = Join-Path $repoRoot 'src/Game.Godot'
 $presetPath = Join-Path $projectRoot 'export_presets.cfg'
-$solutionPath = Join-Path $projectRoot 'engine-free-rpg.sln'
 $exportRoot = Join-Path $repoRoot 'export'
 $configPath = Join-Path $PSScriptRoot 'ExportGame.local.psd1'
 $localConfig = if (Test-Path -LiteralPath $configPath) { Import-PowerShellDataFile -LiteralPath $configPath } else { @{} }
@@ -23,15 +22,18 @@ foreach ($key in $localConfig.Keys) {
 if (-not $PSBoundParameters.ContainsKey('Godot')) { $Godot = $localConfig.Godot }
 if (-not $PSBoundParameters.ContainsKey('WindowsTemplate')) { $WindowsTemplate = $localConfig.WindowsTemplate }
 if (-not $PSBoundParameters.ContainsKey('AndroidTemplate')) { $AndroidTemplate = $localConfig.AndroidTemplate }
-if (-not $Godot) { $Godot = 'Godot_v4.7.2-stable_mono_win64.exe' }
+if (-not $Godot) { $Godot = 'Godot_v4.8-stable_mono_win64.exe' }
 if (($Target -eq 'Windows' -and -not $WindowsTemplate) -or ($Target -eq 'Android' -and -not $AndroidTemplate)) {
     throw "Configure the $Target template in $configPath (see ExportGame.example.psd1), or pass -${Target}Template."
 }
 if ($TestSigning -and $Target -ne 'Android') { throw '-TestSigning only applies to Android.' }
-$godotCommand = (Get-Command $Godot -ErrorAction Stop).Source
+$godotCommand = (Get-Command $Godot -CommandType Application -ErrorAction Stop).Source
+$editorVersion = (Get-Item -LiteralPath $godotCommand).VersionInfo
+if ($editorVersion.ProductVersion -notmatch '^4\.8\.stable\.mono(?:\.|$)') {
+    throw "Expected the Godot 4.8 stable .NET editor, found '$($editorVersion.ProductVersion)' at $godotCommand."
+}
 $presetBytes = [IO.File]::ReadAllBytes($presetPath)
 $presetText = [IO.File]::ReadAllText($presetPath)
-$createdSolution = $false
 $signingVariables = @('GODOT_ANDROID_KEYSTORE_RELEASE_PATH', 'GODOT_ANDROID_KEYSTORE_RELEASE_USER', 'GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD')
 $savedEnvironment = @{}
 foreach ($name in $signingVariables) { $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
@@ -52,7 +54,13 @@ try {
     $extraArguments = @()
     switch ($Target) {
         'Windows' {
-            $templatePath = (Resolve-Path -LiteralPath $WindowsTemplate).Path.Replace('\', '/')
+            # Windows template names omit the engine version; check the PE metadata.
+            $template = Get-Item -LiteralPath $WindowsTemplate
+            $templateVersion = $template.VersionInfo.FileVersion
+            if ($templateVersion -ne $editorVersion.FileVersion) {
+                throw "Expected the Godot $($editorVersion.FileVersion) Windows template, found '$templateVersion' at $WindowsTemplate."
+            }
+            $templatePath = $template.FullName.Replace('\', '/')
             Set-PresetOption 'preset.0.options' 'custom_template/release' ('"' + $templatePath + '"')
             $presetName = 'Windows Base'
             $outputPath = Join-Path $exportRoot 'windows/金庸群侠传XR.exe'
@@ -90,28 +98,33 @@ try {
         }
     }
     New-Item -ItemType Directory -Force (Split-Path $outputPath -Parent) | Out-Null
-    if ($Target -ne 'Shared' -and -not (Test-Path -LiteralPath $solutionPath)) {
-        $createdSolution = $true
-        & dotnet new sln --name engine-free-rpg --format sln --output $projectRoot
-        if ($LASTEXITCODE -ne 0) { throw 'Temporary solution creation failed.' }
-        & dotnet sln $solutionPath add (Join-Path $projectRoot 'engine-free-rpg.csproj')
-        if ($LASTEXITCODE -ne 0) { throw 'Adding the host project to the temporary solution failed.' }
-    }
     [IO.File]::WriteAllText($presetPath, $presetText, [Text.UTF8Encoding]::new($false))
     $logPath = Join-Path $exportRoot ($Target.ToLowerInvariant() + '-export.log')
     $exportMode = if ($Target -eq 'Shared') { '--export-pack' } else { '--export-release' }
     $startedAt = [DateTime]::UtcNow
     $errorLogPath = Join-Path $exportRoot ($Target.ToLowerInvariant() + '-export.stderr.log')
-    $arguments = @('--headless', '--path', $projectRoot) + $extraArguments + @($exportMode, $presetName, $outputPath)
+    # Explicit editor language avoids a 4.8 .NET startup crash with automatic localization.
+    $arguments = @('--headless', '--language', 'en', '--path', $projectRoot) + $extraArguments + @($exportMode, $presetName, $outputPath)
     $quotedArguments = ($arguments | ForEach-Object { '"' + $_ + '"' }) -join ' '
-    $process = Start-Process -FilePath $godotCommand -ArgumentList $quotedArguments -WindowStyle Hidden -PassThru -RedirectStandardOutput $logPath -RedirectStandardError $errorLogPath
+    # GodotPlugins defaults to LatestMajor even when global.json selects the .NET 10 SDK.
+    $rollForward = $env:DOTNET_ROLL_FORWARD
+    try {
+        $env:DOTNET_ROLL_FORWARD = 'LatestPatch'
+        $process = Start-Process -FilePath $godotCommand -ArgumentList $quotedArguments -WindowStyle Hidden -PassThru -RedirectStandardOutput $logPath -RedirectStandardError $errorLogPath
+    }
+    finally {
+        $env:DOTNET_ROLL_FORWARD = $rollForward
+    }
     # Wait for the exporter itself, not its persistent Gradle daemon descendants.
     $process.WaitForExit()
     $exitCode = $process.ExitCode
     [IO.File]::AppendAllText($logPath, [IO.File]::ReadAllText($errorLogPath))
     $logText = [IO.File]::ReadAllText($logPath)
-    # Godot 4.7.2 may report this editor shutdown error even after a successful export.
-    $exportErrors = @($logText -split '\r?\n' | Where-Object { $_ -match '^ERROR:' -and $_ -notmatch '^ERROR: EditorSettings not instantiated yet when getting setting "export/android/(shutdown_adb_on_exit|android_sdk_path)"\.' })
+    # The 4.8 editor queries this Android setting after EditorSettings has shut down.
+    $exportErrors = @($logText -split '\r?\n' | Where-Object {
+        $_ -match '^(SCRIPT )?ERROR:' -and
+        $_ -ne 'ERROR: EditorSettings not instantiated yet when getting setting "export/android/shutdown_adb_on_exit".'
+    })
     if ($exitCode -ne 0 -or $exportErrors.Count -gt 0) { throw "Export failed. See $logPath`n$($exportErrors -join "`n")" }
     if (-not (Test-Path -LiteralPath $outputPath) -or (Get-Item -LiteralPath $outputPath).LastWriteTimeUtc -lt $startedAt) {
         throw "Export did not produce a fresh artifact: $outputPath"
@@ -121,6 +134,5 @@ try {
 }
 finally {
     [IO.File]::WriteAllBytes($presetPath, $presetBytes)
-    if ($createdSolution -and (Test-Path -LiteralPath $solutionPath)) { Remove-Item -LiteralPath $solutionPath }
     foreach ($name in $signingVariables) { [Environment]::SetEnvironmentVariable($name, $savedEnvironment[$name], 'Process') }
 }

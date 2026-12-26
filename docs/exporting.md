@@ -14,9 +14,13 @@ Windows x64 的 `ExportRelease` 由[宿主项目](../src/Game.Godot/engine-free-
 
 本体使用 `ExportRelease`，保留 csproj 中的 trimming 配置和 `project.godot` 中的版本号。Android 构建目录固定在 `export/android-build`，APK 输出到 `export/android/金庸群侠传XR.apk`。测试签名密钥保存在 `export/android/jyxr-test.keystore` 并复用，仅用于测试；无法覆盖不同签名的安装版本。正式签名不传 `-TestSigning`，在当前进程环境配置 `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`、`GODOT_ANDROID_KEYSTORE_RELEASE_USER`、`GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD`。
 
-首次使用时，将 `tools/ExportGame.example.psd1` 复制为 `tools/ExportGame.local.psd1`，填写本机 Windows 和 Android 模板的绝对路径。本地配置已被 Git 忽略；不要将本机路径写入示例文件或导出预设。`Godot` 可填写 PATH 中的命令名或可执行文件绝对路径，默认命令为 `Godot_v4.7.2-stable_mono_win64.exe`。命令行的 `-Godot`、`-WindowsTemplate`、`-AndroidTemplate` 优先于本地配置；未指定目标平台模板时脚本会明确报错。
+使用 [Godot 4.8 stable .NET](https://github.com/godotengine/godot-builds/releases/tag/4.8-stable) 的编辑器和同版 `Godot_v4.8-stable_mono_export_templates.tpz`。将模板解压到独立目录，Windows x64 使用其中的 `templates/windows_release_x86_64.exe`。脚本会检查编辑器的 .NET 版本标识和 Windows 模板的文件版本。升级引擎时从空导入缓存重建 Shared 和 Windows，成套分发。
 
-脚本按仓库位置计算 `export/android-build` 的绝对路径，临时调整导出预设、按需生成 Godot 要求的 `.sln`，结束时恢复预设并移除本次生成的 `.sln`；日志保存在 `export/<target>-export.log`。脚本不复制 MOD 或玩家存档，共享 PCK 仍需与对应 MOD 数据一起分发。
+首次使用时，将 `tools/ExportGame.example.psd1` 复制为 `tools/ExportGame.local.psd1`，填写本机模板的绝对路径。本地配置已被 Git 忽略；不要将本机路径写入示例文件或导出预设。`Godot` 可以是 PATH 中的命令名或可执行文件绝对路径，默认命令为 `Godot_v4.8-stable_mono_win64.exe`。命令行的 `-Godot`、`-WindowsTemplate`、`-AndroidTemplate` 优先于本地配置；未指定目标平台模板时脚本会明确报错。
+
+Godot 4.8 直接读取仓库根的 `engine-free-rpg.slnx`。脚本按仓库位置计算 `export/android-build` 的绝对路径，临时调整导出预设，结束时恢复预设；日志保存在 `export/<target>-export.log`。脚本不复制 MOD 或玩家存档，共享 PCK 仍需与对应 MOD 数据一起分发。
+
+Windows 上同时安装多个 .NET 主版本时，Godot 4.8 的 `GodotPlugins` 默认可加载更高主版本的运行时。导出脚本仅在启动编辑器进程时使用 `DOTNET_ROLL_FORWARD=LatestPatch`，并以 `--language en` 避开本机简体中文环境下的无窗口 C# 工程启动崩溃。4.8 导出结束后若只报 `EditorSettings` 已释放、无法查询 `export/android/shutdown_adb_on_exit`，脚本会保留原始日志并检查退出码和新产物。
 
 [导出预设](../src/Game.Godot/export_presets.cfg) 分为三项，输出路径相对于 Godot 工程根：
 
