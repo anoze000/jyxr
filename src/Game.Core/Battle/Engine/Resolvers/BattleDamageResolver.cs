@@ -149,7 +149,7 @@ internal sealed class BattleDamageResolver(BattleEngine engine)
 
     private void TryGainRageFromTakingDamage(BattleState state, BattleUnit source, BattleUnit target)
     {
-        if (!state.AreEnemies(source, target))
+        if (!BattleState.AreEnemies(source, target))
         {
             return;
         }

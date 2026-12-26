@@ -6,7 +6,7 @@ namespace Game.Application;
 public sealed class StoryCommandLineService
 {
     private readonly StoryCommandDispatcher _dispatcher;
-    private readonly ExpressionParser _parser = new();
+    private readonly ExpressionParser _parser = new("debug console");
 
     public StoryCommandLineService(StoryCommandDispatcher dispatcher) =>
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
@@ -16,7 +16,7 @@ public sealed class StoryCommandLineService
         ArgumentException.ThrowIfNullOrWhiteSpace(line);
         if (IsFullDslCall(line))
         {
-            var call = _parser.ParseCall(line, "debug console");
+            var call = _parser.ParseCall(line);
             return new StoryCommandInvocation(call.Root.Name, call.Root.Arguments.Select(ReadLiteral).ToArray());
         }
 
@@ -30,7 +30,7 @@ public sealed class StoryCommandLineService
         ArgumentException.ThrowIfNullOrWhiteSpace(line);
         if (IsFullDslCall(line))
         {
-            var call = _parser.ParseCall(line, "debug console");
+            var call = _parser.ParseCall(line);
             await _dispatcher.ExecuteCallAsync(call, cancellationToken);
             return new StoryCommandInvocation(call.Root.Name, []);
         }
@@ -51,7 +51,7 @@ public sealed class StoryCommandLineService
         return index < line.Length && line[index] == '(';
     }
 
-    private static IReadOnlyList<ConsoleToken> Tokenize(string line)
+    private static List<ConsoleToken> Tokenize(string line)
     {
         var tokens = new List<ConsoleToken>();
         var current = new StringBuilder();
@@ -127,7 +127,7 @@ public sealed class StoryCommandLineService
 
     private ExpressionValue ParseToken(ConsoleToken token)
     {
-        if (token.IsList) return ReadLiteral(_parser.ParseExpression(token.Text, "debug console").Root);
+        if (token.IsList) return ReadLiteral(_parser.ParseExpression(token.Text).Root);
         if (token.WasQuoted) return ExpressionValue.FromString(token.Text);
         if (bool.TryParse(token.Text, out var boolean)) return ExpressionValue.FromBoolean(boolean);
         if (double.TryParse(token.Text, NumberStyles.Float | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)) return ExpressionValue.FromNumber(number);

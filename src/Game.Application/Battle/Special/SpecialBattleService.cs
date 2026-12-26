@@ -63,7 +63,7 @@ public sealed class SpecialBattleService
         {
             var stage = stages[index];
             var selected = await SelectCombatantsAsync(host, stage.BattleId, forbiddenCharacterIds, cancellationToken);
-            AddSelectedToForbidden(forbiddenCharacterIds, selected);
+            forbiddenCharacterIds.UnionWith(selected);
 
             var isWin = await RunBattleAsync(
                 host,
@@ -126,7 +126,7 @@ public sealed class SpecialBattleService
         foreach (var stage in tower.Stages.OrderBy(static stage => stage.Index))
         {
             var selected = await SelectCombatantsAsync(host, stage.BattleId, forbiddenCharacterIds, cancellationToken);
-            AddSelectedToForbidden(forbiddenCharacterIds, selected);
+            forbiddenCharacterIds.UnionWith(selected);
             var isWin = await RunBattleAsync(
                 host,
                 new OrdinaryBattleRequest(stage.BattleId, selected),
@@ -152,8 +152,10 @@ public sealed class SpecialBattleService
         }
 
         var selected = await SelectCombatantsAsync(host, TrialBattleId, forbidden, cancellationToken);
-        var trialCharacterId = selected.FirstOrDefault()
-            ?? throw new InvalidOperationException("Trial battle requires one selected character.");
+        if (selected is not [string trialCharacterId, ..])
+        {
+            throw new InvalidOperationException("Trial battle requires one selected character.");
+        }
 
         var isWin = await RunBattleAsync(
             host,
@@ -258,7 +260,7 @@ public sealed class SpecialBattleService
 
     private bool IsTowerUnlocked(TowerDefinition tower) => _conditions.Evaluate(tower.When);
 
-    private async ValueTask<IReadOnlyList<string>> SelectCombatantsAsync(
+    private static async ValueTask<IReadOnlyList<string>> SelectCombatantsAsync(
         IRuntimeHost host,
         string battleId,
         IReadOnlySet<string> forbiddenCharacterIds,
@@ -382,16 +384,6 @@ public sealed class SpecialBattleService
         pendingRewards.Count == 0
             ? "尚未取得额外奖品。"
             : $"本次待领奖品：{string.Join("、", pendingRewards.Select(static reward => $"【{reward.DisplayName}】"))}！";
-
-    private static void AddSelectedToForbidden(
-        ISet<string> forbiddenCharacterIds,
-        IReadOnlyList<string> selectedCharacterIds)
-    {
-        foreach (var characterId in selectedCharacterIds)
-        {
-            forbiddenCharacterIds.Add(characterId);
-        }
-    }
 
     private static async ValueTask<int> ChooseAsync(
         IRuntimeHost host,

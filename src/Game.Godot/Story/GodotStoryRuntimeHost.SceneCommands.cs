@@ -8,7 +8,7 @@ namespace Game.Godot.Story;
 public sealed partial class GodotStoryRuntimeHost
 {
 	[StoryCommand("story")]
-	private async ValueTask<StoryCommandResult> ExecuteStoryAsync(string storyId, CancellationToken cancellationToken)
+	private static async ValueTask<StoryCommandResult> ExecuteStoryAsync(string storyId, CancellationToken cancellationToken)
 	{
 		var session = Game.Session;
 		var state = session.State;
@@ -34,7 +34,7 @@ public sealed partial class GodotStoryRuntimeHost
 	}
 
 	[StoryCommand("map", "set_map", "tutorial")]
-	private ValueTask ExecuteMapAsync(string mapId, params string[] locationIds)
+	private static ValueTask ExecuteMapAsync(string mapId, params string[] locationIds)
 	{
 		if (locationIds.Length > 1)
 		{
@@ -54,15 +54,15 @@ public sealed partial class GodotStoryRuntimeHost
 	}
 
 	[StoryCommand("shop")]
-	private ValueTask ExecuteShopAsync(string shopId, CancellationToken cancellationToken) =>
+	private static ValueTask ExecuteShopAsync(string shopId, CancellationToken cancellationToken) =>
 		new(UIRoot.Instance.ShowShopPanelAsync(shopId, cancellationToken));
 
 	[StoryCommand("chest", "xiangzi")]
-	private ValueTask ExecuteChestAsync(CancellationToken cancellationToken) =>
+	private static ValueTask ExecuteChestAsync(CancellationToken cancellationToken) =>
 		new(UIRoot.Instance.ShowChestPanelAsync(cancellationToken));
 
 	[StoryCommand("background")]
-	private ValueTask ExecuteBackgroundAsync(string backgroundId)
+	private static ValueTask ExecuteBackgroundAsync(string backgroundId)
 	{
 		World.Instance.SetBackground(backgroundId);
 		return ValueTask.CompletedTask;

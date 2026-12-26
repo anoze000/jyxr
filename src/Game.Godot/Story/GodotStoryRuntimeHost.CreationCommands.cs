@@ -6,7 +6,7 @@ namespace Game.Godot.Story;
 public sealed partial class GodotStoryRuntimeHost
 {
 	[StoryCommand("select_sect", "select_menpai")]
-	private async ValueTask ExecuteSelectSectAsync(CancellationToken cancellationToken)
+	private static async ValueTask ExecuteSelectSectAsync(CancellationToken cancellationToken)
 	{
 		var sect = await UIRoot.Instance.ShowSelectSectScreenAsync(cancellationToken);
 		cancellationToken.ThrowIfCancellationRequested();
@@ -19,7 +19,7 @@ public sealed partial class GodotStoryRuntimeHost
 	}
 
 	[StoryCommand("input_name")]
-	private async ValueTask ExecuteInputNameAsync(
+	private static async ValueTask ExecuteInputNameAsync(
 		string characterId,
 		string defaultName = "",
 		CancellationToken cancellationToken = default)
@@ -30,7 +30,7 @@ public sealed partial class GodotStoryRuntimeHost
 	}
 
 	[StoryCommand("select_portrait", "select_head")]
-	private async ValueTask ExecuteSelectHeadAsync(string characterId, CancellationToken cancellationToken)
+	private static async ValueTask ExecuteSelectHeadAsync(string characterId, CancellationToken cancellationToken)
 	{
 		var head = await UIRoot.Instance.ShowSelectHeadPanelAsync(cancellationToken);
 		cancellationToken.ThrowIfCancellationRequested();
@@ -38,6 +38,6 @@ public sealed partial class GodotStoryRuntimeHost
 	}
 
 	[StoryCommand("roll_stats")]
-	private ValueTask ExecuteRollStatsAsync(CancellationToken cancellationToken) =>
+	private static ValueTask ExecuteRollStatsAsync(CancellationToken cancellationToken) =>
 		new(UIRoot.Instance.ShowRollStatsPanelAsync("主角", cancellationToken));
 }

@@ -212,7 +212,7 @@ public readonly record struct ModLoadoutComparison(
 
 public sealed class ModLoadoutResolver
 {
-    private readonly IReadOnlyDictionary<string, ModContext> _mods;
+    private readonly Dictionary<string, ModContext> _mods;
 
     public ModLoadoutResolver(IEnumerable<ModContext> mods)
     {

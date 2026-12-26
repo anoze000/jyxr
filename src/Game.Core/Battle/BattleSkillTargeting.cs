@@ -57,7 +57,7 @@ public static class BattleSkillTargeting
         if (target == source && !skill.CanImpactSelf) return false;
         if (skill is LegendSkillInstance)
         {
-            return state.AreEnemies(source, target);
+            return BattleState.AreEnemies(source, target);
         }
 
         var isOffensive = skill is ExternalSkillInstance or FormSkillInstance ||
@@ -65,7 +65,7 @@ public static class BattleSkillTargeting
                           {
                               Definition.Intent: SpecialSkillIntent.Offensive
                           };
-        if (!isOffensive || state.AreEnemies(source, target))
+        if (!isOffensive || BattleState.AreEnemies(source, target))
         {
             return true;
         }

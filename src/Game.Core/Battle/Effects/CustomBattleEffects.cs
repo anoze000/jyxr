@@ -287,8 +287,8 @@ internal sealed record CustomBattleEffectInvocation(
 
 internal static class BattleEffectCapabilityPolicy
 {
-    private static readonly IReadOnlyDictionary<Type, HookTiming> SupportedTimings =
-        new Dictionary<Type, HookTiming>
+    private static readonly Dictionary<Type, HookTiming> SupportedTimings =
+        new()
         {
             [typeof(IDamageCalculationEffectContext)] = HookTiming.BeforeDamageCalculation,
             [typeof(IHitResultEffectContext)] = HookTiming.BeforeHitResolved,

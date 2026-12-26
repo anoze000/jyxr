@@ -6,12 +6,14 @@ public sealed record BattleCommandResult<T>(
     bool Success,
     BattleCommandFailure? Failure,
     T? Value,
-    IReadOnlyList<BattleMessage> Messages)
+    IReadOnlyList<BattleMessage> Messages);
+
+public static class BattleCommandResult
 {
-    public static BattleCommandResult<T> Succeeded(T value, IReadOnlyList<BattleMessage> messages) =>
+    public static BattleCommandResult<T> Succeeded<T>(T value, IReadOnlyList<BattleMessage> messages) =>
         new(true, null, value, messages);
 
-    public static BattleCommandResult<T> Failed(
+    public static BattleCommandResult<T> Failed<T>(
         BattleCommandFailureReason reason,
         IReadOnlyList<BattleMessage>? messages = null,
         int? remainingTurns = null) =>

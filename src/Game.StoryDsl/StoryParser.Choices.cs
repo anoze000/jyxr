@@ -5,7 +5,7 @@ namespace Game.StoryDsl;
 
 internal sealed partial class StoryParser
 {
-    private Step ParseDialogue(StoryLine line, int separator)
+    private StoryStep ParseDialogue(StoryLine line, int separator)
     {
         var speaker = line.Text[..separator].Trim();
         var text = line.Text[(separator + 1)..].Trim();
@@ -62,7 +62,7 @@ internal sealed partial class StoryParser
         (line.IsOption || line.IsKeyword("if") && Peek(1) is { } body &&
          body.Indent == indent + 2 && body.IsOption);
 
-    private IReadOnlyList<ChoiceOption> ParseOptions(int indent)
+    private ChoiceOption[] ParseOptions(int indent)
     {
         var options = new List<ChoiceOption>();
         while (Peek() is { } line && line.Indent == indent && line.IsOption)
@@ -98,7 +98,7 @@ internal sealed partial class StoryParser
             var condition = ReadBranchCondition(line, ref sawElse);
             _index++;
             var options = ParseOptions(indent + 2);
-            if (options.Count == 0)
+            if (options.Length == 0)
             {
                 throw Error(line, "choice 条件分支至少需要一个缩进的 '- 选项'。");
             }

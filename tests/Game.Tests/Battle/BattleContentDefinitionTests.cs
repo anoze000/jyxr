@@ -3,6 +3,7 @@ using Game.Content.Loading;
 using Game.Core.Affix;
 using Game.Core.Battle;
 using Game.Core.Definitions;
+using Game.Core.Definitions.Skills;
 using Game.Core.Serialization;
 
 namespace Game.Tests;
@@ -29,6 +30,13 @@ public sealed class BattleContentDefinitionTests
     }
 
     [Fact]
+    public void SingleTargetPreservesModJsonName()
+    {
+        Assert.Equal("\"single\"", JsonSerializer.Serialize(SkillImpactType.SingleTarget, GameJson.Default));
+        Assert.Equal(SkillImpactType.SingleTarget, JsonSerializer.Deserialize<SkillImpactType>("\"single\"", GameJson.Default));
+    }
+
+    [Fact]
     public void Loading_RejectsCustomReferencesAndUnsupportedTimings()
     {
         static void Load(HookAffix hook) => new JsonContentLoader().LoadFromPackage(new ContentPackage
@@ -37,7 +45,7 @@ public sealed class BattleContentDefinitionTests
         });
 
         var missing = new CustomBattleEffectDefinition("random_debuff",
-            JsonSerializer.SerializeToElement(new { buffIds = new[] { "missing" }, level = 1, duration = 1 }));
+            JsonElement.Parse("""{"buffIds":["missing"],"level":1,"duration":1}"""));
         var hook = new HookAffix { Timing = HookTiming.OnHitConfirmed, Effects = [missing] };
         var referenceError = Assert.Throws<InvalidOperationException>(() => Load(hook));
         Assert.Contains("random_debuff", referenceError.Message);

@@ -11,18 +11,18 @@ public static class SkillHelper
     {
         return weaponType switch
         {
-            WeaponType.Quanzhang => SkillImpactType.Single,
+            WeaponType.Quanzhang => SkillImpactType.SingleTarget,
             WeaponType.Jianfa => SkillImpactType.Line,
             WeaponType.Daofa => SkillImpactType.Cleave,
             WeaponType.Qimen => SkillImpactType.Plus,
-            _ => SkillImpactType.Single
+            _ => SkillImpactType.SingleTarget
         };
     }
 
     public static int GetCastSize(SkillInstance skill) => GetCastSize(skill.ImpactType);
     public static int GetCastSize(SkillImpactType impactType) => impactType switch
     {
-        SkillImpactType.Single => 3,
+        SkillImpactType.SingleTarget => 3,
         SkillImpactType.Plus => 0,
         SkillImpactType.Star => 0,
         SkillImpactType.Line => 1,
@@ -36,7 +36,7 @@ public static class SkillHelper
     public static int GetImpactSize(SkillInstance skill) => GetImpactSize(skill.ImpactType);
     public static int GetImpactSize(SkillImpactType impactType) => impactType switch
     {
-        SkillImpactType.Single => 1,
+        SkillImpactType.SingleTarget => 1,
         SkillImpactType.Plus => 2,
         SkillImpactType.Star => 2,
         SkillImpactType.Line => 4,
@@ -54,7 +54,7 @@ public static class SkillHelper
         var baseCost = 8 * (int)skill.Power;
         return skill.ImpactType switch
         { 
-            SkillImpactType.Single => baseCost * 2,
+            SkillImpactType.SingleTarget => baseCost * 2,
             SkillImpactType.Plus => baseCost * skill.ImpactSize,
             SkillImpactType.Star => (int)(baseCost * skill.ImpactSize * 1.3),
             SkillImpactType.Line => (int)(baseCost * skill.ImpactSize * 0.45),

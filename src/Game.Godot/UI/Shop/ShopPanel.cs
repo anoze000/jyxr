@@ -1,3 +1,4 @@
+using System.Globalization;
 using Game.Application;
 using Game.Core.Definitions;
 using Game.Core.Model;
@@ -15,7 +16,7 @@ public partial class ShopPanel : JyPanel
 	public PackedScene TagButtonScene { get; set; } = null!;
 
 	private static readonly ItemCategoryOption SpecialCategory = new("Special", "特殊", null);
-	private static readonly IReadOnlyList<ItemCategoryOption> Categories =
+	private static readonly ItemCategoryOption[] Categories =
 		ItemCatalogPresentation.Categories.Append(SpecialCategory).ToArray();
 
 	private readonly Dictionary<string, Button> _buttonsByCategoryKey = [];
@@ -219,11 +220,11 @@ public partial class ShopPanel : JyPanel
 
 		_gridContainer.SetItems(entries, CreateItemBox, (box, entry, _) =>
 		{
-			var price = Game.ShopService.GetSellPrice(entry.Definition);
+			var price = ShopService.GetSellPrice(entry.Definition);
 			if (_mode == ShopMode.Buyback)
 				box.SetupTransferEntry(entry, $"购回 {price}", Game.State.Currency.CanSpendSilver(price));
 			else
-				box.SetupInventoryEntry(entry, price, Game.ShopService.CanSell(entry.Definition));
+				box.SetupInventoryEntry(entry, price, ShopService.CanSell(entry.Definition));
 		});
 	}
 
@@ -274,7 +275,7 @@ public partial class ShopPanel : JyPanel
 	private void OnInventoryEntrySelected(InventoryEntry entry)
 	{
 		if (_visit is not { IsOpen: true } visit) return;
-		var sellPrice = Game.ShopService.GetSellPrice(entry.Definition);
+		var sellPrice = ShopService.GetSellPrice(entry.Definition);
 		if (_mode == ShopMode.Buyback)
 		{
 			UIRoot.Instance.ShowInventoryEntryDetailPanel(entry, new DetailPanelAction(
@@ -284,7 +285,7 @@ public partial class ShopPanel : JyPanel
 		}
 
 		Task Sell() => TradeAsync(() => visit.Sell(entry));
-		var canSell = Game.ShopService.CanSell(entry.Definition);
+		var canSell = ShopService.CanSell(entry.Definition);
 		if (_quickSellCheckBox.ButtonPressed)
 		{
 			if (!canSell)
@@ -337,7 +338,7 @@ public partial class ShopPanel : JyPanel
 		UIRoot.Instance.ShowSuggestion(result.Message);
 	}
 
-	private bool CanBuy(ShopProductView product)
+	private static bool CanBuy(ShopProductView product)
 	{
 		if (product.RemainingClaims == 0)
 		{
@@ -446,8 +447,8 @@ public partial class ShopPanel : JyPanel
 
 	private void UpdateCurrencyLabels()
 	{
-		_silverLabel.Text = Game.State.Currency.Silver.ToString();
-		_goldLabel.Text = Game.Profile.Yuanbao.ToString();
+		_silverLabel.Text = Game.State.Currency.Silver.ToString(CultureInfo.InvariantCulture);
+		_goldLabel.Text = Game.Profile.Yuanbao.ToString(CultureInfo.InvariantCulture);
 	}
 
 	private static void ClearChildren(Node parent)

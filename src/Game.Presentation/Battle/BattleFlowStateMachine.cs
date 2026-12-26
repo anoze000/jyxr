@@ -91,7 +91,7 @@ public abstract class BattleFlowState : IBattleFlowState
 
 public sealed class BattleFlowStateMachine
 {
-	private readonly SemaphoreSlim _intentGate = new(1, 1);
+	private TaskCompletionSource? _intentTail;
 	private IBattleFlowState? _current;
 	private long _stateVersion;
 
@@ -106,25 +106,21 @@ public sealed class BattleFlowStateMachine
 	public bool IsPresentingAction => _current?.Kind == BattleFlowStateKind.PresentingAction;
 	public bool IsBattleEnded => _current?.Kind == BattleFlowStateKind.BattleEnded;
 
-	public async Task StartAsync(IBattleFlowState? initialState = null)
-	{
-		await _intentGate.WaitAsync();
-		try
-		{
-			await SetInitialStateAsync(initialState ?? new WaitingTimelineState());
-		}
-		finally
-		{
-			_intentGate.Release();
-		}
-	}
+	public Task StartAsync(IBattleFlowState? initialState = null) =>
+		SerializeAsync(() => SetInitialStateAsync(initialState ?? new WaitingTimelineState()));
 
 	public Task DispatchAsync(BattleUiIntent intent)
 	{
 		ArgumentNullException.ThrowIfNull(intent);
-		return intent is BattleUiIntent.ToggleAutoBattle or BattleUiIntent.Surrender
-			? DispatchGlobalAsync(intent)
-			: DispatchSerializedAsync(intent, _stateVersion);
+		if (intent is BattleUiIntent.ToggleAutoBattle or BattleUiIntent.Surrender)
+		{
+			return DispatchGlobalAsync(intent);
+		}
+
+		var dispatchedStateVersion = _stateVersion;
+		return SerializeAsync(() => _current is not null && dispatchedStateVersion == _stateVersion
+			? _current.HandleAsync(this, intent)
+			: Task.CompletedTask);
 	}
 
 	public async Task TransitionAsync(IBattleFlowState next)
@@ -143,19 +139,20 @@ public sealed class BattleFlowStateMachine
 		await next.EnterAsync(this);
 	}
 
-	private async Task DispatchSerializedAsync(BattleUiIntent intent, long dispatchedStateVersion)
+	private async Task SerializeAsync(Func<Task> operation)
 	{
-		await _intentGate.WaitAsync();
+		// Queue before invoking the handler so reentrant input waits too. Only
+		// the caller observes handler failure; the next intent always gets a turn.
+		var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		var previous = Interlocked.Exchange(ref _intentTail, completion);
+		if (previous is not null) await previous.Task;
 		try
 		{
-			if (_current is not null && dispatchedStateVersion == _stateVersion)
-			{
-				await _current.HandleAsync(this, intent);
-			}
+			await operation();
 		}
 		finally
 		{
-			_intentGate.Release();
+			completion.SetResult();
 		}
 	}
 
@@ -175,7 +172,7 @@ public sealed class BattleFlowStateMachine
 	{
 		try
 		{
-			await ResumeAfterGlobalIntentAsync();
+			await SerializeAsync(ResumeAfterGlobalIntentAsync);
 		}
 		catch (Exception exception)
 		{
@@ -185,41 +182,33 @@ public sealed class BattleFlowStateMachine
 
 	private async Task ResumeAfterGlobalIntentAsync()
 	{
-		await _intentGate.WaitAsync();
-		try
+		if (_current is null || IsBattleEnded || IsPresentingAction)
 		{
-			if (_current is null || IsBattleEnded || IsPresentingAction)
-			{
-				return;
-			}
-
-			if (Context.IsSurrenderRequested)
-			{
-				await TransitionAsync(new BattleEndedState(isWin: false));
-				return;
-			}
-
-			if (Context.IsAutoBattleEnabled &&
-				_current.Kind is BattleFlowStateKind.SelectingMove or BattleFlowStateKind.UnitActing or
-					BattleFlowStateKind.SelectingSkillTarget or BattleFlowStateKind.SelectingItemTarget)
-			{
-				var waitingState = new WaitingTimelineState();
-				if (Context.ActingUnit is { } actingUnit)
-				{
-					await TransitionAsync(PresentingActionState.RollbackMove(
-						actingUnit,
-						waitingState,
-						waitingState));
-				}
-				else
-				{
-					await TransitionAsync(waitingState);
-				}
-			}
+			return;
 		}
-		finally
+
+		if (Context.IsSurrenderRequested)
 		{
-			_intentGate.Release();
+			await TransitionAsync(new BattleEndedState(isWin: false));
+			return;
+		}
+
+		if (Context.IsAutoBattleEnabled &&
+			_current.Kind is BattleFlowStateKind.SelectingMove or BattleFlowStateKind.UnitActing or
+				BattleFlowStateKind.SelectingSkillTarget or BattleFlowStateKind.SelectingItemTarget)
+		{
+			var waitingState = new WaitingTimelineState();
+			if (Context.ActingUnit is { } actingUnit)
+			{
+				await TransitionAsync(PresentingActionState.RollbackMove(
+					actingUnit,
+					waitingState,
+					waitingState));
+			}
+			else
+			{
+				await TransitionAsync(waitingState);
+			}
 		}
 	}
 

@@ -39,7 +39,7 @@ public static class BattleSpeechRuntime
 
         var line = speech.Lines.Count == 1
             ? speech.Lines[0]
-            : speech.Lines[random.Next(0, speech.Lines.Count)];
+            : speech.Lines[random.NextInt(0, speech.Lines.Count)];
         return string.IsNullOrWhiteSpace(line)
             ? null
             : line;

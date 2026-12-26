@@ -28,7 +28,7 @@ public sealed class BattleTurnCandidateGenerator
         options ??= BattleTurnCandidateGenerationOptions.Default;
         var unit = state.GetUnit(unitId);
         IReadOnlyDictionary<GridPosition, int> reachablePositions = options.AllowMovement
-            ? _engine.GetReachablePositions(state, unitId)
+            ? BattleEngine.GetReachablePositions(state, unitId)
             : new Dictionary<GridPosition, int> { [unit.Position] = 0 };
         var preparedSkills = options.AllowSkillCandidates
             ? PrepareSkills(state, unit, options.SkillFilter)
@@ -141,13 +141,13 @@ public sealed class BattleTurnCandidateGenerator
         }
 
         return best.Count == 0 ? null :
-            new BattleTurnPlan(unit.Id, destination, best[_engine.RandomService.Next(0, best.Count)]);
+            new BattleTurnPlan(unit.Id, destination, best[_engine.RandomService.NextInt(0, best.Count)]);
     }
 
     internal bool ShouldUseSupportSpecialSkill() =>
-        _engine.RandomService.Next(0, 2) == 0;
+        _engine.RandomService.NextInt(0, 2) == 0;
 
-    private IReadOnlyList<PreparedSkill> PrepareSkills(
+    private List<PreparedSkill> PrepareSkills(
         BattleState state,
         BattleUnit unit,
         Func<SkillInstance, bool>? skillFilter)

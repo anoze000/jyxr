@@ -15,20 +15,20 @@ public sealed partial class BattleEngine
 
         if (ValidateActingUnit(state, unitId, requireMainActionAvailable: true) is { } failure)
         {
-            return BattleCommandResult<BattleActionResult>.Failed(failure, command.Messages);
+            return BattleCommandResult.Failed<BattleActionResult>(failure, command.Messages);
         }
 
         var unit = state.GetUnit(unitId);
         if (!ReferenceEquals(skill.Owner, unit.Character))
         {
-            return BattleCommandResult<BattleActionResult>.Failed(
+            return BattleCommandResult.Failed<BattleActionResult>(
                 BattleCommandFailureReason.SkillOwnerMismatch,
                 command.Messages);
         }
 
         if (!skill.IsActive)
         {
-            return BattleCommandResult<BattleActionResult>.Failed(
+            return BattleCommandResult.Failed<BattleActionResult>(
                 BattleCommandFailureReason.SkillInactive,
                 command.Messages);
         }
@@ -36,7 +36,7 @@ public sealed partial class BattleEngine
         var availability = EvaluateSkillAvailabilityCore(state, unit, skill);
         if (!availability.IsAvailable)
         {
-            return BattleCommandResult<BattleActionResult>.Failed(
+            return BattleCommandResult.Failed<BattleActionResult>(
                 GetSkillUnavailableReason(availability),
                 command.Messages);
         }
@@ -44,7 +44,7 @@ public sealed partial class BattleEngine
         var mpCost = ResolveSkillMpCostExecute(state, unit, skill);
         if (unit.Mp < mpCost)
         {
-            return BattleCommandResult<BattleActionResult>.Failed(
+            return BattleCommandResult.Failed<BattleActionResult>(
                 BattleCommandFailureReason.NotEnoughMp,
                 command.Messages);
         }
@@ -55,7 +55,7 @@ public sealed partial class BattleEngine
 
         if (unit.Rage < resolvedSkill.RageCost)
         {
-            return BattleCommandResult<BattleActionResult>.Failed(
+            return BattleCommandResult.Failed<BattleActionResult>(
                 BattleCommandFailureReason.NotEnoughRage,
                 command.Messages);
         }
@@ -72,7 +72,7 @@ public sealed partial class BattleEngine
             var reason = unit.Position == target && !resolvedSkill.CanCastAtSelf
                 ? BattleCommandFailureReason.SkillCannotTargetSelf
                 : BattleCommandFailureReason.TargetOutOfCastRange;
-            return BattleCommandResult<BattleActionResult>.Failed(reason, command.Messages);
+            return BattleCommandResult.Failed<BattleActionResult>(reason, command.Messages);
         }
 
         TriggerHooks(state, HookTiming.BeforeSkillCast, unit, context =>
@@ -114,7 +114,7 @@ public sealed partial class BattleEngine
         _growthResolver.ApplySkillUseGrowth(state, unit, skill);
         unit.RecordUsedSkill(skill.Id);
         EndActionCore(state, unit, committedMainAction: true);
-        return BattleCommandResult<BattleActionResult>.Succeeded(
+        return BattleCommandResult.Succeeded(
             new BattleActionResult(
                 execution.TargetIds,
                 impactedPositions.OrderBy(static position => position.Y).ThenBy(static position => position.X).ToList(),
@@ -154,17 +154,17 @@ public sealed partial class BattleEngine
 
         if (ValidateActingUnit(state, unitId, requireMainActionAvailable: true) is { } failure)
         {
-            return BattleCommandResult<BattleActionResult>.Failed(failure, command.Messages);
+            return BattleCommandResult.Failed<BattleActionResult>(failure, command.Messages);
         }
 
         var unit = state.GetUnit(unitId);
         var target = state.TryGetUnit(targetUnitId);
         if (target is null)
-            return BattleCommandResult<BattleActionResult>.Failed(
+            return BattleCommandResult.Failed<BattleActionResult>(
                 BattleCommandFailureReason.InvalidItemTarget, command.Messages);
         if (BattleItemTargeting.Check(state, unit, target) is { } rejection)
         {
-            return BattleCommandResult<BattleActionResult>.Failed(
+            return BattleCommandResult.Failed<BattleActionResult>(
                 rejection.Reason, command.Messages, rejection.RemainingTurns);
         }
 
@@ -180,7 +180,7 @@ public sealed partial class BattleEngine
         AddMessage(state, battleEvent);
         TriggerHooks(state, HookTiming.AfterItemUse, unit);
         EndActionCore(state, unit, committedMainAction: true);
-        return BattleCommandResult<BattleActionResult>.Succeeded(
+        return BattleCommandResult.Succeeded(
             new BattleActionResult([target.Id], []), command.Messages);
     }
 
@@ -190,7 +190,7 @@ public sealed partial class BattleEngine
         using var command = state.BeginCommand();
         if (ValidateActingUnit(state, unitId, requireMainActionAvailable: true) is { } failure)
         {
-            return BattleCommandResult<BattleActionResult>.Failed(failure, command.Messages);
+            return BattleCommandResult.Failed<BattleActionResult>(failure, command.Messages);
         }
 
         var unit = state.GetUnit(unitId);
@@ -217,7 +217,7 @@ public sealed partial class BattleEngine
         AddMessage(state, battleEvent);
         TriggerHooks(state, HookTiming.AfterRest, unit);
         EndActionCore(state, unit, committedMainAction: true);
-        return BattleCommandResult<BattleActionResult>.Succeeded(
+        return BattleCommandResult.Succeeded(
             new BattleActionResult([unit.Id], []), command.Messages);
     }
 
@@ -227,12 +227,12 @@ public sealed partial class BattleEngine
         using var command = state.BeginCommand();
         if (ValidateActingUnit(state, unitId, requireMainActionAvailable: false) is { } failure)
         {
-            return BattleCommandResult<BattleActionResult>.Failed(failure, command.Messages);
+            return BattleCommandResult.Failed<BattleActionResult>(failure, command.Messages);
         }
 
         var unit = state.GetUnit(unitId);
         EndActionCore(state, unit, committedMainAction: false);
-        return BattleCommandResult<BattleActionResult>.Succeeded(
+        return BattleCommandResult.Succeeded(
             new BattleActionResult([unit.Id], []), command.Messages);
     }
 }

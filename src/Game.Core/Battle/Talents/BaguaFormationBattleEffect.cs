@@ -33,7 +33,7 @@ internal sealed class BaguaFormationBattleEffectHandler
             return;
         }
 
-        var defender = candidates[context.Random.Next(0, candidates.Count)];
+        var defender = candidates[context.Random.NextInt(0, candidates.Count)];
         var transferredDamage = (int)(context.DamageAmount * parameters.TransferFactor);
         var retainedDamage = (int)(context.DamageAmount * (1d - parameters.TransferFactor));
 

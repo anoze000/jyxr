@@ -28,7 +28,7 @@ internal sealed class BattleAbilityEffectContext(
         state.Grid.IsWalkable(position) && !state.IsOccupied(position, movingUnit.Id);
 
     public bool TryRelocate(BattleUnit target, GridPosition destination) =>
-        engine.TryRelocateByEffect(state, target, destination);
+        BattleEngine.TryRelocateByEffect(state, target, destination);
 
     public bool ApplyBuff(BattleUnit target, BuffDefinition buff, int level, int duration) =>
         engine.ApplyBuffByEffect(state, Source, target, buff, level, duration);

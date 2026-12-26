@@ -8,7 +8,15 @@ using Game.Core;
 
 namespace Game.Core.Battle;
 
-public sealed class LegendSkillResolver
+public interface ILegendSkillResolver
+{
+    SkillInstance Resolve(
+        IReadOnlyList<LegendSkillDefinition> definitions,
+        SkillInstance baseSkill,
+        IRandomService random);
+}
+
+public sealed class LegendSkillResolver : ILegendSkillResolver
 {
     public SkillInstance Resolve(
         IReadOnlyList<LegendSkillDefinition> definitions,

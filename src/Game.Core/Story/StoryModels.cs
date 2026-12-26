@@ -4,23 +4,23 @@ public sealed record StoryScript(IReadOnlyList<Segment> Segments);
 
 public sealed record Segment(
     string Name,
-    IReadOnlyList<Step> Steps);
+    IReadOnlyList<StoryStep> Steps);
 
-public abstract record Step;
+public abstract record StoryStep;
 
 public sealed record DialogueStep(
     string Speaker,
-    string Text) : Step;
+    string Text) : StoryStep;
 
 public sealed record CommandStep(
-    ParsedCall Call) : Step;
+    ParsedCall Call) : StoryStep;
 
 public sealed record SetVariableStep(
     string Target,
-    ParsedExpression Value) : Step;
+    ParsedExpression Value) : StoryStep;
 
 public sealed record DeleteVariableStep(
-    string Target) : Step;
+    string Target) : StoryStep;
 
 public enum StoryOutcome
 {
@@ -45,17 +45,17 @@ public readonly record struct StoryCommandResult(string? JumpTarget, StoryOutcom
 }
 
 public sealed record JumpStep(
-    string Target) : Step;
+    string Target) : StoryStep;
 
 public sealed record CallStep(
-    string Target) : Step;
+    string Target) : StoryStep;
 
-public sealed record ReturnStep : Step;
+public sealed record ReturnStep : StoryStep;
 
 public sealed record ChoiceStep(
     ChoicePrompt Prompt,
     IReadOnlyList<ChoiceBlock> Blocks,
-    ChoiceStyle Style = ChoiceStyle.Regular) : Step;
+    ChoiceStyle Style = ChoiceStyle.Regular) : StoryStep;
 
 public enum ChoiceStyle
 {
@@ -83,11 +83,11 @@ public sealed record ChoiceBranchCase(
 public sealed record ChoiceOption(
     string Text,
     ParsedExpression? When,
-    IReadOnlyList<Step> Steps);
+    IReadOnlyList<StoryStep> Steps);
 
 public sealed record BattleStep(
     string BattleId,
-    IReadOnlyDictionary<BattleOutcome, IReadOnlyList<Step>> Outcomes) : Step;
+    IReadOnlyDictionary<BattleOutcome, IReadOnlyList<StoryStep>> Outcomes) : StoryStep;
 
 // Map actions point to story segments; inline battle blocks contain steps instead.
 public sealed record BattleEncounterDefinition(string BattleId, string WinStoryId, string LoseStoryId)
@@ -104,11 +104,11 @@ public readonly record struct BattleResultProjection(string StoryId, bool EndGam
 
 public sealed record BranchStep(
     IReadOnlyList<BranchCase> Cases,
-    IReadOnlyList<Step>? Fallback) : Step;
+    IReadOnlyList<StoryStep>? Fallback) : StoryStep;
 
 public sealed record BranchCase(
     ParsedExpression When,
-    IReadOnlyList<Step> Steps);
+    IReadOnlyList<StoryStep> Steps);
 
 public enum BattleOutcome
 {

@@ -10,7 +10,6 @@ internal sealed class BattleSettlementController(
     BattleScreen owner,
     PackedScene settlementPanelScene,
     PanelHost panels,
-    BattlePresenter presenter,
     Action<string> appendLog)
 {
     private readonly GameRoot.StateOwner _origin = GameRoot.CaptureOwner();
@@ -21,7 +20,7 @@ internal sealed class BattleSettlementController(
     public async Task<bool> AwaitAsync(CancellationToken cancellationToken)
     {
         using var registration = cancellationToken.CanBeCanceled
-            ? cancellationToken.Register(() => Cancel(cancellationToken))
+            ? cancellationToken.Register(() => CancelAndClose(cancellationToken))
             : default;
         return await _completion.Task;
     }
@@ -74,7 +73,7 @@ internal sealed class BattleSettlementController(
         if (!_completion.Task.IsCompleted) _completion.TrySetCanceled();
     }
 
-    private void Cancel(CancellationToken cancellationToken)
+    private void CancelAndClose(CancellationToken cancellationToken)
     {
         if (_completion.TrySetCanceled(cancellationToken) && GodotObject.IsInstanceValid(owner)) owner.QueueFree();
     }
@@ -83,7 +82,7 @@ internal sealed class BattleSettlementController(
     {
         if (settlementPanelScene.Instantiate() is not BattleSettlementPanel panel)
             throw new InvalidOperationException("Battle settlement panel scene root must be BattleSettlementPanel.");
-        panel.Configure(presenter.CreateSettlementView(isWin, settlement));
+        panel.Configure(BattlePresenter.CreateSettlementView(isWin, settlement));
         panels.Add(panel);
         await panel.AwaitConfirmationAsync();
     }

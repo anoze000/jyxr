@@ -103,8 +103,7 @@ public sealed class CharacterTests
         character.GrantStatPoints(3);
         character.AllocateStat(StatType.Bili, 3);
 
-        var calculator = new CharacterStatCalculator();
-        var sheet = calculator.Calculate(character);
+        var sheet = CharacterStatCalculator.Calculate(character);
 
         Assert.Equal(13, sheet.BaseStats[StatType.Bili]);
         Assert.Equal(13, sheet.FinalStats[StatType.Bili]);

@@ -5,7 +5,6 @@ namespace Game.Application;
 public sealed class StoryService
 {
     private readonly GameSession _session;
-    private readonly StoryRuntime _runtime = new();
     private readonly GameExpressionEnvironment _expressions;
 
     public StoryService(GameSession session, IRuntimeHost host)
@@ -56,7 +55,7 @@ public sealed class StoryService
             new StoryTextInterpolator(_session, environment.Variables),
             environment);
 
-        await foreach (var storyEvent in _runtime.RunAsync(entry.Script, runtimeHost, entry.Segment.Name, execution.Token))
+        await foreach (var storyEvent in StoryRuntime.RunAsync(entry.Script, runtimeHost, entry.Segment.Name, execution.Token))
         {
             if (storyEvent is SegmentCompletedEvent completed)
             {

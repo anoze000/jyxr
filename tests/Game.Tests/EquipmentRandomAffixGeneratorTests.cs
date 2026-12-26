@@ -75,7 +75,7 @@ public sealed class EquipmentRandomAffixGeneratorTests
         var rolls = EquipmentRandomAffixGenerator.GenerateRolls(
             equipment, repository, 1, 3, new AlternatingPoolRandomService());
 
-        Assert.Equal(new[] { 0.1, 0.15 }, rolls.Select(roll =>
+        Assert.Equal([0.1, 0.15], rolls.Select(roll =>
             Assert.IsType<StatModifierAffix>(Assert.Single(roll.Affixes)).Value.Delta));
     }
 
@@ -164,7 +164,7 @@ public sealed class EquipmentRandomAffixGeneratorTests
         var equipment = TestContentFactory.CreateEquipment("weapon", level: 4);
         var decimalRange = Range("0.5", "item_level") with
         {
-            Mode = EquipmentRandomAffixRangeMode.Decimal,
+            Mode = EquipmentRandomAffixRangeMode.Fractional,
             DecimalPlaces = 2,
         };
         var repository = TestContentFactory.CreateRepository(equipmentRandomAffixTables:
@@ -244,26 +244,26 @@ public sealed class EquipmentRandomAffixGeneratorTests
     private sealed class EndpointRandomService(bool upper) : IRandomService
     {
         public double NextDouble() => upper ? 0.999999d : 0d;
-        public int Next(int minInclusive, int maxExclusive) => upper ? maxExclusive - 1 : minInclusive;
+        public int NextInt(int minInclusive, int maxExclusive) => upper ? maxExclusive - 1 : minInclusive;
     }
 
     private sealed class AlternatingPoolRandomService : IRandomService
     {
         private int _poolIndex;
         public double NextDouble() => 0d;
-        public int Next(int minInclusive, int maxExclusive) =>
+        public int NextInt(int minInclusive, int maxExclusive) =>
             maxExclusive - minInclusive == 2 ? minInclusive + _poolIndex++ % 2 : minInclusive;
     }
 
     private sealed class MaxRandomService : IRandomService
     {
         public double NextDouble() => 0.999999d;
-        public int Next(int minInclusive, int maxExclusive) => maxExclusive - 1;
+        public int NextInt(int minInclusive, int maxExclusive) => maxExclusive - 1;
     }
 
     private sealed class TicketRandomService(int ticket) : IRandomService
     {
         public double NextDouble() => 0d;
-        public int Next(int minInclusive, int maxExclusive) => ticket;
+        public int NextInt(int minInclusive, int maxExclusive) => ticket;
     }
 }

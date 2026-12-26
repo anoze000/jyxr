@@ -18,7 +18,7 @@ internal static class BattleResourceResolver
             BattleFactKind.RageChanged,
             target.Id,
             timing,
-            detail: detailSource is null ? actual.ToString() : $"{detailSource}:{actual}",
+            detail: BattleFact.FormatAmount(actual, detailSource),
             resource: new BattleResourceChange(actual, target.Rage)));
         return actual;
     }
@@ -37,7 +37,7 @@ internal static class BattleResourceResolver
             BattleFactKind.RageChanged,
             target.Id,
             timing,
-            detail: detailSource is null ? actual.ToString() : $"{detailSource}:{actual}",
+            detail: BattleFact.FormatAmount(actual, detailSource),
             resource: new BattleResourceChange(actual, target.Rage, detailSource)));
         return actual;
     }
@@ -78,7 +78,7 @@ internal static class BattleResourceResolver
     public static int DamageMp(BattleState state, BattleUnit target, int value, HookTiming? timing = null, string? detail = null)
     {
         var actual = target.DamageMp(value);
-        state.AddMessage(new BattleFact(BattleFactKind.MpDamaged, target.Id, timing, detail: detail ?? actual.ToString(),
+        state.AddMessage(new BattleFact(BattleFactKind.MpDamaged, target.Id, timing, detail: detail ?? BattleFact.FormatAmount(actual),
             resource: new BattleResourceChange(-actual, target.Mp)));
         return actual;
     }

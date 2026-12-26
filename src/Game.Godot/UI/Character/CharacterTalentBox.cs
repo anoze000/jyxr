@@ -1,3 +1,4 @@
+using System.Globalization;
 using Game.Core.Definitions;
 using Godot;
 
@@ -36,6 +37,7 @@ public partial class CharacterTalentBox : VBoxContainer
 		}
 
 		_nameLabel.Text = string.Format(
+			CultureInfo.InvariantCulture,
 			_isUnlocked ? UnlockedFormatter : EffectiveFormatter,
 			_talent.Name,
 			_talent.Point);

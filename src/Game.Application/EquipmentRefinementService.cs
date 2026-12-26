@@ -136,7 +136,7 @@ public sealed class EquipmentRefinementService
 
     private async ValueTask<GeneratedEquipmentAffixRoll?> SelectCandidateAsync(
         IRuntimeHost host, RefinementOperation operation,
-        IReadOnlyList<GeneratedEquipmentAffixRoll> candidates, CancellationToken cancellationToken)
+        List<GeneratedEquipmentAffixRoll> candidates, CancellationToken cancellationToken)
     {
         var cancelText = operation.Kind == RefinementOperationKind.Add
             ? "放弃增加" : $"{CancelOptionText}（{operation.Text}）";
@@ -184,7 +184,7 @@ public sealed class EquipmentRefinementService
     private sealed record RefinementOperation(
         RefinementOperationKind Kind, string Text, EquipmentAffixGroup? Group = null);
 
-    private IReadOnlyList<GeneratedEquipmentAffixRoll> GenerateCandidates(
+    private List<GeneratedEquipmentAffixRoll> GenerateCandidates(
         EquipmentDefinition equipment,
         IReadOnlyList<EquipmentAffixGroup> currentAffixGroups,
         int round)
@@ -209,7 +209,7 @@ public sealed class EquipmentRefinementService
         return candidates;
     }
 
-    private async ValueTask<InventoryEntry?> SelectEquipmentAsync(
+    private static async ValueTask<InventoryEntry?> SelectEquipmentAsync(
         IRuntimeHost host,
         IReadOnlyList<InventoryEntry> equipmentEntries,
         CancellationToken cancellationToken)
@@ -248,7 +248,7 @@ public sealed class EquipmentRefinementService
         IRuntimeHost host,
         string speaker,
         string prompt,
-        IReadOnlyList<string> options,
+        string[] options,
         CancellationToken cancellationToken)
     {
         var index = await host.ChooseOptionAsync(
@@ -257,10 +257,10 @@ public sealed class EquipmentRefinementService
                 prompt,
                 options.Select((option, optionIndex) => new ChoiceOptionView(optionIndex, option)).ToArray()),
             cancellationToken);
-        if (index < 0 || index >= options.Count)
+        if (index < 0 || index >= options.Length)
         {
             throw new InvalidOperationException(
-                $"Choice selection index {index} is out of range for {options.Count} options.");
+                $"Choice selection index {index} is out of range for {options.Length} options.");
         }
 
         return index;

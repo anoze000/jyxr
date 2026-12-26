@@ -129,7 +129,7 @@ internal sealed class BattleEffectExecutor(BattleEngine engine)
                     var actual = engine.RecoveryResolver
                         .Apply(state, source, target, BattleRecoveryKind.Hp, hp.Value)
                         .ActualAmount;
-                    state.AddMessage(new BattleFact(BattleFactKind.Healed, target.Id, timing, detail: actual.ToString()));
+                    state.AddMessage(new BattleFact(BattleFactKind.Healed, target.Id, timing, detail: BattleFact.FormatAmount(actual)));
                 }
                 break;
             case AddMpBattleEffectDefinition mp:

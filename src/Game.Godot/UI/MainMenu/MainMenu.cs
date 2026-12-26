@@ -94,7 +94,7 @@ public partial class MainMenu : Control
 		}
 	}
 
-	private IReadOnlyList<ResourceDefinition> BuildMusicChoices()
+	private static List<ResourceDefinition> BuildMusicChoices()
 	{
 		return Game.ContentRepository
 			.GetResourcesByGroup("音乐")

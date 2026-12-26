@@ -165,7 +165,7 @@ internal sealed class BattleSkillPresentationController(
             PlayRandomSfx(GameRoot.Config.LegendEffectSfxIds);
         }
 
-        private static void PlayRandomSfx(IReadOnlyList<string> ids)
+        private static void PlayRandomSfx(List<string> ids)
         {
             if (ids.Count > 0)
                 AudioManager.Instance.PlaySfx(ids[Random.Shared.Next(ids.Count)]);

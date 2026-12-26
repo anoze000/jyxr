@@ -7,7 +7,7 @@ public sealed record TalentDefinition: IAffixProvider
 {
     public required string Id { get; init; }
     public required string Name { get; init; }
-    public int Point { get; init; } = 0;
+    public int Point { get; init; }
     public string Description { get; init; } = "";
     public IReadOnlyList<string> ReplaceTalentIds { get; init; } = [];
     [JsonIgnore]

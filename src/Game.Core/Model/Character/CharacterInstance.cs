@@ -444,7 +444,7 @@ public sealed class CharacterInstance
         ClampBattleResources();
     }
 
-    private IReadOnlyList<AffixDefinition> CollectActiveAffixes()
+    private List<AffixDefinition> CollectActiveAffixes()
     {
         var affixes = new List<AffixDefinition>();
 

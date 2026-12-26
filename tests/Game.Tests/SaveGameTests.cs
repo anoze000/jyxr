@@ -542,12 +542,13 @@ public sealed class SaveGameTests
         Assert.NotNull(roundTripped);
         Assert.Contains("\"StoryState\"", json, StringComparison.Ordinal);
         Assert.Contains("\"LastStoryId\"", json, StringComparison.Ordinal);
+        Assert.Equal("String", JsonNode.Parse(json)!["StoryState"]!["Variables"]!["hero_name"]!["Kind"]!.GetValue<string>());
         var restoredStory = roundTripped!.RestoreStoryState();
         Assert.True(restoredStory.IsStoryCompleted("旧渡口_船工问候"));
         Assert.True(restoredStory.IsStoryCompleted("旧渡口_船工"));
         Assert.Equal("旧渡口_船工", restoredStory.LastStoryId);
         Assert.True(restoredStory.TryGetVariable("hero_name", out var heroName));
-        Assert.Equal(ExpressionValueKind.String, heroName.Kind);
+        Assert.Equal(ExpressionValueKind.Text, heroName.Kind);
         Assert.Equal("林晚潮", heroName.Text);
         Assert.True(restoredStory.TryGetVariable("met_boatman", out var metBoatman));
         Assert.True(metBoatman.Boolean);

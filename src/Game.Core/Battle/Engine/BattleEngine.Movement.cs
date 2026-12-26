@@ -5,7 +5,7 @@ namespace Game.Core.Battle;
 
 public sealed partial class BattleEngine
 {
-    internal bool TryRelocateByEffect(BattleState state, BattleUnit unit, GridPosition destination)
+    internal static bool TryRelocateByEffect(BattleState state, BattleUnit unit, GridPosition destination)
     {
         if (!unit.IsAlive || !state.Grid.IsWalkable(destination) || state.IsOccupied(destination, unit.Id))
         {
@@ -20,7 +20,7 @@ public sealed partial class BattleEngine
         return true;
     }
 
-    public IReadOnlyDictionary<GridPosition, int> GetReachablePositions(BattleState state, string unitId)
+    public static IReadOnlyDictionary<GridPosition, int> GetReachablePositions(BattleState state, string unitId)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentException.ThrowIfNullOrWhiteSpace(unitId);
@@ -39,14 +39,14 @@ public sealed partial class BattleEngine
         using var command = state.BeginCommand();
         if (ValidateActingUnit(state, unitId, requireMainActionAvailable: false) is { } failure)
         {
-            return BattleCommandResult<BattleActionResult>.Failed(failure, command.Messages);
+            return BattleCommandResult.Failed<BattleActionResult>(failure, command.Messages);
         }
 
         var unit = state.GetUnit(unitId);
         var context = state.CurrentAction!;
         if (context.HasCommittedMainAction)
         {
-            return BattleCommandResult<BattleActionResult>.Failed(
+            return BattleCommandResult.Failed<BattleActionResult>(
                 BattleCommandFailureReason.MainActionCommitted,
                 command.Messages);
         }
@@ -56,7 +56,7 @@ public sealed partial class BattleEngine
         var reachable = FindReachable(state, unit, context.CurrentPosition, context.RemainingMovePower);
         if (!reachable.Costs.TryGetValue(destination, out var cost))
         {
-            return BattleCommandResult<BattleActionResult>.Failed(
+            return BattleCommandResult.Failed<BattleActionResult>(
                 BattleCommandFailureReason.DestinationUnreachable,
                 command.Messages);
         }
@@ -72,24 +72,24 @@ public sealed partial class BattleEngine
         var battleEvent = new BattleFact(BattleFactKind.Moved, unit.Id, detail: $"{destination.X},{destination.Y}");
         AddMessage(state, battleEvent);
         TriggerHooks(state, HookTiming.AfterMove, unit);
-        return BattleCommandResult<BattleActionResult>.Succeeded(
+        return BattleCommandResult.Succeeded(
             new BattleActionResult([unit.Id], []), command.Messages);
     }
 
-    public BattleCommandResult<BattleActionResult> RollbackMove(BattleState state, string unitId)
+    public static BattleCommandResult<BattleActionResult> RollbackMove(BattleState state, string unitId)
     {
         ArgumentNullException.ThrowIfNull(state);
         using var command = state.BeginCommand();
         if (ValidateActingUnit(state, unitId, requireMainActionAvailable: false) is { } failure)
         {
-            return BattleCommandResult<BattleActionResult>.Failed(failure, command.Messages);
+            return BattleCommandResult.Failed<BattleActionResult>(failure, command.Messages);
         }
 
         var unit = state.GetUnit(unitId);
         var context = state.CurrentAction!;
         if (context.HasCommittedMainAction)
         {
-            return BattleCommandResult<BattleActionResult>.Failed(
+            return BattleCommandResult.Failed<BattleActionResult>(
                 BattleCommandFailureReason.MovementRollbackAfterMainAction,
                 command.Messages);
         }
@@ -103,7 +103,7 @@ public sealed partial class BattleEngine
 
         var battleEvent = new BattleFact(BattleFactKind.MovementRolledBack, unit.Id);
         AddMessage(state, battleEvent);
-        return BattleCommandResult<BattleActionResult>.Succeeded(
+        return BattleCommandResult.Succeeded(
             new BattleActionResult([unit.Id], []), command.Messages);
     }
 
@@ -165,11 +165,11 @@ public sealed partial class BattleEngine
 
         var entersEnemyZone = destination.GetOrthogonalNeighbors()
             .Select(neighbor => state.GetUnitAt(neighbor, unit.Id))
-            .Any(other => other is not null && state.AreEnemies(unit, other));
+            .Any(other => other is not null && BattleState.AreEnemies(unit, other));
         return entersEnemyZone ? cost + 1 : cost;
     }
 
-    private static IReadOnlyList<GridPosition> RebuildPath(
+    private static List<GridPosition> RebuildPath(
         IReadOnlyDictionary<GridPosition, GridPosition> previous,
         GridPosition start,
         GridPosition destination)

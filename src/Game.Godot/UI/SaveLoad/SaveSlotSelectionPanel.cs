@@ -246,12 +246,7 @@ public partial class SaveSlotSelectionPanel : JyPanel
 
 		GameFlow.LoadSave(envelope.SaveGame);
 		Game.Audio.PlaySfx("音效.装备");
-		CompleteLoad($"已读取{saveId.Title}");
-	}
-
-	private void CompleteLoad(string toastText)
-	{
-		UIRoot.Instance.ShowToast(toastText);
+		UIRoot.Instance.ShowToast($"已读取{saveId.Title}");
 	}
 
 	private bool ShouldSkipConfirmation() => _skipConfirmationCheckBox.ButtonPressed;

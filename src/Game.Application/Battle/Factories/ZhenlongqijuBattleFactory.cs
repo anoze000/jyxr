@@ -81,7 +81,7 @@ internal sealed class ZhenlongqijuBattleFactory(GameSession session)
     }
 
     private void AddRandomExternalSkillFragment(
-        ICollection<RewardGrant> drops,
+        List<RewardGrant> drops,
         Func<ExternalSkillDefinition, bool> predicate)
     {
         var candidates = Content.GetExternalSkills()

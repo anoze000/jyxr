@@ -176,7 +176,7 @@ battle 入门试炼
 
 编译遇到首个错误即中止该次内容装配，错误包含源文件路径、行列，并在语句解析阶段附带剧情段名。修正源码后再次加载即可重新编译。
 
-编译器直接返回 `Game.Core.Story.StoryScript` 和各类 Step。命令中的 `ParsedCall`、变量值与条件中的 `ParsedExpression` 复用 `Game.Expressions` 的解析结果，并保留源码位置上下文。命令的 `Source` 保留作者输入，`maxlevel` 的隐含奖励 key 直接补入调用语法树。普通分支对应 `BranchStep`，选择由有序的 `ChoiceOptionsBlock` 和 `ChoiceBranchBlock` 组成。
+编译器直接返回 `Game.Core.Story.StoryScript` 和各类 `StoryStep`。命令中的 `ParsedCall`、变量值与条件中的 `ParsedExpression` 复用 `Game.Expressions` 的解析结果，并保留源码位置上下文。命令的 `Source` 保留作者输入，`maxlevel` 的隐含奖励 key 直接补入调用语法树。普通分支对应 `BranchStep`，选择由有序的 `ChoiceOptionsBlock` 和 `ChoiceBranchBlock` 组成。
 
 `ContentPackage` 承载 JSON 定义。目录与 MOD 加载入口分别读取定义文件和剧情源码，在 `LoadFromPackage` 中将两者装配成最终仓储。剧情运行模型只保存段和步骤。
 

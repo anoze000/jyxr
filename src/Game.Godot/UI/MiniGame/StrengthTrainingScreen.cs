@@ -24,7 +24,7 @@ public partial class StrengthTrainingScreen : Control
 	private TextureRect _hitEffect = null!;
 	private Label _timeLabel = null!;
 	private Label _scoreLabel = null!;
-	private IReadOnlyList<string> _itemCandidates = [];
+	private string[] _itemCandidates = [];
 	private bool _isRunning;
 	private double _elapsedSeconds;
 	private double _hitEffectHideAtSeconds;
@@ -150,13 +150,13 @@ public partial class StrengthTrainingScreen : Control
 	{
 		if (target.IsItem)
 		{
-			if (_itemCandidates.Count == 0)
+			if (_itemCandidates.Length == 0)
 			{
 				HideAndSchedule(target);
 				return;
 			}
 
-			target.ActiveItemId = _itemCandidates[Random.Shared.Next(_itemCandidates.Count)];
+			target.ActiveItemId = _itemCandidates[Random.Shared.Next(_itemCandidates.Length)];
 			target.Node.TextureNormal = ResolveItemTexture(target.ActiveItemId);
 		}
 

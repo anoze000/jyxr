@@ -105,6 +105,6 @@ public sealed class GameDslExpressionTests
     {
         public int DoubleCalls { get; private set; }
         public double NextDouble() { DoubleCalls++; return nextDouble; }
-        public int Next(int minInclusive, int maxExclusive) => minInclusive;
+        public int NextInt(int minInclusive, int maxExclusive) => minInclusive;
     }
 }

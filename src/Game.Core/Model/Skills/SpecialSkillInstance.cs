@@ -24,7 +24,7 @@ public sealed class SpecialSkillInstance(
     public override bool CanImpactSelf =>
         Definition.Targeting?.CanImpactSelf ?? SkillTargetingDefaults.CanImpactSelf;
     public override int CastSize => Definition.Targeting?.CastSize ?? 0;
-    public override SkillImpactType ImpactType => Definition.Targeting?.ImpactType ?? SkillImpactType.Single;
+    public override SkillImpactType ImpactType => Definition.Targeting?.ImpactType ?? SkillImpactType.SingleTarget;
     public override int ImpactSize => Definition.Targeting?.ImpactSize??0;
     public override IReadOnlyList<SkillBuffDefinition> Buffs => Definition.Buffs;
     public override bool IsHarmony => false;

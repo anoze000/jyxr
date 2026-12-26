@@ -107,7 +107,7 @@ public sealed class CanonicalDslCatalogTests
             {
                 Assert.Equal("skillId", parameter.Name);
                 Assert.False(parameter.IsOptional);
-                Assert.Equal(ExpressionValueKind.String, parameter.Kind);
+                Assert.Equal(ExpressionValueKind.Text, parameter.Kind);
             },
             parameter =>
             {

@@ -19,7 +19,7 @@ public sealed class DeferredPersistenceTests
         clock.Advance(2);
         persistence.FlushIfDue();
         persistence.Flush();
-        Assert.Equal(new[] { "latest" }, writes);
+        Assert.Equal("latest", Assert.Single(writes));
     }
 
     [Fact]
@@ -33,7 +33,7 @@ public sealed class DeferredPersistenceTests
         persistence.Update(2);
         clock.Advance(0.4);
         persistence.FlushIfDue();
-        Assert.Equal(new[] { 2 }, writes);
+        Assert.Equal(2, Assert.Single(writes));
         persistence.Update(3);
         persistence.Update(2);
         clock.Advance(2);
@@ -62,7 +62,7 @@ public sealed class DeferredPersistenceTests
         Assert.Equal(1, attempts);
         clock.Advance(1);
         persistence.FlushIfDue();
-        Assert.Equal(new[] { "latest" }, writes);
+        Assert.Equal("latest", Assert.Single(writes));
         Assert.False(persistence.IsDirty);
     }
 

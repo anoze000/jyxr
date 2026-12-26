@@ -295,7 +295,7 @@ public sealed class SkillDescriptionFormatterTests
             "heal_icon",
             3,
             new SkillCostDefinition(20, 2),
-            new SkillTargetingDefinition(CastSize: 1, ImpactType: SkillImpactType.Single, ImpactSize: 2),
+            new SkillTargetingDefinition(CastSize: 1, ImpactType: SkillImpactType.SingleTarget, ImpactSize: 2),
             "heal_anim",
             "heal_audio",
             null,

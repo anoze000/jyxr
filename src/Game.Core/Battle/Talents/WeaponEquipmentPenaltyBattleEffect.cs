@@ -10,13 +10,13 @@ public sealed record WeaponEquipmentPenaltyBattleEffectParameters(
 public sealed class WeaponEquipmentPenaltyBattleEffectHandler
     : CustomBattleEffectHandler<WeaponEquipmentPenaltyBattleEffectParameters, IDamageCalculationEffectContext>
 {
-    private static readonly IReadOnlySet<WeaponType> ExternalWeaponTypes = new HashSet<WeaponType>
-    {
+    private static readonly HashSet<WeaponType> ExternalWeaponTypes =
+    [
         WeaponType.Quanzhang,
         WeaponType.Jianfa,
         WeaponType.Daofa,
         WeaponType.Qimen,
-    };
+    ];
 
     public override IReadOnlySet<HookTiming> SupportedTimings { get; } =
         new HashSet<HookTiming> { HookTiming.BeforeDamageCalculation };

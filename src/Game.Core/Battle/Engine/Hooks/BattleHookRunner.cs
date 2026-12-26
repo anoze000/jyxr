@@ -26,13 +26,10 @@ internal sealed class BattleHookRunner(
         var context = new BattleHookContext(engine, state, timing, unit, random, executionMode);
         configure?.Invoke(context);
 
-        var entries = state.ProjectionResolver.GetHooks(unit, timing)
-            .Where(entry => MatchesFilter(entry.Hook))
-            .ToList();
-
         RunHooks(
             context,
-            entries
+            state.ProjectionResolver.GetHooks(unit, timing)
+                .Where(entry => MatchesFilter(entry.Hook))
                 .OrderByDescending(static entry => entry.Hook.Priority)
                 .ThenBy(static entry => entry.Origin.LayerOrder)
                 .ThenBy(entry => entry.Provider is null ? int.MaxValue : FindUnitOrder(state, entry.Provider))
@@ -48,7 +45,7 @@ internal sealed class BattleHookRunner(
 
     private void RunHooks(
         BattleHookContext context,
-        IReadOnlyList<ActiveHookEntry> entries,
+        List<ActiveHookEntry> entries,
         bool recordEvents)
     {
         if (entries.Count == 0)
@@ -87,7 +84,7 @@ internal sealed class BattleHookRunner(
         }
     }
 
-    private static IReadOnlyList<string> BuildHookLabels(IReadOnlyList<ActiveHookEntry> hooks) =>
+    private static List<string> BuildHookLabels(List<ActiveHookEntry> hooks) =>
         hooks.Select(entry => entry.Hook.Effects.Count == 0
             ? entry.Hook.Timing.ToString()
             : $"{entry.Hook.Timing}:{string.Join('+', entry.Hook.Effects.Select(static effect => effect.GetType().Name

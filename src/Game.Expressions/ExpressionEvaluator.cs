@@ -104,7 +104,7 @@ public sealed class ExpressionEvaluator
         return EvaluateCore(condition ? conditional.WhenTrue : conditional.WhenFalse, environment, sourceName);
     }
 
-    private ExpressionValue ResolveVariable(IdentifierExpressionSyntax identifier, ExpressionEnvironment environment)
+    private static ExpressionValue ResolveVariable(IdentifierExpressionSyntax identifier, ExpressionEnvironment environment)
     {
         if (!environment.Variables.TryResolve(identifier.Name, out var value))
         {
@@ -185,7 +185,7 @@ public sealed class ExpressionEvaluator
         if (list.Count > 0 && list[0].Kind != value.Kind)
         {
             throw new ExpressionEvaluationException(
-                $"Operator 'in' requires the left operand to match the list element type, got {value.Kind} and {list[0].Kind}.");
+                $"Operator 'in' requires the left operand to match the list element type, got {value.Kind.DslName()} and {list[0].Kind.DslName()}.");
         }
 
         return list.Contains(value);
@@ -226,15 +226,15 @@ public sealed class ExpressionEvaluator
     {
         if (left.Kind != right.Kind)
         {
-            throw new ExpressionEvaluationException($"Equality requires values of the same type, got {left.Kind} and {right.Kind}.");
+            throw new ExpressionEvaluationException($"Equality requires values of the same type, got {left.Kind.DslName()} and {right.Kind.DslName()}.");
         }
 
         return left.Kind switch
         {
             ExpressionValueKind.Boolean => left.Boolean == right.Boolean,
             ExpressionValueKind.Number => left.Number.Equals(right.Number),
-            ExpressionValueKind.String => string.Equals(left.Text, right.Text, StringComparison.Ordinal),
-            _ => throw new ExpressionEvaluationException($"Equality is not defined for {left.Kind} values."),
+            ExpressionValueKind.Text => string.Equals(left.Text, right.Text, StringComparison.Ordinal),
+            _ => throw new ExpressionEvaluationException($"Equality is not defined for {left.Kind.DslName()} values."),
         };
     }
 

@@ -236,7 +236,7 @@ public sealed class BattleEngineTests
         engine.BeginAction(state, hero.Id);
         engine.MoveTo(state, hero.Id, new GridPosition(1, 0));
 
-        var result = engine.RollbackMove(state, hero.Id);
+        var result = BattleEngine.RollbackMove(state, hero.Id);
 
         Assert.True(result.Success);
         Assert.Null(result.Failure);
@@ -256,7 +256,7 @@ public sealed class BattleEngineTests
             cooldown: 1,
             powerBase: 10,
             buffs: [new SkillBuffDefinition(buff, level: 2, duration: 3, chance: 100)],
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var hero = CreateUnit(
@@ -303,7 +303,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             hard: 1d,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var hero = CreateUnit(
@@ -334,7 +334,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             hard: 1d,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3,
             affixes:
@@ -370,7 +370,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             hard: 10d,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var growTemplate = TestContentFactory.CreateGrowTemplate(
@@ -419,7 +419,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             hard: 1d,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var growTemplate = TestContentFactory.CreateGrowTemplate(
@@ -463,7 +463,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             hard: 1d,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3,
             affixes:
@@ -549,7 +549,7 @@ public sealed class BattleEngineTests
         var externalDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             hard: 10d,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var internalDefinition = TestContentFactory.CreateInternalSkill("inner", hard: 10d);
@@ -585,7 +585,7 @@ public sealed class BattleEngineTests
             UnlockLevel: 1,
             Cooldown: 0,
             Cost: new SkillCostDefinition(0, 0),
-            Targeting: new SkillTargetingDefinition(CastSize: 3, ImpactType: SkillImpactType.Single, ImpactSize: 0),
+            Targeting: new SkillTargetingDefinition(CastSize: 3, ImpactType: SkillImpactType.SingleTarget, ImpactSize: 0),
             PowerExtra: 0d,
             Animation: "",
             Audio: "",
@@ -618,7 +618,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             hard: 1d,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var hero = CreateUnit(
@@ -651,7 +651,7 @@ public sealed class BattleEngineTests
             "strike",
             mpCost: 10,
             hard: 1d,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var hero = CreateUnit(
@@ -682,7 +682,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             buffs: [new SkillBuffDefinition(buff, level: 1, duration: 2, chance: 50)],
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var hero = CreateUnit(
@@ -713,7 +713,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             buffs: [new SkillBuffDefinition(buff, level: 1, duration: 2, chance: 50)],
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var hero = CreateUnit(
@@ -749,7 +749,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             buffs: [new SkillBuffDefinition(buff, level: 1, duration: 2, chance: 100)],
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var hero = CreateUnit(
@@ -801,7 +801,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             buffs: [new SkillBuffDefinition(debuff, level: 1, duration: 2)],
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var source = CreateUnit(
@@ -841,7 +841,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "support",
             buffs: [new SkillBuffDefinition(buff, level: 1, duration: 2)],
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var source = CreateUnit(
@@ -872,7 +872,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var hero = CreateUnit(
@@ -938,7 +938,7 @@ public sealed class BattleEngineTests
             rageCost: 4,
             cooldown: 2,
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3,
             audio: "base_audio",
@@ -1002,7 +1002,7 @@ public sealed class BattleEngineTests
             mpCost: 3,
             rageCost: 4,
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var legendSkill = new LegendSkillDefinition(
@@ -1047,7 +1047,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var legendSkill = new LegendSkillDefinition(
@@ -1108,7 +1108,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var legendSkill = new LegendSkillDefinition(
@@ -1295,7 +1295,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             powerBase: 1,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var hero = CreateUnit(
@@ -1518,7 +1518,7 @@ public sealed class BattleEngineTests
             "strike",
             mpCost: 10,
             powerBase: 1,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var hero = CreateUnit(
@@ -1560,7 +1560,7 @@ public sealed class BattleEngineTests
             "strike",
             mpCost: 10,
             powerBase: 1,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var hero = CreateUnit(
@@ -1598,7 +1598,7 @@ public sealed class BattleEngineTests
             "strike",
             mpCost: 10,
             powerBase: 1,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var hero = CreateUnit(
@@ -1628,7 +1628,7 @@ public sealed class BattleEngineTests
             mpCost: 3,
             cooldown: 2,
             powerBase: 1,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var hero = CreateUnit(
@@ -1676,7 +1676,7 @@ public sealed class BattleEngineTests
             "strike",
             mpCost: 10,
             powerBase: 1,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var hero = CreateUnit(
@@ -1707,7 +1707,7 @@ public sealed class BattleEngineTests
             "poison_strike",
             powerBase: 1,
             buffs: [new SkillBuffDefinition(poison, level: 2, duration: 3, chance: 100)],
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var hero = CreateUnit(
@@ -1811,7 +1811,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             powerBase: 1,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var source = CreateUnit(
@@ -1869,7 +1869,7 @@ public sealed class BattleEngineTests
                 new SkillBuffDefinition(poison, level: 2, duration: 3, chance: 100),
                 new SkillBuffDefinition(recovery, level: 1, duration: 2, chance: 100),
             ],
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var hero = CreateUnit(
@@ -1957,7 +1957,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var sourceStats = new Dictionary<StatType, int>
@@ -1998,7 +1998,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var source = CreateUnit(
@@ -2106,7 +2106,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var source = CreateUnit(
@@ -2160,7 +2160,7 @@ public sealed class BattleEngineTests
     public void CastSkill_ConfirmedDefeatTriggersOnDefeatedButSuppressesDefeatedUnitSpeech()
     {
         var skillDefinition = TestContentFactory.CreateExternalSkill(
-            "strike", powerBase: 10, impactType: SkillImpactType.Single, impactSize: 0, castSize: 3);
+            "strike", powerBase: 10, impactType: SkillImpactType.SingleTarget, impactSize: 0, castSize: 3);
         var source = CreateUnit(
             "source", team: 1, new GridPosition(0, 0),
             stats: new Dictionary<StatType, int>
@@ -2220,7 +2220,7 @@ public sealed class BattleEngineTests
     public void CastSkill_OnDamageTakenRecoverySkipsBeforeDefeated()
     {
         var skillDefinition = TestContentFactory.CreateExternalSkill(
-            "strike", powerBase: 10, impactType: SkillImpactType.Single, impactSize: 0, castSize: 3);
+            "strike", powerBase: 10, impactType: SkillImpactType.SingleTarget, impactSize: 0, castSize: 3);
         var source = CreateUnit(
             "source", team: 1, new GridPosition(0, 0),
             stats: new Dictionary<StatType, int>
@@ -2264,7 +2264,7 @@ public sealed class BattleEngineTests
     public void CastSkill_DefeatPreventionUsesPriorityAndStopsAfterFirstSuccess()
     {
         var skillDefinition = TestContentFactory.CreateExternalSkill(
-            "strike", powerBase: 10, impactType: SkillImpactType.Single, impactSize: 0, castSize: 3);
+            "strike", powerBase: 10, impactType: SkillImpactType.SingleTarget, impactSize: 0, castSize: 3);
         var source = CreateUnit(
             "source", team: 1, new GridPosition(0, 0),
             stats: new Dictionary<StatType, int>
@@ -2314,7 +2314,7 @@ public sealed class BattleEngineTests
     public void CastSkill_QiShieldUsesIncomingDamageForMpCost()
     {
         var skillDefinition = TestContentFactory.CreateExternalSkill(
-            "strike", powerBase: 10, impactType: SkillImpactType.Single, impactSize: 0, castSize: 3);
+            "strike", powerBase: 10, impactType: SkillImpactType.SingleTarget, impactSize: 0, castSize: 3);
         var source = CreateUnit(
             "source", team: 1, new GridPosition(0, 0),
             stats: new Dictionary<StatType, int>
@@ -2350,7 +2350,7 @@ public sealed class BattleEngineTests
     public void CastSkill_BlockedRecoveryDoesNotChargeForDefeatPrevention()
     {
         var skill = TestContentFactory.CreateExternalSkill(
-            "strike", powerBase: 10, impactType: SkillImpactType.Single, impactSize: 0, castSize: 3);
+            "strike", powerBase: 10, impactType: SkillImpactType.SingleTarget, impactSize: 0, castSize: 3);
         var source = CreateUnit("source", 1, new GridPosition(0, 0),
             stats: new Dictionary<StatType, int> { [StatType.Quanzhang] = 100, [StatType.Bili] = 120 },
             externalSkills: [new InitialExternalSkillEntryDefinition(skill, 1)]);
@@ -2389,7 +2389,7 @@ public sealed class BattleEngineTests
     public void CastSkill_TransferCountsActualLossOnceForSkillLifesteal(bool includeTransferredDamage)
     {
         var strike = TestContentFactory.CreateExternalSkill(
-            "strike", powerBase: 10, impactType: SkillImpactType.Single, impactSize: 0, castSize: 3)
+            "strike", powerBase: 10, impactType: SkillImpactType.SingleTarget, impactSize: 0, castSize: 3)
             with { LifestealRate = 0.25 };
         var addRate = new TalentDefinition
         {
@@ -2436,7 +2436,7 @@ public sealed class BattleEngineTests
     {
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike", powerBase: 10, cooldown: 0,
-            impactType: SkillImpactType.Single, impactSize: 0, castSize: 3);
+            impactType: SkillImpactType.SingleTarget, impactSize: 0, castSize: 3);
         var source = CreateUnit(
             "source", team: 1, new GridPosition(0, 0),
             stats: new Dictionary<StatType, int>
@@ -2495,7 +2495,7 @@ public sealed class BattleEngineTests
             string.Empty,
             Cooldown: 0,
             SkillCostDefinition.None,
-            new SkillTargetingDefinition(CastSize: 3, ImpactType: SkillImpactType.Single, ImpactSize: 0),
+            new SkillTargetingDefinition(CastSize: 3, ImpactType: SkillImpactType.SingleTarget, ImpactSize: 0),
             string.Empty,
             string.Empty,
             Speech: null,
@@ -2588,7 +2588,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         using var parameters = JsonDocument.Parse(
@@ -2668,7 +2668,7 @@ public sealed class BattleEngineTests
             "strike",
             powerBase: 10,
             buffs: [new SkillBuffDefinition(debuff, level: 1, duration: 2, chance: 100)],
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var source = CreateUnit(
@@ -2733,7 +2733,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var source = CreateUnit(
@@ -2785,7 +2785,7 @@ public sealed class BattleEngineTests
             "strike",
             powerBase: 10,
             buffs: [new SkillBuffDefinition(debuff, level: 1, duration: 2, chance: 100)],
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var source = CreateUnit(
@@ -2832,7 +2832,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var talent = CreateDamageContextTalent("乱影迷踪", CreateFemaleOrEunuchMissHook());
@@ -2906,7 +2906,7 @@ public sealed class BattleEngineTests
             "strike",
             powerBase: 10,
             buffs: [new SkillBuffDefinition(poison, level: 1, duration: 2, chance: 100)],
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var source = CreateUnit(
@@ -2991,7 +2991,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var source = CreateUnit(
@@ -3035,7 +3035,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var missSource = CreateUnit(
@@ -3139,7 +3139,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var source = CreateUnit(
@@ -3187,7 +3187,7 @@ public sealed class BattleEngineTests
             "strike",
             powerBase: 10,
             buffs: [new SkillBuffDefinition(poison, level: 1, duration: 2, chance: 100)],
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var source = CreateUnit(
@@ -3228,7 +3228,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var source = CreateUnit(
@@ -3277,7 +3277,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var source = CreateUnit(
@@ -3327,7 +3327,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var source = CreateUnit(
@@ -3395,7 +3395,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var sourceStats = new Dictionary<StatType, int>
@@ -3447,7 +3447,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var sourceStats = new Dictionary<StatType, int>
@@ -3489,7 +3489,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var sourceStats = new Dictionary<StatType, int>
@@ -3528,7 +3528,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var sourceStats = new Dictionary<StatType, int>
@@ -3579,7 +3579,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var sourceStats = new Dictionary<StatType, int>
@@ -3618,7 +3618,7 @@ public sealed class BattleEngineTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "回澜拳",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var sourceStats = new Dictionary<StatType, int>
@@ -3668,7 +3668,7 @@ public sealed class BattleEngineTests
             "苇岸剑法",
             powerBase: 10,
             type: WeaponType.Jianfa,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var talent = new TalentDefinition
@@ -3711,7 +3711,7 @@ public sealed class BattleEngineTests
             "渡口长拳",
             powerBase: 10,
             type: WeaponType.Quanzhang,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var talent = new TalentDefinition
@@ -3752,7 +3752,7 @@ public sealed class BattleEngineTests
             "苇岸剑法",
             powerBase: 10,
             type: WeaponType.Jianfa,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var talent = new TalentDefinition
@@ -4973,7 +4973,7 @@ public sealed class BattleEngineTests
             string.Empty,
             Cooldown: 0,
             SkillCostDefinition.None,
-            new SkillTargetingDefinition(CastSize: 1, ImpactType: SkillImpactType.Single, ImpactSize: 0),
+            new SkillTargetingDefinition(CastSize: 1, ImpactType: SkillImpactType.SingleTarget, ImpactSize: 0),
             string.Empty,
             string.Empty,
             Speech: null,
@@ -5080,7 +5080,7 @@ public sealed class BattleEngineTests
 
         public double NextDouble() => _value;
 
-        public int Next(int minInclusive, int maxExclusive) => minInclusive;
+        public int NextInt(int minInclusive, int maxExclusive) => minInclusive;
     }
 
     private sealed class SequenceRandomService : IRandomService
@@ -5096,7 +5096,7 @@ public sealed class BattleEngineTests
 
         public double NextDouble() => _values.Count > 0 ? _values.Dequeue() : _fallback;
 
-        public int Next(int minInclusive, int maxExclusive) => minInclusive;
+        public int NextInt(int minInclusive, int maxExclusive) => minInclusive;
     }
 
 }

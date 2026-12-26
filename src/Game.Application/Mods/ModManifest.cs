@@ -98,7 +98,7 @@ public sealed record ModManifest(
         }
     }
 
-    private static IReadOnlyList<string> NormalizeRelativePaths(IReadOnlyList<string>? paths) =>
+    private static string[] NormalizeRelativePaths(IReadOnlyList<string>? paths) =>
         paths is null
             ? []
             : paths.Select(path => NormalizeRelativePath(path, ""))

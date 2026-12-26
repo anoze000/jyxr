@@ -12,7 +12,7 @@ public sealed class XiangErWishDamageBattleEffectHandler
         var maximumDamage = 2000 + 100 * context.Source.Character.Level;
         foreach (var target in context.Targets)
         {
-            var damage = context.Random.Next(1000, maximumDamage + 1);
+            var damage = context.Random.NextInt(1000, maximumDamage + 1);
             context.ApplyDamage(target, damage, BattleDamageSpec.Independent);
         }
     }

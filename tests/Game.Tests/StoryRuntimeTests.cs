@@ -427,6 +427,6 @@ public sealed class StoryRuntimeTests
             return 0.25;
         }
 
-        public int Next(int minInclusive, int maxExclusive) => minInclusive;
+        public int NextInt(int minInclusive, int maxExclusive) => minInclusive;
     }
 }

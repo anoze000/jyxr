@@ -4,9 +4,9 @@ namespace Game.Core.Battle;
 
 public sealed class BattleDamageEstimator
 {
-    private readonly BattleDamageCalculator _damageCalculator;
+    private readonly IBattleDamageCalculator _damageCalculator;
 
-    public BattleDamageEstimator(BattleDamageCalculator? damageCalculator = null)
+    public BattleDamageEstimator(IBattleDamageCalculator? damageCalculator = null)
     {
         _damageCalculator = damageCalculator ?? new BattleDamageCalculator();
     }
@@ -18,7 +18,8 @@ public sealed class BattleDamageEstimator
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(skill);
 
-        var result = _damageCalculator.EstimateSkillDamage(new BattleDamageContext(source, target, skill, rules));
+        var context = _damageCalculator.CreateSkillDamageContext(new BattleDamageContext(source, target, skill, rules));
+        var result = _damageCalculator.EstimateSkillDamage(context);
         var multiplier = BattleDamageRules.GetSkillDamageMultiplier(source, target);
         var damage = (int)Math.Floor(result.Amount * multiplier);
         return new BattleDamageEstimate(

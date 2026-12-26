@@ -92,7 +92,7 @@ public sealed class BattleState
     public bool IsOccupied(GridPosition position, string? ignoredUnitId = null) =>
         GetUnitAt(position, ignoredUnitId) is not null;
 
-    public bool AreEnemies(BattleUnit first, BattleUnit second) => first.Team != second.Team;
+    public static bool AreEnemies(BattleUnit first, BattleUnit second) => first.Team != second.Team;
 
     public IReadOnlyList<BattleUnit> GetLivingUnits() =>
         _units.Where(static unit => unit.IsAlive).ToList();

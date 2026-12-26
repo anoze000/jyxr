@@ -351,8 +351,9 @@ public sealed record SaveMetadata(
 
 	public static SaveMetadata FromSave(SaveGame save)
 	{
-		var leaderId = save.Party.MemberIds.FirstOrDefault();
-		var leader = save.Characters.FirstOrDefault(character => character.Id == leaderId);
+		var leader = save.Party.MemberIds is [var leaderId, ..]
+			? save.Characters.FirstOrDefault(character => character.Id == leaderId)
+			: null;
 		if (leader is null) throw new InvalidDataException("存档缺少队长。");
 		return new(save.Version, leader.Name, leader.Portrait, save.Party.MemberIds.Count,
 			save.Adventure.Round, save.Adventure.Difficulty, save.Clock, save.Location.CurrentMapId,

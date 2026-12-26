@@ -33,7 +33,7 @@ public sealed class ExpressionAnalyzer
         var type = Infer(expression, functionCatalog, knownVariables, diagnostics);
         if (expectedKind is { } expected && type.Kind is { } actual && actual != expected)
         {
-            diagnostics.Add(Error(expression, $"Expression must produce {expected}, got {actual}."));
+            diagnostics.Add(Error(expression, $"Expression must produce {expected.DslName()}, got {actual.DslName()}."));
         }
 
         return diagnostics;
@@ -102,7 +102,7 @@ public sealed class ExpressionAnalyzer
 
             if (elementKind is { } expected && expected != current)
             {
-                diagnostics.Add(Error(item, $"List element must be {expected}, got {current}."));
+                diagnostics.Add(Error(item, $"List element must be {expected.DslName()}, got {current.DslName()}."));
             }
             else
             {
@@ -132,9 +132,7 @@ public sealed class ExpressionAnalyzer
             return ExpressionStaticType.Unknown;
         }
 
-        var required = descriptor.Parameters.Count(parameter => !parameter.IsOptional && !parameter.IsVariadic);
-        var variadic = descriptor.Parameters.LastOrDefault()?.IsVariadic == true;
-        if (call.Arguments.Count < required || !variadic && call.Arguments.Count > descriptor.Parameters.Count)
+        if (!descriptor.AcceptsArgumentCount(call.Arguments.Count))
         {
             diagnostics.Add(Error(call, $"Call '{call.Name}' received {call.Arguments.Count} arguments; its signature does not allow that count."));
         }
@@ -152,7 +150,7 @@ public sealed class ExpressionAnalyzer
                 : descriptor.Parameters[^1];
             if (parameter.Kind is { } expected && type.Kind is { } actual && expected != actual)
             {
-                diagnostics.Add(Error(argument, $"Argument '{parameter.Name}' of '{call.Name}' requires {expected}, got {actual}."));
+                diagnostics.Add(Error(argument, $"Argument '{parameter.Name}' of '{call.Name}' requires {expected.DslName()}, got {actual.DslName()}."));
             }
             else if (parameter.Kind == ExpressionValueKind.List &&
                 parameter.ListElementKind is { } expectedElement &&
@@ -160,7 +158,7 @@ public sealed class ExpressionAnalyzer
                 expectedElement != actualElement)
             {
                 diagnostics.Add(Error(argument,
-                    $"Argument '{parameter.Name}' of '{call.Name}' requires a list of {expectedElement}, got a list of {actualElement}."));
+                    $"Argument '{parameter.Name}' of '{call.Name}' requires a list of {expectedElement.DslName()}, got a list of {actualElement.DslName()}."));
             }
         }
 
@@ -198,7 +196,7 @@ public sealed class ExpressionAnalyzer
             case BinaryOperator.NotEqual:
                 if (left.Kind is { } leftKind && right.Kind is { } rightKind && leftKind != rightKind)
                 {
-                    diagnostics.Add(Error(binary, $"Equality requires matching types, got {leftKind} and {rightKind}."));
+                    diagnostics.Add(Error(binary, $"Equality requires matching types, got {leftKind.DslName()} and {rightKind.DslName()}."));
                 }
                 else if (left.Kind == ExpressionValueKind.List || right.Kind == ExpressionValueKind.List)
                 {
@@ -219,7 +217,7 @@ public sealed class ExpressionAnalyzer
                 if (left.Kind is { } valueKind && right.ListElementKind is { } elementKind && valueKind != elementKind)
                 {
                     diagnostics.Add(Error(binary.Left,
-                        $"Operator 'in' requires {elementKind} on the left, got {valueKind}."));
+                        $"Operator 'in' requires {elementKind.DslName()} on the left, got {valueKind.DslName()}."));
                 }
 
                 return new ExpressionStaticType(ExpressionValueKind.Boolean);
@@ -244,7 +242,7 @@ public sealed class ExpressionAnalyzer
         if (whenTrue.Kind is { } trueKind && whenFalse.Kind is { } falseKind && trueKind != falseKind)
         {
             diagnostics.Add(Error(conditional,
-                $"Conditional branches must have matching types, got {trueKind} and {falseKind}."));
+                $"Conditional branches must have matching types, got {trueKind.DslName()} and {falseKind.DslName()}."));
             return ExpressionStaticType.Unknown;
         }
 
@@ -254,7 +252,7 @@ public sealed class ExpressionAnalyzer
             trueElement != falseElement)
         {
             diagnostics.Add(Error(conditional,
-                $"Conditional list branches must have matching element types, got {trueElement} and {falseElement}."));
+                $"Conditional list branches must have matching element types, got {trueElement.DslName()} and {falseElement.DslName()}."));
             return ExpressionStaticType.Unknown;
         }
 
@@ -269,7 +267,7 @@ public sealed class ExpressionAnalyzer
     {
         if (actual.Kind is { } kind && kind != expected)
         {
-            diagnostics.Add(Error(expression, $"Expression requires {expected}, got {kind}."));
+            diagnostics.Add(Error(expression, $"Expression requires {expected.DslName()}, got {kind.DslName()}."));
         }
     }
 

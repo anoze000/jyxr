@@ -13,5 +13,5 @@ public sealed class DeterministicRandomService : IRandomService
 
     public double NextDouble() => _random.NextDouble();
 
-    public int Next(int minInclusive, int maxExclusive) => _random.Next(minInclusive, maxExclusive);
+    public int NextInt(int minInclusive, int maxExclusive) => _random.Next(minInclusive, maxExclusive);
 }

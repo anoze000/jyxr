@@ -37,12 +37,12 @@ internal sealed class RandomDebuffBattleEffectHandler
         RandomDebuffBattleEffectParameters parameters)
     {
         if (context.Source is null || context.Target is null ||
-            !context.State.AreEnemies(context.Source, context.Target))
+            !BattleState.AreEnemies(context.Source, context.Target))
         {
             return;
         }
 
-        var buff = parameters.Buffs[context.Random.Next(0, parameters.Buffs.Count)];
+        var buff = parameters.Buffs[context.Random.NextInt(0, parameters.Buffs.Count)];
         context.ApplyBuff(context.Target, buff, parameters.Level, parameters.Duration);
     }
 }

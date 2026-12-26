@@ -19,7 +19,7 @@ public sealed class FirearmDamageBattleEffectHandler
                 context.Source.GetStat(StatType.Fuyuan) - target.GetStat(StatType.Fuyuan));
             var randomDamage = fortuneDifference == 0
                 ? 0
-                : context.Random.Next(5 * fortuneDifference, 20 * fortuneDifference + 1);
+                : context.Random.NextInt(5 * fortuneDifference, 20 * fortuneDifference + 1);
             context.ApplyDamage(target, 200 + randomDamage, BattleDamageSpec.Independent);
         }
     }

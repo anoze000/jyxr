@@ -1363,7 +1363,7 @@ public sealed class ContentLoadingTests
         Assert.Equal(10, specialSkill.Targeting!.CastSize);
         Assert.Equal(1, specialSkill.Targeting.ImpactSize);
         Assert.Equal("audio/bandage2", specialSkill.Audio);
-        Assert.Equal(SkillImpactType.Single, specialSkill.Targeting.ImpactType);
+        Assert.Equal(SkillImpactType.SingleTarget, specialSkill.Targeting.ImpactType);
         Assert.Equal("herb_glow", specialSkill.Animation);
         Assert.Equal(1, specialSkill.Cooldown);
         Assert.Equal(200, specialSkill.Cost.Mp);

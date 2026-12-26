@@ -151,47 +151,47 @@ public sealed class ExpressionRegistryTests
     private sealed class TypedFunctions
     {
         [ExpressionFunction("quantity")]
-        public int Quantity(int value = 1) => value;
+        public static int Quantity(int value = 1) => value;
 
         [ExpressionFunction("count")]
-        public int Count(params string[] values) => values.Length;
+        public static int Count(params string[] values) => values.Length;
 
         [ExpressionFunction("ready", "ready_alias")]
         public static bool Ready() => true;
 
         [ExpressionFunction("has_item")]
-        public bool HasItem(string id) => id.Length > 0;
+        public static bool HasItem(string id) => id.Length > 0;
 
         [ExpressionFunction("all_strings")]
-        public bool AllStrings(IReadOnlyList<string> values) => values.All(static value => value.Length > 0);
+        public static bool AllStrings(IReadOnlyList<string> values) => values.All(static value => value.Length > 0);
 
         [ExpressionFunction("echo")]
-        public IReadOnlyList<string> Echo(IReadOnlyList<string> values) => values;
+        public static IReadOnlyList<string> Echo(IReadOnlyList<string> values) => values;
 
     }
 
     private sealed class DuplicateFunctions
     {
         [ExpressionFunction("different", "ready_alias")]
-        public bool Different() => true;
+        public static bool Different() => true;
     }
 
     private sealed class NullableFunctions
     {
         [ExpressionFunction("nullable")]
-        public string? Nullable() => null;
+        public static string? Nullable() => null;
     }
 
     private sealed class TypedCalls
     {
         [TestCall("take")]
-        public int Take(int count) => count;
+        public static int Take(int count) => count;
 
         [TestCall("string_count")]
-        public int StringCount(IReadOnlyList<string> values) => values.Count;
+        public static int StringCount(IReadOnlyList<string> values) => values.Count;
 
         [TestCall("optional_text")]
-        public int OptionalText(string? value = null) => value?.Length ?? 0;
+        public static int OptionalText(string? value = null) => value?.Length ?? 0;
     }
 
     private sealed class AsyncCalls
@@ -199,13 +199,13 @@ public sealed class ExpressionRegistryTests
         public CancellationToken SeenToken { get; private set; }
 
         [TestCall("sync_void")]
-        public void SyncVoid() { }
+        public static void SyncVoid() { }
 
         [TestCall("task")]
-        public Task TaskCall() => System.Threading.Tasks.Task.CompletedTask;
+        public static Task TaskCall() => System.Threading.Tasks.Task.CompletedTask;
 
         [TestCall("result")]
-        public ValueTask<int> Result() => ValueTask.FromResult(11);
+        public static ValueTask<int> Result() => ValueTask.FromResult(11);
 
         [TestCall("token")]
         public async Task<int> Token(CancellationToken cancellationToken)
@@ -219,15 +219,15 @@ public sealed class ExpressionRegistryTests
     private sealed class AsyncVoidCalls
     {
         [TestCall("bad")]
-        public async void Bad() => await System.Threading.Tasks.Task.Yield();
+        public static async void Bad() => await System.Threading.Tasks.Task.Yield();
     }
 
     private sealed class MixedLibrary
     {
         [ExpressionFunction("function_only")]
-        public bool FunctionOnly() => throw new InvalidOperationException("unwrapped");
+        public static bool FunctionOnly() => throw new InvalidOperationException("unwrapped");
 
         [TestCall("call_only")]
-        public int CallOnly() => 1;
+        public static int CallOnly() => 1;
     }
 }

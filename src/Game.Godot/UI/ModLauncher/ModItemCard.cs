@@ -165,9 +165,9 @@ public partial class ModItemCard : PanelContainer
 		return null;
 	}
 
-	private static Texture2D? LoadPosterTexture(string posterPath)
+	private static ImageTexture? LoadPosterTexture(string posterPath)
 	{
-		var image = new Image();
+		using var image = new Image();
 		var error = image.Load(posterPath);
 		if (error != Error.Ok)
 		{

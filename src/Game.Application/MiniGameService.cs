@@ -145,7 +145,7 @@ public sealed class MiniGameService
         return threshold;
     }
 
-    private IReadOnlyList<string> ResolveStrengthTrainingItemCandidates()
+    private string[] ResolveStrengthTrainingItemCandidates()
     {
         var itemIds = Config.StrengthTrainingItemIds
             .Where(itemId => !Config.UniqueTrainingRewardIds.Contains(itemId) || !State.MiniGame.IsUniqueRewardClaimed(itemId))
@@ -205,7 +205,7 @@ public sealed class MiniGameService
             return null;
         }
 
-        return new LightnessTrainingReward(tier, candidates[_session.RandomService.Next(0, candidates.Length)]);
+        return new LightnessTrainingReward(tier, candidates[_session.RandomService.NextInt(0, candidates.Length)]);
     }
 
     private async ValueTask ResolveLightnessTrainingGrowthAsync(

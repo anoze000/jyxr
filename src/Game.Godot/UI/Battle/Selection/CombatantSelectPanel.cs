@@ -30,7 +30,6 @@ public partial class CombatantSelectPanel : JyPanel
 	private bool _isConfigured;
 	private readonly TaskCompletionSource<IReadOnlyList<string>> _deploymentCompletion =
 		new(TaskCreationOptions.RunContinuationsAsynchronously);
-	private int PlayerTeam => GameRoot.Config.BattlePlayerTeam;
 
 	public IReadOnlyList<string> SelectedCharacterIds => GetSelectedCharacterIds();
 
@@ -179,9 +178,8 @@ public partial class CombatantSelectPanel : JyPanel
 			return;
 		}
 
-		if (_selectedIds.Contains(characterId))
+		if (_selectedIds.Remove(characterId))
 		{
-			_selectedIds.Remove(characterId);
 			_gridContainer.RefreshItems();
 			RefreshFooter();
 			return;
@@ -260,15 +258,15 @@ public partial class CombatantSelectPanel : JyPanel
 		return string.Empty;
 	}
 
-	private IReadOnlyList<string> GetSelectedCharacterIds() =>
+	private string[] GetSelectedCharacterIds() =>
 		Game.State.Party.Members
 			.Where(member => _selectedIds.Contains(member.Id))
 			.Select(member => member.Id)
 			.ToArray();
 
-	private int CountPlayerDeploySlots(BattleDefinition battle) =>
+	internal static int CountPlayerDeploySlots(BattleDefinition battle) =>
 		battle.Participants.Count(participant =>
-			participant.Team == PlayerTeam &&
+			participant.Team == GameRoot.Config.BattlePlayerTeam &&
 			participant.PartyIndex is not null &&
 			participant.CharacterId is null);
 

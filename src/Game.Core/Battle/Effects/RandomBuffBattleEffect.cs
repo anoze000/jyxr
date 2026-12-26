@@ -51,8 +51,8 @@ public sealed class RandomBuffBattleEffectHandler
                 continue;
             }
 
-            var level = context.Random.Next(parameters.MinimumLevel, parameters.MaximumLevel + 1);
-            var duration = context.Random.Next(parameters.MinimumDuration, parameters.MaximumDuration + 1);
+            var level = context.Random.NextInt(parameters.MinimumLevel, parameters.MaximumLevel + 1);
+            var duration = context.Random.NextInt(parameters.MinimumDuration, parameters.MaximumDuration + 1);
             context.ApplyBuff(target, parameters.Buff, level, duration);
         }
     }

@@ -7,7 +7,7 @@ namespace Game.Godot.Story;
 public sealed partial class GodotStoryRuntimeHost
 {
 	[StoryCommand("music")]
-	private ValueTask ExecuteMusicAsync(params string[] trackIds)
+	private static ValueTask ExecuteMusicAsync(params string[] trackIds)
 	{
 		if (trackIds.Length == 0)
 		{
@@ -20,14 +20,14 @@ public sealed partial class GodotStoryRuntimeHost
 	}
 
 	[StoryCommand("sound", "effect")]
-	private ValueTask ExecuteEffectAsync(string effectId)
+	private static ValueTask ExecuteEffectAsync(string effectId)
 	{
 		Game.Audio.PlaySfx(effectId);
 		return ValueTask.CompletedTask;
 	}
 
 	[StoryCommand("video", "movie")]
-	private async ValueTask ExecuteVideoAsync(string videoId, CancellationToken cancellationToken)
+	private static async ValueTask ExecuteVideoAsync(string videoId, CancellationToken cancellationToken)
 	{
 		var stream = AssetResolver.LoadVideo(videoId)
 			?? throw new InvalidOperationException(
@@ -37,11 +37,11 @@ public sealed partial class GodotStoryRuntimeHost
 	}
 
 	[StoryCommand("suggest")]
-	private ValueTask ExecuteSuggestAsync(string text, CancellationToken cancellationToken) =>
+	private static ValueTask ExecuteSuggestAsync(string text, CancellationToken cancellationToken) =>
 		new(UIRoot.Instance.ShowSuggestionAsync(text, cancellationToken));
 
 	[StoryCommand("toast")]
-	private ValueTask ExecuteToastAsync(bool enabled)
+	private static ValueTask ExecuteToastAsync(bool enabled)
 	{
 		UIRoot.Instance.SetToastSuppressed(!enabled);
 		return ValueTask.CompletedTask;

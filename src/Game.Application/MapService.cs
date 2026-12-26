@@ -152,7 +152,7 @@ public sealed class MapService
         return checked(CalculateMoveConsumedTimeSlots(location.MapId, location.Location) + 1);
     }
 
-    private IReadOnlyList<MapObjectState> BuildLocations(MapDefinition map)
+    private List<MapObjectState> BuildLocations(MapDefinition map)
     {
         var locations = new List<MapObjectState>(map.Locations.Count);
         foreach (var location in map.Locations)

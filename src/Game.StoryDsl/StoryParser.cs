@@ -50,9 +50,9 @@ internal sealed partial class StoryParser
         return new StoryScript(segments.ToArray());
     }
 
-    private IReadOnlyList<Step> ParseSteps(int indent)
+    private StoryStep[] ParseSteps(int indent)
     {
-        var steps = new List<Step>();
+        var steps = new List<StoryStep>();
         var terminated = false;
         while (Peek() is { } line && !line.IsHeader && line.Indent >= indent)
         {
@@ -73,7 +73,7 @@ internal sealed partial class StoryParser
         return steps.ToArray();
     }
 
-    private Step ParseStep(StoryLine line)
+    private StoryStep ParseStep(StoryLine line)
     {
         if (line.IsKeyword("if"))
         {
@@ -130,7 +130,7 @@ internal sealed partial class StoryParser
 
         if (syntax.Name == "maxlevel" && syntax.Arguments.Count == 2)
         {
-            if (syntax.Arguments[0] is not LiteralExpressionSyntax { Value.Kind: ExpressionValueKind.String } skill)
+            if (syntax.Arguments[0] is not LiteralExpressionSyntax { Value.Kind: ExpressionValueKind.Text } skill)
             {
                 throw Error(line, "maxlevel 自动补 key 时，技能名必须是字符串字面量。");
             }
@@ -181,7 +181,7 @@ internal sealed partial class StoryParser
     {
         var battleId = ReadArgument(header, "battle");
         _index++;
-        var outcomes = new Dictionary<BattleOutcome, IReadOnlyList<Step>>();
+        var outcomes = new Dictionary<BattleOutcome, IReadOnlyList<StoryStep>>();
         while (Peek() is { } line && line.Indent == header.Indent && line.IsOption)
         {
             var outcomeName = line.Text[1..].Trim();
@@ -207,7 +207,7 @@ internal sealed partial class StoryParser
     private BranchStep ParseBranch(int indent)
     {
         var cases = new List<BranchCase>();
-        IReadOnlyList<Step>? fallback = null;
+        IReadOnlyList<StoryStep>? fallback = null;
         var sawElse = false;
         do
         {

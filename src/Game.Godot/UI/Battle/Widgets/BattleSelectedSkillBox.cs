@@ -49,7 +49,7 @@ public partial class BattleSelectedSkillBox : JyButton
 		PopupTooltip(popup, tooltip);
 	}
 
-	private Control? CreateTooltip()
+	private SkillTooltip? CreateTooltip()
 	{
 		if (_skill is null)
 		{

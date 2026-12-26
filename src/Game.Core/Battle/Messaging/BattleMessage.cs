@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 using Game.Core.Affix;
 using Game.Core.Model;
@@ -52,6 +53,11 @@ public sealed record BattleFact : BattleMessage
     public BattleResourceChange? Resource { get; }
     public BattleAbilityUsage? AbilityUsage { get; }
     public GridPosition? EffectDestination { get; }
+
+    internal static string FormatAmount(int amount, string? source = null) =>
+        source is null
+            ? amount.ToString(CultureInfo.InvariantCulture)
+            : string.Create(CultureInfo.InvariantCulture, $"{source}:{amount}");
 }
 
 public sealed record BattleCue : BattleMessage

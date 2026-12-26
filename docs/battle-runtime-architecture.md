@@ -27,6 +27,8 @@ Presentation 负责与 UI 引擎无关的交互状态和展示流程；Godot 负
 
 `BattleUnit` 继续直接引用 `CharacterInstance`，战斗成长立即写入角色实例。
 
+`BattleEngine` 可注入 `IBattleDamageCalculator` 和 `ILegendSkillResolver`。未指定时分别使用 `BattleDamageCalculator` 和 `LegendSkillResolver`。
+
 技能施放、棋盘预览与 AI 共用几何定义。初始目标由 `CanImpactSelf`、友伤和阵营规则筛选；
 效果再用选择器解析自己的目标。主动回怒读取执行计划累积的实际敌方目标，整次只判定一次。
 `BattleAiEvaluationContext` 的位置索引只在单次决策内使用，候选流式择优，预览不提交规则变更。
@@ -72,7 +74,7 @@ Presentation 负责与 UI 引擎无关的交互状态和展示流程；Godot 负
 - 各 `IBattleFlowState`：负责进入/退出、允许的后继状态、当前交互能力、规则操作和后续转换；
 - `IBattleFlowContext`：声明规则命令、AI、演出、结算和视图提交所需的宿主能力。
 
-这里不引用 Godot 节点、信号、资源或 Tween。普通 .NET 测试直接引用该程序集。
+普通输入入队后等待前一项结束。处理器失败时仅向当前调用方报告异常，后续输入仍会检查自己对应的状态版本。投降与自动战斗立即登记，再排队恢复流程。这里不引用 Godot 节点、信号、资源或 Tween。普通 .NET 测试直接引用该程序集。
 
 ## Godot
 

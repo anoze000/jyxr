@@ -1,8 +1,8 @@
 namespace Game.Core.Model.Character;
 
-public sealed class CharacterStatCalculator
+public static class CharacterStatCalculator
 {
-    public CharacterStatSheet Calculate(CharacterInstance character)
+    public static CharacterStatSheet Calculate(CharacterInstance character)
     {
         var baseStats = character.GetBaseStats();
         var finalStats = Enum.GetValues<StatType>()
@@ -11,6 +11,6 @@ public sealed class CharacterStatCalculator
         return new CharacterStatSheet(baseStats, finalStats);
     }
 
-    public int GetFinalStat(CharacterInstance character, StatType statType) =>
+    public static int GetFinalStat(CharacterInstance character, StatType statType) =>
         character.GetBaseStat(statType);
 }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 
 namespace Game.Expressions;
 
@@ -6,8 +7,16 @@ public enum ExpressionValueKind
 {
     Boolean,
     Number,
-    String,
+    [JsonStringEnumMemberName("String")]
+    Text,
     List,
+}
+
+internal static class ExpressionValueKindExtensions
+{
+    // Keep the DSL's type names independent of C# member names.
+    public static string DslName(this ExpressionValueKind kind) =>
+        kind == ExpressionValueKind.Text ? "String" : kind.ToString();
 }
 
 public readonly record struct ExpressionValue
@@ -48,7 +57,7 @@ public readonly record struct ExpressionValue
     public static ExpressionValue FromString(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        return new ExpressionValue(ExpressionValueKind.String, default, default, value, null);
+        return new ExpressionValue(ExpressionValueKind.Text, default, default, value, null);
     }
 
     public static ExpressionValue FromList(IReadOnlyList<ExpressionValue> values)
@@ -82,9 +91,9 @@ public readonly record struct ExpressionValue
         return (int)number;
     }
 
-    public string AsString(string context) => Kind == ExpressionValueKind.String && Text is not null
+    public string AsString(string context) => Kind == ExpressionValueKind.Text && Text is not null
         ? Text
-        : throw TypeError(context, ExpressionValueKind.String);
+        : throw TypeError(context, ExpressionValueKind.Text);
 
     public IReadOnlyList<ExpressionValue> AsList(string context) => Kind == ExpressionValueKind.List && List is not null
         ? List
@@ -94,11 +103,11 @@ public readonly record struct ExpressionValue
     {
         ExpressionValueKind.Boolean => Boolean ? "true" : "false",
         ExpressionValueKind.Number => Number.ToString(CultureInfo.InvariantCulture),
-        ExpressionValueKind.String => Text ?? string.Empty,
+        ExpressionValueKind.Text => Text ?? string.Empty,
         ExpressionValueKind.List => $"[{string.Join(", ", List ?? [])}]",
         _ => string.Empty,
     };
 
     private ExpressionEvaluationException TypeError(string context, ExpressionValueKind expected) =>
-        new($"{context} requires {expected}, got {Kind}.");
+        new($"{context} requires {expected.DslName()}, got {Kind.DslName()}.");
 }

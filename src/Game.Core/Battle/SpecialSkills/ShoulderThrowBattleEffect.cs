@@ -24,7 +24,7 @@ public sealed class ShoulderThrowBattleEffectHandler
                 context.Source.GetStat(StatType.Dingli) - target.GetStat(StatType.Dingli));
             var damage = resolveDifference == 0
                 ? 0
-                : context.Random.Next(resolveDifference * 5, resolveDifference * 20 + 1);
+                : context.Random.NextInt(resolveDifference * 5, resolveDifference * 20 + 1);
             context.ApplyDamage(target, damage, BattleDamageSpec.Fixed);
         }
     }

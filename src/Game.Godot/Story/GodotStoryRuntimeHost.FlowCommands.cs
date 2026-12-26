@@ -6,14 +6,14 @@ namespace Game.Godot.Story;
 public sealed partial class GodotStoryRuntimeHost
 {
 	[StoryCommand("set_portrait", "head")]
-	private ValueTask ExecuteHeadAsync(string characterId, string portraitId)
+	private static ValueTask ExecuteHeadAsync(string characterId, string portraitId)
 	{
 		Game.CharacterService.SetCharacterPortrait(characterId, portraitId);
 		return ValueTask.CompletedTask;
 	}
 
 	[StoryCommand("set_model", "animation")]
-	private ValueTask ExecuteAnimationAsync(string characterId, string modelId)
+	private static ValueTask ExecuteAnimationAsync(string characterId, string modelId)
 	{
 		Game.CharacterService.SetCharacterModel(characterId, modelId);
 		return ValueTask.CompletedTask;
@@ -26,7 +26,7 @@ public sealed partial class GodotStoryRuntimeHost
 	}
 
 	[StoryCommand("restart")]
-	private async ValueTask ExecuteRestartAsync(CancellationToken cancellationToken)
+	private static async ValueTask ExecuteRestartAsync(CancellationToken cancellationToken)
 	{
 		cancellationToken.ThrowIfCancellationRequested();
 		Game.ProfileService.RecordCompletion(Game.State.Adventure.Round);
@@ -35,7 +35,7 @@ public sealed partial class GodotStoryRuntimeHost
 	}
 
 	[StoryCommand("next_round", "nextzhoumu")]
-	private ValueTask ExecuteNextZhoumuAsync(CancellationToken cancellationToken)
+	private static ValueTask ExecuteNextZhoumuAsync(CancellationToken cancellationToken)
 	{
 		cancellationToken.ThrowIfCancellationRequested();
 		Game.ProfileService.RecordCompletion(Game.State.Adventure.Round);

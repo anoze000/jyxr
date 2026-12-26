@@ -7,7 +7,7 @@ namespace Game.Godot.UI;
 public partial class SelectSectScreen : Control
 {
 	private readonly TaskCompletionSource<SectDefinition> _selectionSource = new();
-	private IReadOnlyList<SectDefinition> _sects = [];
+	private SectDefinition[] _sects = [];
 	private int _activeSectIndex;
 
 	private TextureRect _background = null!;
@@ -72,7 +72,7 @@ public partial class SelectSectScreen : Control
 		_sects = Game.ContentRepository.Sects.Values
 			.Where(static sect => !string.IsNullOrWhiteSpace(sect.StoryId))
 			.ToArray();
-		if (_sects.Count == 0)
+		if (_sects.Length == 0)
 		{
 			throw new InvalidOperationException("No selectable sect definitions are available.");
 		}
@@ -83,13 +83,13 @@ public partial class SelectSectScreen : Control
 
 	private void ShowPreviousSect()
 	{
-		_activeSectIndex = (_activeSectIndex - 1 + _sects.Count) % _sects.Count;
+		_activeSectIndex = (_activeSectIndex - 1 + _sects.Length) % _sects.Length;
 		Refresh();
 	}
 
 	private void ShowNextSect()
 	{
-		_activeSectIndex = (_activeSectIndex + 1) % _sects.Count;
+		_activeSectIndex = (_activeSectIndex + 1) % _sects.Length;
 		Refresh();
 	}
 
@@ -122,7 +122,7 @@ public partial class SelectSectScreen : Control
 			return portrait;
 		}
 
-		return Game.State.Party.Members.FirstOrDefault() is { } hero
+		return Game.State.Party.Members is [{ } hero, ..]
 			? AssetResolver.LoadTexture(hero.Portrait)
 			: null;
 	}

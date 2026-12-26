@@ -1,3 +1,4 @@
+using System.Globalization;
 using Game.Core.Model;
 using Game.Godot.Resources;
 using Godot;
@@ -80,7 +81,7 @@ public partial class InventoryItemBox : TextureButton
 		_nameLabel.Text = _entry.Definition.Name;
 		_rarityBandStyle.BgColor = ItemRarityBandColorResolver.Resolve(_entry);
 		var quantity = _entry is StackInventoryEntry stack ? stack.Quantity : 1;
-		_stackLabel.Text = quantity > 1 ? quantity.ToString() : string.Empty;
+		_stackLabel.Text = quantity > 1 ? quantity.ToString(CultureInfo.InvariantCulture) : string.Empty;
 	}
 
 	private static StyleBoxFlat DuplicateBandStyle(Panel band)

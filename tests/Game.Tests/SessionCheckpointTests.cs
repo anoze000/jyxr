@@ -358,10 +358,10 @@ public sealed class SessionCheckpointTests
         private ValueTask PauseAsync(CancellationToken cancellationToken) => Wait(cancellationToken);
 
         [StoryCommand("fail")]
-        private void Fail() => throw new InvalidOperationException("diagnostic failure");
+        private static void Fail() => throw new InvalidOperationException("diagnostic failure");
 
         [StoryCommand("stop")]
-        private StoryCommandResult Stop() => StoryCommandResult.End(StoryOutcome.Defeated);
+        private static StoryCommandResult Stop() => StoryCommandResult.End(StoryOutcome.Defeated);
 
         [StoryCommand("restart_flow")]
         private async ValueTask RestartFlowAsync()

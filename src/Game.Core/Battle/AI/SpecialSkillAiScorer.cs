@@ -69,7 +69,7 @@ public sealed class SpecialSkillAiScorer : IBattleSkillAiScorer
         {
             foreach (var (target, damage) in damages)
             {
-                if (context.State.AreEnemies(context.Source, target))
+                if (BattleState.AreEnemies(context.Source, target))
                 {
                     enemyDamage += damage;
                     enemyHitCount++;
@@ -84,6 +84,6 @@ public sealed class SpecialSkillAiScorer : IBattleSkillAiScorer
         }
         return new BattleSkillAiEvaluation(enemyDamage, allyDamage, enemyKills, allyKills, enemyHitCount, utility);
 
-        int Sign(BattleUnit target) => context.State.AreEnemies(context.Source, target) ? -1 : 1;
+        int Sign(BattleUnit target) => BattleState.AreEnemies(context.Source, target) ? -1 : 1;
     }
 }

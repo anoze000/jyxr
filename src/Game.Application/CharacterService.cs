@@ -323,7 +323,7 @@ public sealed class CharacterService
         return CharacterTalentPointCalculator.CalculateCapacity(character, ResolveGrowTemplate(character));
     }
 
-    public int GetSpentTalentPoints(CharacterInstance character)
+    public static int GetSpentTalentPoints(CharacterInstance character)
     {
         ArgumentNullException.ThrowIfNull(character);
         return CharacterTalentPointCalculator.CalculateSpentPoints(character);

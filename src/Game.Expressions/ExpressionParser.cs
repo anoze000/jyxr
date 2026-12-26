@@ -6,16 +6,23 @@ namespace Game.Expressions;
 
 public sealed class ExpressionParser
 {
-    private static readonly IReadOnlySet<string> ReservedWords = new HashSet<string>(StringComparer.Ordinal)
+    private static readonly HashSet<string> ReservedWords = new(StringComparer.Ordinal)
     {
         "true", "false", "in", "not", "and", "or",
     };
 
     private static readonly Parser<ExpressionSyntax> Grammar = BuildGrammar();
 
-    public ParsedExpression ParseExpression(string source, string sourceName = "expression")
+    private readonly string? _defaultSourceName;
+
+    public ExpressionParser() { }
+
+    public ExpressionParser(string defaultSourceName) => _defaultSourceName = defaultSourceName;
+
+    public ParsedExpression ParseExpression(string source, string? sourceName = null)
     {
         ArgumentNullException.ThrowIfNull(source);
+        sourceName ??= _defaultSourceName ?? "expression";
         if (string.IsNullOrWhiteSpace(source))
         {
             throw new ExpressionParseException(
@@ -38,8 +45,9 @@ public sealed class ExpressionParser
         return new ParsedExpression(source, sourceName, root);
     }
 
-    public ParsedCall ParseCall(string source, string sourceName = "call")
+    public ParsedCall ParseCall(string source, string? sourceName = null)
     {
+        sourceName ??= _defaultSourceName ?? "call";
         var expression = ParseExpression(source, sourceName);
         if (expression.Root is not CallExpressionSyntax call)
         {

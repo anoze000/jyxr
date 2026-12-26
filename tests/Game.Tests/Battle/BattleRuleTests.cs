@@ -179,7 +179,7 @@ public sealed class BattleRuleTests
     }
 
     [Theory]
-    [InlineData(SkillImpactType.Single, false)]
+    [InlineData(SkillImpactType.SingleTarget, false)]
     [InlineData(SkillImpactType.Plus, true)]
     [InlineData(SkillImpactType.Star, true)]
     [InlineData(SkillImpactType.Line, false)]
@@ -246,7 +246,7 @@ public sealed class BattleRuleTests
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "line_strike",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var stats = new Dictionary<StatType, int>
@@ -868,6 +868,6 @@ public sealed class BattleRuleTests
 
         public double NextDouble() => _value;
 
-        public int Next(int minInclusive, int maxExclusive) => minInclusive;
+        public int NextInt(int minInclusive, int maxExclusive) => minInclusive;
     }
 }

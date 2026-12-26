@@ -42,15 +42,8 @@ public sealed class BattleBuffInstance
 
     public void Strengthen(int levelDelta, int turnDelta)
     {
-        if (levelDelta < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(levelDelta));
-        }
-
-        if (turnDelta < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(turnDelta));
-        }
+        ArgumentOutOfRangeException.ThrowIfNegative(levelDelta);
+        ArgumentOutOfRangeException.ThrowIfNegative(turnDelta);
 
         Level = (int)Math.Min(int.MaxValue, (long)Level + levelDelta);
         RemainingTurns = (int)Math.Min(int.MaxValue, (long)RemainingTurns + turnDelta);

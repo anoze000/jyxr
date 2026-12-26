@@ -48,7 +48,7 @@ public sealed class MapServiceTests
         release.SetResult();
 
         Assert.True(await execution);
-        Assert.Equal(new[] { "return", "save" }, events);
+        Assert.Equal(["return", "save"], events);
         Assert.Equal("inn", session.State.Location.CurrentMapId);
     }
 

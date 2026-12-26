@@ -22,7 +22,7 @@ internal sealed class FlyingSkywardBattleEffectHandler
         if (source is null ||
             target is null ||
             !target.IsAlive ||
-            !context.State.AreEnemies(source, target) ||
+            !BattleState.AreEnemies(source, target) ||
             !Probability.RollChance(context.Random, TriggerChance))
         {
             return;

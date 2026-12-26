@@ -115,6 +115,6 @@ public sealed class GameSession
     {
         public static SharedRandomService Instance { get; } = new();
         public double NextDouble() => Random.Shared.NextDouble();
-        public int Next(int minInclusive, int maxExclusive) => Random.Shared.Next(minInclusive, maxExclusive);
+        public int NextInt(int minInclusive, int maxExclusive) => Random.Shared.Next(minInclusive, maxExclusive);
     }
 }

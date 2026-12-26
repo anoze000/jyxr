@@ -26,7 +26,6 @@ internal sealed record BattleActionPanelScenes(
 	PackedScene StatusPanel);
 
 internal sealed class BattleActionPanelController(
-	BattlePresenter presenter,
 	int playerTeam,
 	Func<BattleState?> getState,
 	Func<BattleEngine?> getEngine,
@@ -84,7 +83,7 @@ internal sealed class BattleActionPanelController(
 
 	public async Task<InventoryEntry?> ShowItemPanelAsync()
 	{
-		var itemEntries = presenter.CreateItemList(GameRoot.State.Inventory)
+		var itemEntries = BattlePresenter.CreateItemList(GameRoot.State.Inventory)
 			.Select(static item => item.Entry)
 			.ToArray();
 		if (itemEntries.Length == 0)
@@ -205,7 +204,7 @@ internal sealed class BattleActionPanelController(
 		var engine = getEngine();
 		return state is null || engine is null
 			? []
-			: presenter.CreateSkillList(state, engine, actingUnit);
+			: BattlePresenter.CreateSkillList(state, engine, actingUnit);
 	}
 
 	private void AddListLabel(string text)

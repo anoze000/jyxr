@@ -25,7 +25,7 @@ public static class WeightedRandomSelector
             totalWeight = checked(totalWeight + weight);
         }
 
-        var ticket = random.Next(0, totalWeight);
+        var ticket = random.NextInt(0, totalWeight);
         foreach (var value in values)
         {
             var weight = weightSelector(value);

@@ -50,7 +50,7 @@ internal sealed class HealTheWoundedBattleEffectHandler
             return;
         }
 
-        var target = candidates[context.Random.Next(0, candidates.Count)];
+        var target = candidates[context.Random.NextInt(0, candidates.Count)];
         var amount = 2 * MedicalImmortalBattleEffectHandler.RollBaseRecovery(context);
         context.ApplyHpRecovery(target, amount);
     }

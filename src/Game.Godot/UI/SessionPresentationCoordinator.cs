@@ -26,7 +26,7 @@ internal sealed class SessionPresentationCoordinator(UIRoot ui, DetailPanelHost 
 		ui.RefreshHud();
 	}
 
-	public void PresentStoryActivity(bool active)
+	public static void PresentStoryActivity(bool active)
 	{
 		if (World.Instance.CurrentScene is MapScreen map)
 		{

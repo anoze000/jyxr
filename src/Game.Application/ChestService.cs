@@ -90,7 +90,7 @@ public sealed class ChestService
         return ChestTransactionResult.Succeeded($"{action}【{entry.Definition.Name}】 x{quantity}");
     }
 
-    public bool CanStore(ItemDefinition item)
+    public static bool CanStore(ItemDefinition item)
     {
         ArgumentNullException.ThrowIfNull(item);
         return item.Type != ItemType.QuestItem;

@@ -149,7 +149,7 @@ public static class EquipmentRandomAffixGenerator
         int round,
         IContentRepository contentRepository,
         IRandomService random,
-        ISet<string> existingKeys)
+        HashSet<string> existingKeys)
     {
         for (var attempt = 0; attempt < 1024; attempt++)
         {
@@ -393,11 +393,11 @@ public static class EquipmentRandomAffixGenerator
                 $"Equipment random affix option '{option.Kind}' range {index} has min {min} greater than max {max}.");
         }
 
-        if (range.Mode == EquipmentRandomAffixRangeMode.Integer)
+        if (range.Mode == EquipmentRandomAffixRangeMode.WholeNumber)
         {
             var intMin = ExpressionValue.FromNumber(min).AsInt32($"Option '{option.Kind}' range {index} min");
             var intMax = ExpressionValue.FromNumber(max).AsInt32($"Option '{option.Kind}' range {index} max");
-            return random.Next(intMin, checked(intMax + 1));
+            return random.NextInt(intMin, checked(intMax + 1));
         }
 
         var value = min == max ? min : min + random.NextDouble() * (max - min);
@@ -533,7 +533,7 @@ public static class EquipmentRandomAffixGenerator
             throw new InvalidOperationException("Random selection candidates cannot be empty.");
         }
 
-        return values[random.Next(0, values.Count)];
+        return values[random.NextInt(0, values.Count)];
     }
 
     private static double AsRatio(double value) => value / 100d;

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Game.Core.Affix;
 using Game.Core.Battle;
 using Game.Core.Definitions;
@@ -28,8 +29,6 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 
 	[Export]
 	public PackedScene BattleStatusPanelScene { get; set; } = null!;
-
-	private BattlePresenter _presenter = null!;
 
 	private BattleDefinition? _battleDefinition;
 	private SpecialBattleRequest? _battleRequest;
@@ -72,12 +71,10 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 	private Control _overlayRoot = null!;
 	private PanelHost _panels = null!;
 	public Control? BackTarget => _panels.BackTarget;
-	private int PlayerTeam => GameRoot.Config.BattlePlayerTeam;
-	internal BattlePresenter Presenter => _presenter;
+	private static int PlayerTeam => GameRoot.Config.BattlePlayerTeam;
 
 	public override void _Ready()
 	{
-		_presenter = new BattlePresenter(PlayerTeam);
 		_background = GetNode<TextureRect>("%Background");
 		_background.Texture = null;
 		_titleLabel = GetNode<Label>("%TitleLabel");
@@ -114,7 +111,6 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 			_skillPresentationController.Schedule);
 		_boardController = new BattleBoardController(
 			_boardGrid,
-			_presenter,
 			PlayerTeam,
 			() => _state,
 			() => _flowContext?.GetReachablePositions() ?? new Dictionary<GridPosition, int>());
@@ -123,7 +119,6 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 			() => _flowContext,
 			exception => _flowFailure.TrySetException(exception));
 		_actionPanelController = new BattleActionPanelController(
-			_presenter,
 			PlayerTeam,
 			() => _state,
 			() => _flowContext?.Engine,
@@ -156,7 +151,6 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 			this,
 			BattleSettlementPanelScene,
 			_panels,
-			_presenter,
 			AppendLog);
 		_boardGrid.CellActivated += position => DispatchIntent(new BattleUiIntent.ActivateCell(position));
 		_boardGrid.HoveredCellChanged += position => DispatchIntent(new BattleUiIntent.HoverCell(position));
@@ -261,10 +255,7 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 		}
 
 		_interaction = interaction;
-		var header = _presenter.CreateHeader(_state, interaction.Kind);
-		_titleLabel.Text = _battleDefinition?.Name ?? header.Title;
-		_subtitleLabel.Text = header.Subtitle;
-		_timelineValueLabel.Text = header.TimelineTick.ToString();
+		RenderHeader(_state, interaction.Kind);
 		_boardController.RenderInteraction(interaction);
 		_actionPanelController.RefreshActions(ResolveCapabilities(interaction));
 		RefreshControlAvailability(interaction);
@@ -282,14 +273,19 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 		}
 
 		_interaction = interaction;
-		var header = _presenter.CreateHeader(_state, interaction.Kind);
-		_titleLabel.Text = _battleDefinition?.Name ?? header.Title;
-		_subtitleLabel.Text = header.Subtitle;
-		_timelineValueLabel.Text = header.TimelineTick.ToString();
+		RenderHeader(_state, interaction.Kind);
 		_boardController.Commit(interaction);
 		_actionPanelController.Render(interaction);
 		RefreshControlAvailability(interaction);
 		_settingsController.RefreshButtons();
+	}
+
+	private void RenderHeader(BattleState state, BattleFlowStateKind mode)
+	{
+		var header = BattlePresenter.CreateHeader(state, mode);
+		_titleLabel.Text = _battleDefinition?.Name ?? header.Title;
+		_subtitleLabel.Text = header.Subtitle;
+		_timelineValueLabel.Text = header.TimelineTick.ToString(CultureInfo.InvariantCulture);
 	}
 
 	public void Configure(SpecialBattleRequest request)
@@ -319,7 +315,7 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 		UIRoot.Instance.ShowToast(BattleCommandFailurePresenter.Format(result.Failure), ToastTone.Error);
 		GameRoot.Logger.Warning(
 			$"Battle command rejected: reason={result.Failure.Reason}, " +
-			$"remainingTurns={result.Failure.RemainingTurns?.ToString() ?? "none"}.");
+			$"remainingTurns={result.Failure.RemainingTurns?.ToString(CultureInfo.InvariantCulture) ?? "none"}.");
 	}
 
 	internal void AppendMessages(IReadOnlyList<BattleMessage> messages) =>

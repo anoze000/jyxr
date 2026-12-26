@@ -191,7 +191,7 @@ public sealed class BattleAiTests(Xunit.Abstractions.ITestOutputHelper output)
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "ranged_strike",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var enemy = CreateUnit(
@@ -219,7 +219,7 @@ public sealed class BattleAiTests(Xunit.Abstractions.ITestOutputHelper output)
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "ranged_strike",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var enemy = CreateUnit(
@@ -246,7 +246,7 @@ public sealed class BattleAiTests(Xunit.Abstractions.ITestOutputHelper output)
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "melee_strike",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 1);
         var enemy = CreateUnit(
@@ -274,13 +274,13 @@ public sealed class BattleAiTests(Xunit.Abstractions.ITestOutputHelper output)
         var strongSkill = TestContentFactory.CreateExternalSkill(
             "strong_ranged",
             powerBase: 100,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var weakSkill = TestContentFactory.CreateExternalSkill(
             "weak_melee",
             powerBase: 1,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 1);
         var enemy = CreateUnit(
@@ -351,7 +351,7 @@ public sealed class BattleAiTests(Xunit.Abstractions.ITestOutputHelper output)
                 CanCastAtSelf: true,
                 CanImpactSelf: true,
                 CastSize: 0,
-                ImpactType: SkillImpactType.Single,
+                ImpactType: SkillImpactType.SingleTarget,
                 ImpactSize: 0),
             string.Empty,
             string.Empty,
@@ -391,7 +391,7 @@ public sealed class BattleAiTests(Xunit.Abstractions.ITestOutputHelper output)
             [enemy, player]);
         var engine = new BattleEngine();
         engine.BeginAction(state, enemy.Id);
-        var reachable = engine.GetReachablePositions(state, enemy.Id);
+        var reachable = BattleEngine.GetReachablePositions(state, enemy.Id);
         var generator = new BattleTurnCandidateGenerator(engine);
 
         var candidates = generator.Generate(
@@ -427,7 +427,7 @@ public sealed class BattleAiTests(Xunit.Abstractions.ITestOutputHelper output)
             "strike",
             mpCost: 10,
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var enemy = CreateUnit(
@@ -456,13 +456,13 @@ public sealed class BattleAiTests(Xunit.Abstractions.ITestOutputHelper output)
         var maxedSkill = TestContentFactory.CreateExternalSkill(
             "maxed",
             powerBase: 200,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var unmaxedSkill = TestContentFactory.CreateExternalSkill(
             "unmaxed",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var enemy = CreateUnit(
@@ -494,13 +494,13 @@ public sealed class BattleAiTests(Xunit.Abstractions.ITestOutputHelper output)
         var strongSkill = TestContentFactory.CreateExternalSkill(
             "strong",
             powerBase: 200,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var weakSkill = TestContentFactory.CreateExternalSkill(
             "weak",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var enemy = CreateUnit(
@@ -532,14 +532,14 @@ public sealed class BattleAiTests(Xunit.Abstractions.ITestOutputHelper output)
         var maxedSkill = TestContentFactory.CreateExternalSkill(
             "maxed",
             powerBase: 200,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var unmaxedSkill = TestContentFactory.CreateExternalSkill(
             "unmaxed",
             mpCost: 99,
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var enemy = CreateUnit(
@@ -572,7 +572,7 @@ public sealed class BattleAiTests(Xunit.Abstractions.ITestOutputHelper output)
         var maxedSkill = TestContentFactory.CreateExternalSkill(
             "maxed",
             powerBase: 200,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var unmaxedSkill = TestContentFactory.CreateExternalSkill(
@@ -587,14 +587,14 @@ public sealed class BattleAiTests(Xunit.Abstractions.ITestOutputHelper output)
                     UnlockLevel: 1,
                     Cooldown: 0,
                     Cost: new SkillCostDefinition(Rage: 99),
-                    Targeting: new SkillTargetingDefinition(CastSize: 3, ImpactType: SkillImpactType.Single, ImpactSize: 0),
+                    Targeting: new SkillTargetingDefinition(CastSize: 3, ImpactType: SkillImpactType.SingleTarget, ImpactSize: 0),
                     PowerExtra: 10,
                     string.Empty,
                     string.Empty,
                     [])
             ],
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var enemy = CreateUnit(
@@ -627,7 +627,7 @@ public sealed class BattleAiTests(Xunit.Abstractions.ITestOutputHelper output)
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "poke",
             powerBase: 1,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var enemy = CreateUnit(
@@ -678,7 +678,7 @@ public sealed class BattleAiTests(Xunit.Abstractions.ITestOutputHelper output)
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             powerBase: 200,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var enemy = CreateUnit(
@@ -706,7 +706,7 @@ public sealed class BattleAiTests(Xunit.Abstractions.ITestOutputHelper output)
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             powerBase: 10,
-            impactType: SkillImpactType.Single,
+            impactType: SkillImpactType.SingleTarget,
             impactSize: 0,
             castSize: 3);
         var enemy = CreateUnit(
@@ -804,6 +804,6 @@ public sealed class BattleAiTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         public double NextDouble() => 0d;
 
-        public int Next(int minInclusive, int maxExclusive) => minInclusive;
+        public int NextInt(int minInclusive, int maxExclusive) => minInclusive;
     }
 }

@@ -1,4 +1,4 @@
-using System.Linq;
+using System.Globalization;
 using Game.Application;
 using Game.Core.Definitions;
 using Game.Core.Model;
@@ -52,8 +52,8 @@ public partial class HudPanel : Control
 
 		_mapLabel.Text = ResolveCurrentMapName();
 		_dateTimeLabel.Text = ClockFormatter.FormatDateTimeCn(Game.State.Clock);
-		_silverLabel.Text = Game.State.Currency.Silver.ToString();
-		_goldLabel.Text = Game.Profile.Yuanbao.ToString();
+		_silverLabel.Text = Game.State.Currency.Silver.ToString(CultureInfo.InvariantCulture);
+		_goldLabel.Text = Game.Profile.Yuanbao.ToString(CultureInfo.InvariantCulture);
 		_runInfo.TooltipText = BuildAdventureInfoTooltip(Game.State.Adventure);
 		_heroBox.SetAvatarTexture(ResolveHeroPortrait());
 	}
@@ -95,7 +95,7 @@ public partial class HudPanel : Control
 			return hero;
 		}
 
-		return party.Members.FirstOrDefault();
+		return party.Members is [var first, ..] ? first : null;
 	}
 
 	private static string BuildAdventureInfoTooltip(AdventureState adventure) =>

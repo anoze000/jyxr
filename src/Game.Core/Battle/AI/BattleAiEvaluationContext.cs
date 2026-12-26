@@ -19,7 +19,7 @@ internal sealed class BattleAiEvaluationContext
         {
             if (unit == source || !unit.IsAlive) continue;
             _others.Add(unit.Position, unit);
-            if (state.AreEnemies(source, unit)) _enemyPositions.Add(unit.Position);
+            if (BattleState.AreEnemies(source, unit)) _enemyPositions.Add(unit.Position);
         }
     }
 
@@ -49,7 +49,7 @@ internal sealed class BattleAiEvaluationContext
             var unit = position == destination ? _source : _others.GetValueOrDefault(position);
             if (unit is null || !BattleSkillTargeting.ShouldIncludeTarget(_state, _source, unit, skill)) continue;
             (targets ??= []).Add(unit);
-            hasEnemy |= _state.AreEnemies(_source, unit);
+            hasEnemy |= BattleState.AreEnemies(_source, unit);
         }
         return targets ?? (IReadOnlyList<BattleUnit>)Array.Empty<BattleUnit>();
     }

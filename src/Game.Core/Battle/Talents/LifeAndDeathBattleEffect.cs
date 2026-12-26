@@ -24,7 +24,7 @@ internal sealed class LifeAndDeathBattleEffectHandler
         if (source is null ||
             target is null ||
             !string.Equals(context.Unit.Id, source.Id, StringComparison.Ordinal) ||
-            !context.State.AreEnemies(source, target) ||
+            !BattleState.AreEnemies(source, target) ||
             !Probability.RollChance(context.Random, parameters.Chance))
         {
             return;

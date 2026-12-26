@@ -41,7 +41,7 @@ public sealed record EquipmentRandomAffixRangeDefinition
     [JsonConverter(typeof(ParsedExpressionJsonConverter))]
     public required ParsedExpression Max { get; init; }
 
-    public EquipmentRandomAffixRangeMode Mode { get; init; } = EquipmentRandomAffixRangeMode.Integer;
+    public EquipmentRandomAffixRangeMode Mode { get; init; } = EquipmentRandomAffixRangeMode.WholeNumber;
 
     public int DecimalPlaces { get; init; }
 }
@@ -49,9 +49,9 @@ public sealed record EquipmentRandomAffixRangeDefinition
 public enum EquipmentRandomAffixRangeMode
 {
     [JsonStringEnumMemberName("integer")]
-    Integer,
+    WholeNumber,
     [JsonStringEnumMemberName("decimal")]
-    Decimal,
+    Fractional,
 }
 
 public enum EquipmentRandomAffixKind

@@ -316,21 +316,6 @@ public sealed class MiniGameServiceTests
             return ValueTask.CompletedTask;
         }
 
-        public ValueTask<ExpressionValue> GetVariableAsync(string name, CancellationToken cancellationToken) =>
-            ValueTask.FromException<ExpressionValue>(new InvalidOperationException($"Unknown variable '{name}'."));
-
-        public ValueTask<bool> EvaluatePredicateAsync(
-            string name,
-            IReadOnlyList<ExpressionValue> args,
-            CancellationToken cancellationToken) =>
-            ValueTask.FromException<bool>(new InvalidOperationException($"Unknown predicate '{name}'."));
-
-        public ValueTask<StoryCommandResult> ExecuteCommandAsync(
-            string name,
-            IReadOnlyList<ExpressionValue> args,
-            CancellationToken cancellationToken) =>
-            ValueTask.FromException<StoryCommandResult>(new InvalidOperationException($"Host command '{name}' should not be invoked."));
-
         public ValueTask<int> ChooseOptionAsync(ChoiceContext choice, CancellationToken cancellationToken) =>
             ValueTask.FromException<int>(new InvalidOperationException("Choice UI should not be invoked."));
 

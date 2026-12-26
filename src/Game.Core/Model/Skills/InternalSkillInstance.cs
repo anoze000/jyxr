@@ -53,7 +53,7 @@ public sealed class InternalSkillInstance(
     public override bool CanCastAtSelf => false;
     public override bool CanImpactSelf => false;
     public override int CastSize => 0;
-    public override SkillImpactType ImpactType => SkillImpactType.Single;
+    public override SkillImpactType ImpactType => SkillImpactType.SingleTarget;
     public override int ImpactSize => 0;
     public override IReadOnlyList<SkillBuffDefinition> Buffs => [];
     public override bool IsHarmony => false;
@@ -89,10 +89,7 @@ public sealed class InternalSkillInstance(
 
     public int GetLevelUpExp(int currentLevel)
     {
-        if (currentLevel < 1)
-        {
-            throw new ArgumentOutOfRangeException(nameof(currentLevel));
-        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(currentLevel, 1);
 
         return (int)(((currentLevel + 4d) / 4d) * ((Definition.Hard + 4d) / 4d) * 40d);
     }

@@ -35,7 +35,7 @@ internal sealed class CloudClimbingDragonBattleEffectHandler
         if (source is null ||
             target is null ||
             !string.Equals(context.Unit.Id, source.Id, StringComparison.Ordinal) ||
-            !context.State.AreEnemies(source, target) ||
+            !BattleState.AreEnemies(source, target) ||
             !Probability.RollChance(context.Random, parameters.Chance))
         {
             return;
@@ -44,7 +44,7 @@ internal sealed class CloudClimbingDragonBattleEffectHandler
         var shenfa = Math.Max(0d, source.GetStat(StatType.Shenfa));
         var minimum = (int)Math.Min(int.MaxValue - 1, shenfa * parameters.MinimumShenfaFactor);
         var maximum = (int)Math.Min(int.MaxValue - 1, shenfa * parameters.MaximumShenfaFactor);
-        var additionalDamage = context.Random.Next(minimum, maximum + 1);
+        var additionalDamage = context.Random.NextInt(minimum, maximum + 1);
         context.DamageCalculation.AddModifier(
             BattleDamageContextField.FinalDamage,
             ModifierOp.PostAdd,

@@ -26,7 +26,7 @@ internal sealed class BattleRecoveryResolver(BattleHookTrigger triggerHooks)
                 hp ? BattleFactKind.Healed : BattleFactKind.MpRecovered,
                 target.Id,
                 timing,
-                detail: actual.ToString(),
+                detail: BattleFact.FormatAmount(actual),
                 resource: new BattleResourceChange(actual, hp ? target.Hp : target.Mp, abilityId)));
         }
 

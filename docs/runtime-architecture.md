@@ -48,7 +48,7 @@
 
 `Inventory` 使用有序条目表示堆叠物品和独立装备；带实例差异的装备独立保存。`ChestState` 复用 Inventory，存取规则由 `ChestService` 执行。装备实例序列属于 GameState，由 `EquipmentInstanceFactory` 统一分配。商店出售、储物箱、使用物品与装备洗练通过 `ContainsEntry` 验证当前条目引用。交易预先核算余额、奖励数量、库存与购买记录上限。
 
-`ShopService.BeginVisit` 创建一次访问，负责本次卖出、回购和关店。`Open` 只读取可见目录。`ShopState` 以商店 ID 和商品 ID 记录限购数量，周期刷新商品另存最近购买周期的起始日。当前访问与回购列表不写入存档。
+`ShopService.BeginVisit` 为每次访问创建独立回购列表。面板负责释放访问对象；打开新访问会使旧访问失效，迟到的旧面板关闭操作不会清空新列表。`Open` 只读取可见目录。`ShopState` 以商店 ID 和商品 ID 记录限购数量，周期刷新商品另存最近购买周期的起始日。当前访问与回购列表不写入存档。
 
 背包、储物箱与洗练选装共用 `ItemTagBar`，标签来自当前候选物品的 definition。`ItemCatalogFilter` 在 Presentation 中管理分类、标签与匹配规则；数据刷新保留仍有效的标签，切换分类或标签消失时回到全部。洗练选装只展示装备标签，包含白装堆叠与独立装备。
 
@@ -108,7 +108,7 @@ Godot 工程位于 `src/Game.Godot`，入口是 `res://scenes/ui/mod_launcher/mo
 
 [JsonContentLoader](../src/Game.Content/Loading/JsonContentLoader.Build.cs) 先在 `RegisterDefinitions` 注册运行时定义，再由 `ResolveReferences` 绑定引用，最后校验仓库。词条来源集中在 [AffixReferenceResolver](../src/Game.Content/Loading/AffixReferenceResolver.cs)。解析只查已注册定义，不递归执行依赖；互相引用不代表可以循环触发。每次加载独立反序列化，不在多个仓库之间复用一份可变定义对象。正式内容不从 SampleData 读取；故事加载保持同步。
 
-剧情输入统一为 `data/stories/**/*.story`。[StorySourceReader](../src/Game.Content/Loading/StorySourceReader.cs) 在每次内容加载时调用独立的 `Game.StoryDsl` 编译器，直接构建包含已解析表达式的 `StoryScript` 和各类 Step。[StoryContentCatalog](../src/Game.Content/Loading/StoryContentCatalog.cs) 按加载顺序装配剧情段，同一 MOD 内重复段名报错，跨 MOD 同名段由后加载者整体替换，并向加载报告写入双方来源。最终运行目录只包含生效段，随后统一校验跨文件引用和内容引用。正式发布携带 `.story` 源码，语法、诊断和编译归一化规则见 [剧情源码编写指南](story-authoring.md)。
+剧情输入统一为 `data/stories/**/*.story`。[StorySourceReader](../src/Game.Content/Loading/StorySourceReader.cs) 在每次内容加载时调用独立的 `Game.StoryDsl` 编译器，直接构建包含已解析表达式的 `StoryScript` 和各类 `StoryStep`。[StoryContentCatalog](../src/Game.Content/Loading/StoryContentCatalog.cs) 按加载顺序装配剧情段，同一 MOD 内重复段名报错，跨 MOD 同名段由后加载者整体替换，并向加载报告写入双方来源。最终运行目录只包含生效段，随后统一校验跨文件引用和内容引用。正式发布携带 `.story` 源码，语法、诊断和编译归一化规则见 [剧情源码编写指南](story-authoring.md)。
 
 `ContentPackage` 承载 JSON 定义，已编译剧情通过独立参数传入仓储构建入口。`StoryScript` 保存类型化剧情段，调用与表达式直接持有解析后的语法树。
 

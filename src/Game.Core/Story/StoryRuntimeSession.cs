@@ -5,8 +5,7 @@ namespace Game.Core.Story;
 internal sealed partial class StoryRuntimeSession(
     StoryScript script,
     IStoryRuntimeContext host,
-    string? startSegment,
-    CancellationToken cancellationToken)
+    string? startSegment)
 {
     private const int MaxStepNesting = 32;
     private const int MaxAutomaticSteps = 8192;
@@ -14,12 +13,12 @@ internal sealed partial class StoryRuntimeSession(
     private int _automaticSteps;
     private readonly ExpressionEvaluator _expressionEvaluator = new();
 
-    private readonly IReadOnlyDictionary<string, Segment> _segments =
+    private readonly Dictionary<string, Segment> _segments =
         script.Segments.ToDictionary(segment => segment.Name, StringComparer.Ordinal);
 
-    private string _currentSegmentName = startSegment ?? script.Segments.FirstOrDefault()?.Name ?? string.Empty;
+    private string _currentSegmentName = startSegment ?? (script.Segments.Count > 0 ? script.Segments[0].Name : string.Empty);
 
-    public async IAsyncEnumerable<StoryEvent> RunAsync([EnumeratorCancellation] CancellationToken enumeratorCancellationToken = default)
+    public async IAsyncEnumerable<StoryEvent> RunAsync([EnumeratorCancellation] CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(script);
         ArgumentNullException.ThrowIfNull(host);
@@ -28,9 +27,6 @@ internal sealed partial class StoryRuntimeSession(
         {
             yield break;
         }
-
-        using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, enumeratorCancellationToken);
-        var ct = linkedCancellation.Token;
 
         while (TryGetCurrentSegment(out var segment))
         {
@@ -137,7 +133,7 @@ internal sealed partial class StoryRuntimeSession(
     }
 
     private async IAsyncEnumerable<StepResult> ExecuteStepsAsync(
-        IReadOnlyList<Step> steps,
+        IReadOnlyList<StoryStep> steps,
         [EnumeratorCancellation] CancellationToken ct)
     {
         if (_nesting >= MaxStepNesting)
@@ -174,7 +170,7 @@ internal sealed partial class StoryRuntimeSession(
     }
 
     private async IAsyncEnumerable<StepResult> ExecuteStepAsync(
-        Step step,
+        StoryStep step,
         [EnumeratorCancellation] CancellationToken ct)
     {
         switch (step)

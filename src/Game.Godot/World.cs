@@ -38,7 +38,7 @@ public partial class World : Control
 	public MapScreen EnterMap(string mapId, string locationId) =>
 		ShowMap(Game.MapService.EnterMap(mapId, locationId));
 
-	public void ShowStoryAnimation(string animationId)
+	public static void ShowStoryAnimation(string animationId)
 	{
 		if (string.IsNullOrWhiteSpace(animationId))
 		{

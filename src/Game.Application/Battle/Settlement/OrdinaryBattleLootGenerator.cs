@@ -68,7 +68,7 @@ public static class OrdinaryBattleLootGenerator
         }
 
         var candidates = ResolveDropCandidates(contentRepository, enemyLevel);
-        if (candidates.Count == 0)
+        if (candidates.Length == 0)
         {
             return;
         }
@@ -103,7 +103,7 @@ public static class OrdinaryBattleLootGenerator
                 config,
                 skillMaxLevelPolicy,
                 enemyLevel);
-            if (candidates.Count > 0)
+            if (candidates.Length > 0)
             {
                 var skill = PickRandom(candidates);
                 drops.Add(CreateExternalSkillFragmentDrop(skill));
@@ -123,7 +123,7 @@ public static class OrdinaryBattleLootGenerator
                 config,
                 skillMaxLevelPolicy,
                 enemyLevel);
-            if (candidates.Count > 0)
+            if (candidates.Length > 0)
             {
                 var skill = PickRandom(candidates);
                 drops.Add(CreateInternalSkillFragmentDrop(skill));
@@ -143,7 +143,7 @@ public static class OrdinaryBattleLootGenerator
             _ => 0d,
         };
 
-    private static IReadOnlyList<ExternalSkillDefinition> ResolveExternalSkillFragmentCandidates(
+    private static ExternalSkillDefinition[] ResolveExternalSkillFragmentCandidates(
         IReadOnlyList<RewardGrant> pendingRewards,
         IContentRepository contentRepository,
         GameConfig config,
@@ -163,7 +163,7 @@ public static class OrdinaryBattleLootGenerator
             .ToArray();
     }
 
-    private static IReadOnlyList<InternalSkillDefinition> ResolveInternalSkillFragmentCandidates(
+    private static InternalSkillDefinition[] ResolveInternalSkillFragmentCandidates(
         IReadOnlyList<RewardGrant> pendingRewards,
         IContentRepository contentRepository,
         GameConfig config,
@@ -233,20 +233,20 @@ public static class OrdinaryBattleLootGenerator
             random);
     }
 
-    private static IReadOnlyList<ItemDefinition> ResolveDropCandidates(
+    private static ItemDefinition[] ResolveDropCandidates(
         IContentRepository contentRepository,
         int enemyLevel) =>
         contentRepository.GetItems()
             .Where(item => item.CanDrop && enemyLevel >= (item.Level - 1) * 5)
             .ToArray();
 
-    private static T PickRandom<T>(IReadOnlyList<T> values)
+    private static T PickRandom<T>(T[] values)
     {
-        if (values.Count == 0)
+        if (values.Length == 0)
         {
             throw new InvalidOperationException("Random selection candidates cannot be empty.");
         }
 
-        return values[Random.Shared.Next(values.Count)];
+        return values[Random.Shared.Next(values.Length)];
     }
 }

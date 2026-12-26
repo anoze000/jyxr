@@ -7,7 +7,14 @@ using Game.Core;
 
 namespace Game.Core.Battle;
 
-public sealed class BattleDamageCalculator
+public interface IBattleDamageCalculator
+{
+    BattleDamageCalculationContext CreateSkillDamageContext(BattleDamageContext context);
+    BattleDamageResult CalculateSkillDamage(BattleDamageCalculationContext context);
+    BattleDamageResult EstimateSkillDamage(BattleDamageCalculationContext context);
+}
+
+public sealed class BattleDamageCalculator : IBattleDamageCalculator
 {
     private readonly IRandomService _random;
 
@@ -258,7 +265,7 @@ public sealed class BattleDamageCalculator
 
         public double NextDouble() => Random.Shared.NextDouble();
 
-        public int Next(int minInclusive, int maxExclusive) => Random.Shared.Next(minInclusive, maxExclusive);
+        public int NextInt(int minInclusive, int maxExclusive) => Random.Shared.Next(minInclusive, maxExclusive);
     }
 }
 

@@ -394,7 +394,7 @@ public sealed partial class BattleEngine
             unit,
             BattleRecoveryKind.Hp,
             amount).ActualAmount;
-        AddMessage(state, new BattleFact(BattleFactKind.Healed, unit.Id, detail: $"{buff.Definition.Id}:{restored}"));
+        AddMessage(state, new BattleFact(BattleFactKind.Healed, unit.Id, detail: BattleFact.FormatAmount(restored, buff.Definition.Id)));
     }
 
     private void ApplyInternalInjuryTick(BattleState state, BattleUnit unit, BattleBuffInstance buff)
@@ -403,7 +403,7 @@ public sealed partial class BattleEngine
         var roll = 1d + _random.NextDouble() * 0.5d;
         var amount = Math.Max(1, (int)(baseValue * buff.Level * roll));
         var drained = unit.DamageMp(amount);
-        AddMessage(state, new BattleFact(BattleFactKind.MpDamaged, unit.Id, detail: $"{buff.Definition.Id}:{drained}"));
+        AddMessage(state, new BattleFact(BattleFactKind.MpDamaged, unit.Id, detail: BattleFact.FormatAmount(drained, buff.Definition.Id)));
     }
 
     private void ApplyChargeTick(BattleState state, BattleUnit unit, BattleBuffInstance buff)

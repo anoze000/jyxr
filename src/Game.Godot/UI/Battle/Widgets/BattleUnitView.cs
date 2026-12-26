@@ -1,3 +1,4 @@
+using System.Globalization;
 using Game.Core.Battle;
 using Godot;
 
@@ -198,8 +199,8 @@ public partial class BattleUnitView : Node2D
 
 	private static string FormatBuffLine(BattleBoardBuffVisual buff)
 	{
-		var levelText = buff.Level == 0 ? string.Empty : buff.Level.ToString();
-		var turnsText = buff.RemainingTurns.ToString();
+		var levelText = buff.Level == 0 ? string.Empty : buff.Level.ToString(CultureInfo.InvariantCulture);
+		var turnsText = buff.RemainingTurns.ToString(CultureInfo.InvariantCulture);
 		var color = buff.IsDebuff ? "red" : "yellow";
 		return $"[color={color}]{buff.Name}{levelText} {turnsText}[/color]";
 	}

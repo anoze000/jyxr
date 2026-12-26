@@ -356,7 +356,7 @@ public sealed class BattleHookContext :
             BattleFactKind.Healed,
             target.Id,
             Timing,
-            detail: detail ?? restored.ToString()));
+            detail: detail ?? BattleFact.FormatAmount(restored)));
         return restored;
     }
 
@@ -398,7 +398,7 @@ public sealed class BattleHookContext :
                 $"Hit-confirmed relocation can only occur during '{HookTiming.OnHitConfirmed}'.");
         }
 
-        return Engine.TryRelocateByEffect(State, target, destination);
+        return BattleEngine.TryRelocateByEffect(State, target, destination);
     }
 
     bool IHitConfirmedEffectContext.ApplyBuff(

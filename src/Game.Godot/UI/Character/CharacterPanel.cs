@@ -1,3 +1,4 @@
+using System.Globalization;
 using Game.Application;
 using Game.Application.Formatters;
 using Game.Core.Battle;
@@ -149,19 +150,19 @@ public partial class CharacterPanel : JyPanel
 		_avatar.Texture = AssetResolver.LoadTexture(character.Portrait);
 
 		_nameLabel.Text = character.Name;
-		_levelValueLabel.Text = character.Level.ToString();
+		_levelValueLabel.Text = character.Level.ToString(CultureInfo.InvariantCulture);
 		_hpValueLabel.Text = _battleUnit is null
-			? ToDisplayStat(character.GetStat(StatType.MaxHp)).ToString()
+			? ToDisplayStat(character.GetStat(StatType.MaxHp)).ToString(CultureInfo.InvariantCulture)
 			: $"{_battleUnit.Hp}/{_battleUnit.MaxHp}";
 		_mpValueLabel.Text = _battleUnit is null
-			? ToDisplayStat(character.GetStat(StatType.MaxMp)).ToString()
+			? ToDisplayStat(character.GetStat(StatType.MaxMp)).ToString(CultureInfo.InvariantCulture)
 			: $"{_battleUnit.Mp}/{_battleUnit.MaxMp}";
 		_xpValueLabel.Text = character.Level >= Game.Config.MaxLevel
 			? "-/-"
 			: FormatExperienceProgress(character);
 		var combatStats = CharacterCombatStatFormatter.Calculate(character);
-		_attackValueLabel.Text = combatStats.Attack.ToString();
-		_defenceValueLabel.Text = combatStats.Defence.ToString();
+		_attackValueLabel.Text = combatStats.Attack.ToString(CultureInfo.InvariantCulture);
+		_defenceValueLabel.Text = combatStats.Defence.ToString(CultureInfo.InvariantCulture);
 
 		var isReadOnly = _mode == CharacterPanelMode.ReadOnly;
 		_battleAiOptionButton.Disabled = isReadOnly;

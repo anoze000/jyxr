@@ -95,7 +95,7 @@ public static class AffixProjectionBuilder
     private static void Apply<TKey>(Dictionary<TKey, ModifierBucket> buckets, TKey key, ModifierValue value) where TKey : notnull =>
         buckets[key] = buckets.GetValueOrDefault(key, ModifierBucket.Empty).Apply(value);
 
-    private static bool ShouldDouble(StatModifierAffix affix, IReadOnlySet<TraitId> traits) =>
+    private static bool ShouldDouble(StatModifierAffix affix, HashSet<TraitId> traits) =>
         traits.Contains(TraitId.DoubleSkillEquipmentTenDimensionAffixes) &&
         StatCatalog.TenDimensionStats.Contains(affix.Stat) &&
         affix.SourceKind is ProviderKind.Equipment or ProviderKind.ExternalSkill or ProviderKind.InternalSkill;

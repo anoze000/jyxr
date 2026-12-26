@@ -6,7 +6,7 @@ namespace Game.Godot.Story;
 public sealed partial class GodotStoryRuntimeHost
 {
 	[StoryCommand("shake")]
-	private ValueTask ExecuteShakeAsync(
+	private static ValueTask ExecuteShakeAsync(
 		double amplitude = 10d,
 		double duration = 0.5d,
 		CancellationToken cancellationToken = default)
@@ -16,43 +16,43 @@ public sealed partial class GodotStoryRuntimeHost
 	}
 
 	[StoryCommand("fade")]
-	private ValueTask ExecuteFadeAsync(string mode, double duration = 0.5d, CancellationToken cancellationToken = default) =>
+	private static ValueTask ExecuteFadeAsync(string mode, double duration = 0.5d, CancellationToken cancellationToken = default) =>
 		new(UIRoot.Instance.VisualEffects.FadeAsync(mode, duration, cancellationToken));
 
 	[StoryCommand("flash")]
-	private ValueTask ExecuteFlashAsync(string preset = "white", double duration = 0.25d, double strength = 1d, CancellationToken cancellationToken = default) =>
+	private static ValueTask ExecuteFlashAsync(string preset = "white", double duration = 0.25d, double strength = 1d, CancellationToken cancellationToken = default) =>
 		new(UIRoot.Instance.VisualEffects.FlashAsync(preset, duration, strength, cancellationToken));
 
 	[StoryCommand("filter")]
-	private ValueTask ExecuteFilterAsync(string preset, double strength = 1d, double duration = 0.3d, CancellationToken cancellationToken = default) =>
+	private static ValueTask ExecuteFilterAsync(string preset, double strength = 1d, double duration = 0.3d, CancellationToken cancellationToken = default) =>
 		new(UIRoot.Instance.VisualEffects.ApplyFilterAsync(preset, strength, duration, cancellationToken));
 
 	[StoryCommand("clear_filter")]
-	private ValueTask ExecuteFilterClearAsync(double duration = 0.3d, CancellationToken cancellationToken = default) =>
+	private static ValueTask ExecuteFilterClearAsync(double duration = 0.3d, CancellationToken cancellationToken = default) =>
 		new(UIRoot.Instance.VisualEffects.ClearFilterAsync(duration, cancellationToken));
 
 	[StoryCommand("distort")]
-	private ValueTask ExecuteDistortAsync(string preset, double strength = 1d, double duration = 0.3d, CancellationToken cancellationToken = default) =>
+	private static ValueTask ExecuteDistortAsync(string preset, double strength = 1d, double duration = 0.3d, CancellationToken cancellationToken = default) =>
 		new(UIRoot.Instance.VisualEffects.ApplyDistortionAsync(preset, strength, duration, cancellationToken));
 
 	[StoryCommand("clear_distort")]
-	private ValueTask ExecuteDistortClearAsync(double duration = 0.3d, CancellationToken cancellationToken = default) =>
+	private static ValueTask ExecuteDistortClearAsync(double duration = 0.3d, CancellationToken cancellationToken = default) =>
 		new(UIRoot.Instance.VisualEffects.ClearDistortionAsync(duration, cancellationToken));
 
 	[StoryCommand("tint")]
-	private ValueTask ExecuteTintAsync(string color, double strength = 0.25d, double duration = 0.3d, CancellationToken cancellationToken = default) =>
+	private static ValueTask ExecuteTintAsync(string color, double strength = 0.25d, double duration = 0.3d, CancellationToken cancellationToken = default) =>
 		new(UIRoot.Instance.VisualEffects.ApplyTintAsync(color, strength, duration, cancellationToken));
 
 	[StoryCommand("clear_tint")]
-	private ValueTask ExecuteTintClearAsync(double duration = 0.3d, CancellationToken cancellationToken = default) =>
+	private static ValueTask ExecuteTintClearAsync(double duration = 0.3d, CancellationToken cancellationToken = default) =>
 		new(UIRoot.Instance.VisualEffects.ClearTintAsync(duration, cancellationToken));
 
 	[StoryCommand("wait")]
-	private ValueTask ExecuteWaitAsync(double duration, CancellationToken cancellationToken) =>
+	private static ValueTask ExecuteWaitAsync(double duration, CancellationToken cancellationToken) =>
 		new(UIRoot.Instance.VisualEffects.WaitAsync(duration, cancellationToken));
 
 	[StoryCommand("intertitle")]
-	private ValueTask ExecuteIntertitleAsync(
+	private static ValueTask ExecuteIntertitleAsync(
 		string text,
 		string position = "center",
 		string mode = "typewriter",

@@ -38,7 +38,7 @@ internal sealed class InventoryCurrencyStoryCommands
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
         if (itemIds.Count == 0) throw new InvalidOperationException("add_random_item requires at least one item id.");
         foreach (var id in itemIds) _session.ContentRepository.GetItem(id);
-        return ChangeItem(itemIds[_session.RandomService.Next(0, itemIds.Count)], quantity, cancellationToken);
+        return ChangeItem(itemIds[_session.RandomService.NextInt(0, itemIds.Count)], quantity, cancellationToken);
     }
 
     [StoryCommand("change_silver", "get_money")]
@@ -284,7 +284,7 @@ internal sealed class PartyLearningStoryCommands
         foreach (var characterId in characterIds)
             _session.ContentRepository.GetCharacter(characterId);
 
-        var selectedCharacterId = characterIds[_session.RandomService.Next(0, characterIds.Count)];
+        var selectedCharacterId = characterIds[_session.RandomService.NextInt(0, characterIds.Count)];
         _session.PartyService.Join(selectedCharacterId);
     }
 

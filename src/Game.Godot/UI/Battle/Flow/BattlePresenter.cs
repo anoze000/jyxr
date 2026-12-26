@@ -7,16 +7,9 @@ using Game.Application;
 
 namespace Game.Godot.UI.Battle;
 
-public sealed class BattlePresenter
+public static class BattlePresenter
 {
-	private readonly int _playerTeam;
-
-	public BattlePresenter(int playerTeam)
-	{
-		_playerTeam = playerTeam;
-	}
-
-	internal BattleHeaderView CreateHeader(BattleState state, BattleFlowStateKind mode)
+	internal static BattleHeaderView CreateHeader(BattleState state, BattleFlowStateKind mode)
 	{
 		ArgumentNullException.ThrowIfNull(state);
 		var actingUnit = TryGetActingUnit(state);
@@ -39,8 +32,9 @@ public sealed class BattlePresenter
 		return new BattleHeaderView(title, subtitle, state.Tick);
 	}
 
-	public IReadOnlyList<BattleCellView> CreateCells(
+	public static IReadOnlyList<BattleCellView> CreateCells(
 		BattleState state,
+		int playerTeam,
 		IReadOnlyDictionary<string, GridPosition>? presentedUnitPositions = null)
 	{
 		ArgumentNullException.ThrowIfNull(state);
@@ -65,7 +59,7 @@ public sealed class BattlePresenter
 					position,
 					string.Empty,
 					unit is not null,
-					unit?.Team == _playerTeam,
+					unit?.Team == playerTeam,
 					unit is not null && !unit.IsAlive,
 					unit is not null && string.Equals(unit.Id, actingUnitId, StringComparison.Ordinal)));
 			}
@@ -74,7 +68,7 @@ public sealed class BattlePresenter
 		return cells;
 	}
 
-	public BattleUnitPanelView CreateUnitPanel(BattleState state)
+	public static BattleUnitPanelView CreateUnitPanel(BattleState state)
 	{
 		ArgumentNullException.ThrowIfNull(state);
 		var unit = TryGetActingUnit(state);
@@ -93,7 +87,7 @@ public sealed class BattlePresenter
 		return new BattleUnitPanelView(unit.Character.Name, detail);
 	}
 
-	public IReadOnlyList<BattleSkillOptionView> CreateSkillList(BattleState state, BattleEngine engine, BattleUnit unit)
+	public static IReadOnlyList<BattleSkillOptionView> CreateSkillList(BattleState state, BattleEngine engine, BattleUnit unit)
 	{
 		ArgumentNullException.ThrowIfNull(state);
 		ArgumentNullException.ThrowIfNull(engine);
@@ -107,7 +101,7 @@ public sealed class BattlePresenter
 			.ToList();
 	}
 
-	public IReadOnlyList<BattleItemView> CreateItemList(Inventory inventory)
+	public static IReadOnlyList<BattleItemView> CreateItemList(Inventory inventory)
 	{
 		ArgumentNullException.ThrowIfNull(inventory);
 		return inventory.Entries
@@ -118,7 +112,7 @@ public sealed class BattlePresenter
 			.ToList();
 	}
 
-	public BattleSettlementView CreateSettlementView(bool isWin, OrdinaryBattleVictorySettlement? settlement)
+	public static BattleSettlementView CreateSettlementView(bool isWin, OrdinaryBattleVictorySettlement? settlement)
 	{
 		if (!isWin || settlement is null)
 		{
@@ -158,7 +152,7 @@ public sealed class BattlePresenter
 			_ => entry.Definition.Name,
 		};
 
-	private static IReadOnlyList<BattleSettlementRewardView> CreateRewardItems(IReadOnlyList<RewardGrant> rewards)
+	private static List<BattleSettlementRewardView> CreateRewardItems(IReadOnlyList<RewardGrant> rewards)
 	{
 		ArgumentNullException.ThrowIfNull(rewards);
 

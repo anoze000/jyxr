@@ -101,6 +101,8 @@ public sealed class ShopServiceTests
         var visit = session.ShopService.BeginVisit(shop.Id);
         Assert.False(first.Sell(stack).Success);
         Assert.True(visit.Sell(stack, 2).Success);
+        first.Dispose();
+        Assert.True(visit.IsOpen);
         var sale = Assert.Single(visit.BuybackEntries);
         Assert.False(visit.BuyBack(stack).Success);
         Assert.True(visit.BuyBack(sale).Success);

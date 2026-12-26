@@ -76,7 +76,7 @@ internal static class DefinitionSourceReader
         }
     }
 
-    private static IReadOnlyList<string> GetFilePath(
+    private static string[] GetFilePath(
         string filePath,
         ContentTypeSpec spec,
         string dataDirectoryPath,
@@ -97,7 +97,7 @@ internal static class DefinitionSourceReader
         return [];
     }
 
-    private static IReadOnlyList<string> GetDirectoryPaths(
+    private static string[] GetDirectoryPaths(
         string directoryPath,
         ContentTypeSpec spec,
         string dataDirectoryPath,

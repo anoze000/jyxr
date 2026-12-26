@@ -1,3 +1,4 @@
+using System.Globalization;
 using Game.Core.Battle;
 using Game.Core.Model;
 using Game.Core.Model.Character;
@@ -22,9 +23,11 @@ public static class CharacterCombatStatFormatter
             defence);
     }
 
-    public static string FormatAttack(CharacterInstance character) => Calculate(character).Attack.ToString();
+    public static string FormatAttack(CharacterInstance character) =>
+        Calculate(character).Attack.ToString(CultureInfo.InvariantCulture);
 
-    public static string FormatDefence(CharacterInstance character) => Calculate(character).Defence.ToString();
+    public static string FormatDefence(CharacterInstance character) =>
+        Calculate(character).Defence.ToString(CultureInfo.InvariantCulture);
 
     private static double CalculateAttack(CharacterInstance character)
     {

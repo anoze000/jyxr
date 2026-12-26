@@ -22,7 +22,7 @@ internal static class ModContentLoader
     private const string GameConfigFileName = "game-config.json";
     private const string PatchFilePattern = "*.patch.json";
 
-    public static LoadedModContent Load(IReadOnlyList<ModContentInput> inputs)
+    public static LoadedModContent Load(IReadOnlyList<ModContentInput> inputs, JsonContentLoader loader)
     {
         ArgumentNullException.ThrowIfNull(inputs);
         JsonContentLoader.Ensure(inputs.Count > 0, "At least one mod is required.");
@@ -48,7 +48,7 @@ internal static class ModContentLoader
         var config = DeserializeRequired<GameConfig>(catalog.GameConfig, "gameConfig");
         ValidateConfig(config, catalog.GameConfig!);
         var package = BuildPackage(catalog);
-        var repository = new JsonContentLoader().LoadFromPackage(package, stories.BuildScripts());
+        var repository = loader.LoadFromPackage(package, stories.BuildScripts());
         var partyIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var id in config.InitialPartyCharacterIds)
         {
@@ -265,7 +265,7 @@ internal static class ModContentLoader
         }
     }
 
-    private static IReadOnlyList<PatchPathSegment> ParsePath(JsonObject operation, PatchSource source)
+    private static List<PatchPathSegment> ParsePath(JsonObject operation, PatchSource source)
     {
         if (!operation.TryGetPropertyValue("path", out var pathNode))
         {

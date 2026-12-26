@@ -42,7 +42,8 @@ public partial class StoryChoicePanel : Control, IPanelBackHandler
 			throw new InvalidOperationException("Choice panel requires at least one option.");
 		}
 
-		_completionSource?.TrySetCanceled();
+		// The cancellation token belongs only to the new choice.
+		_completionSource?.TrySetCanceled(CancellationToken.None);
 		var completion = new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
 		_completionSource = completion;
 		AllowCancel = allowCancel;

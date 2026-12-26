@@ -3,7 +3,7 @@ namespace Game.Application;
 internal sealed class StoryVariableMutationService
 {
     private readonly GameSession _session;
-    private readonly IReadOnlySet<string> _contextVariableNames;
+    private readonly HashSet<string> _contextVariableNames;
 
     public StoryVariableMutationService(GameSession session, StoryExecutionContext context)
     {

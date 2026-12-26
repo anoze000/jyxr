@@ -31,7 +31,9 @@ public sealed partial class JsonContentLoader
             ["skill_hard"] = ExpressionValueKind.Number,
         };
 
-    private static void ValidateRepository(InMemoryContentRepository repository)
+    private readonly ExpressionAnalyzer _expressionAnalyzer = new();
+
+    private void ValidateRepository(InMemoryContentRepository repository)
     {
         ValidateResources(repository);
         ValidateMediaReferences(repository);
@@ -369,7 +371,7 @@ public sealed partial class JsonContentLoader
         }
     }
 
-    private static void ValidateEquipmentRandomAffixTables(InMemoryContentRepository repository)
+    private void ValidateEquipmentRandomAffixTables(InMemoryContentRepository repository)
     {
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var table in repository.EquipmentRandomAffixTables)
@@ -431,7 +433,7 @@ public sealed partial class JsonContentLoader
                         rangeVariables,
                         ExpressionValueKind.Number,
                         $"Equipment random affix option '{option.Kind}' range {rangeIndex} max");
-                    if (range.Mode == EquipmentRandomAffixRangeMode.Integer)
+                    if (range.Mode == EquipmentRandomAffixRangeMode.WholeNumber)
                     {
                         Ensure(range.DecimalPlaces == 0,
                             $"Equipment random affix option '{option.Kind}' integer range cannot declare decimalPlaces.");
@@ -483,13 +485,13 @@ public sealed partial class JsonContentLoader
         _ => 1,
     };
 
-    private static void ValidateRandomAffixExpression(
+    private void ValidateRandomAffixExpression(
         ParsedExpression expression,
         IReadOnlyDictionary<string, ExpressionValueKind> variables,
         ExpressionValueKind expectedKind,
         string context)
     {
-        var diagnostics = new ExpressionAnalyzer().Analyze(
+        var diagnostics = _expressionAnalyzer.Analyze(
             expression.Root,
             RandomAffixExpressionFunctions,
             variables,
@@ -568,7 +570,7 @@ public sealed partial class JsonContentLoader
 
     private static void ValidateBattlePosition(
         GridPosition position,
-        ISet<GridPosition> occupiedPositions,
+        HashSet<GridPosition> occupiedPositions,
         string ownerName)
     {
         Ensure(position.X >= 0 && position.X < 11 && position.Y >= 0 && position.Y < 4,
@@ -1465,7 +1467,7 @@ public sealed partial class JsonContentLoader
     }
 
     private static void ValidateStorySteps(
-        IReadOnlyList<Step> steps,
+        IReadOnlyList<StoryStep> steps,
         InMemoryContentRepository repository,
         string ownerName)
     {
@@ -1553,20 +1555,20 @@ public sealed partial class JsonContentLoader
         InMemoryContentRepository repository,
         string ownerName)
     {
-        var (assetKind, argumentIndexes) = call.Root.Name switch
+        var arguments = call.Root.Arguments;
+        var (assetKind, start, end) = call.Root.Name switch
         {
-            "background" => (MediaAssetKind.Texture, Enumerable.Range(0, Math.Min(1, call.Root.Arguments.Count))),
-            "music" => (MediaAssetKind.Audio, Enumerable.Range(0, call.Root.Arguments.Count)),
-            "sound" or "effect" => (MediaAssetKind.Audio, Enumerable.Range(0, Math.Min(1, call.Root.Arguments.Count))),
-            "video" or "movie" => (MediaAssetKind.Video, Enumerable.Range(0, Math.Min(1, call.Root.Arguments.Count))),
-            "set_portrait" or "head" when call.Root.Arguments.Count > 1 =>
-                (MediaAssetKind.Texture, new[] { 1 }.AsEnumerable()),
-            _ => (MediaAssetKind.Texture, Enumerable.Empty<int>()),
+            "background" => (MediaAssetKind.Texture, 0, 1),
+            "music" => (MediaAssetKind.Audio, 0, arguments.Count),
+            "sound" or "effect" => (MediaAssetKind.Audio, 0, 1),
+            "video" or "movie" => (MediaAssetKind.Video, 0, 1),
+            "set_portrait" or "head" => (MediaAssetKind.Texture, 1, 2),
+            _ => (MediaAssetKind.Texture, 0, 0),
         };
 
-        foreach (var argumentIndex in argumentIndexes)
+        for (var argumentIndex = start; argumentIndex < end && argumentIndex < arguments.Count; argumentIndex++)
         {
-            if (!TryGetLiteralString(call.Root.Arguments[argumentIndex], out var reference))
+            if (!TryGetLiteralString(arguments[argumentIndex], out var reference))
             {
                 continue;
             }
@@ -1582,7 +1584,7 @@ public sealed partial class JsonContentLoader
     private static bool TryGetLiteralString(ExpressionSyntax expression, out string value)
     {
         value = string.Empty;
-        if (expression is not LiteralExpressionSyntax { Value.Kind: ExpressionValueKind.String } literal)
+        if (expression is not LiteralExpressionSyntax { Value.Kind: ExpressionValueKind.Text } literal)
         {
             return false;
         }
@@ -1709,7 +1711,7 @@ public sealed partial class JsonContentLoader
         if (action.Root.Arguments.Count != 1
             || action.Root.Arguments[0] is not LiteralExpressionSyntax
             {
-                Value.Kind: ExpressionValueKind.String,
+                Value.Kind: ExpressionValueKind.Text,
             } literal)
         {
             return false;

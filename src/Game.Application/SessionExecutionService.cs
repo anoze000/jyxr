@@ -6,7 +6,7 @@ namespace Game.Application;
 
 public sealed class SessionExecutionService(GameSession session)
 {
-    private SessionExecution? _current;
+    private ActiveExecution? _current;
     private SaveGame? _checkpoint;
 
     public StoryOutcome Outcome { get; private set; } = StoryOutcome.Completed;
@@ -32,8 +32,9 @@ public sealed class SessionExecutionService(GameSession session)
             PublishCheckpoint(checkpoint, $"before {reason}");
         }
 
-        _current = new SessionExecution(this, session.State, checkpoint, cancellationToken);
-        return _current;
+        var scope = new SessionExecution(this, session.State, checkpoint, cancellationToken);
+        _current = scope.Execution;
+        return scope;
     }
 
     public void End(StoryOutcome outcome)
@@ -77,7 +78,7 @@ public sealed class SessionExecutionService(GameSession session)
         previous?.Cancel();
     }
 
-    internal void Finish(SessionExecution execution, bool completed)
+    internal void Finish(ActiveExecution execution, bool completed)
     {
         if (!ReferenceEquals(_current, execution)) return;
         _current = null;
@@ -102,33 +103,42 @@ public sealed class SessionExecutionService(GameSession session)
     }
 }
 
+// The service tracks one checkpoint shared by all nested scopes. Only the
+// caller's outer scope owns the cancellation source; resetting just signals it.
+internal sealed class ActiveExecution(GameState state, SaveGame checkpoint, CancellationTokenSource cancellation)
+{
+    public GameState State { get; } = state;
+    public SaveGame Checkpoint { get; } = checkpoint;
+    public CancellationToken Token => cancellation.Token;
+    public bool Aborted { get; set; }
+
+    public void Cancel() => cancellation.Cancel();
+}
+
 public sealed class SessionExecution : IDisposable
 {
     private readonly SessionExecutionService _service;
-    private readonly SessionExecution? _owner;
+    private readonly bool _nested;
     private readonly CancellationTokenSource _cancellation;
     private bool _finished;
-    private bool _aborted;
 
     internal SessionExecution(SessionExecutionService service, GameState state, SaveGame checkpoint, CancellationToken token)
     {
         _service = service;
-        State = state;
-        Checkpoint = checkpoint;
         _cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
+        Execution = new ActiveExecution(state, checkpoint, _cancellation);
     }
 
-    internal SessionExecution(SessionExecutionService service, SessionExecution owner, CancellationToken token)
+    internal SessionExecution(SessionExecutionService service, ActiveExecution execution, CancellationToken token)
     {
         _service = service;
-        _owner = owner;
-        State = owner.State;
-        Checkpoint = owner.Checkpoint;
-        _cancellation = CancellationTokenSource.CreateLinkedTokenSource(owner.Token, token);
+        _nested = true;
+        Execution = execution;
+        _cancellation = CancellationTokenSource.CreateLinkedTokenSource(execution.Token, token);
     }
 
-    internal GameState State { get; }
-    internal SaveGame Checkpoint { get; }
+    internal ActiveExecution Execution { get; }
+    internal GameState State => Execution.State;
     public CancellationToken Token => _cancellation.Token;
     public StoryOutcome Outcome => _service.GetOutcome(State);
 
@@ -137,24 +147,26 @@ public sealed class SessionExecution : IDisposable
         var outcome = Outcome;
         if (!_finished)
         {
-            if (_aborted) throw new InvalidOperationException("子流程未完整执行，正在恢复检查点。");
+            if (!_nested && Execution.Aborted) throw new InvalidOperationException("子流程未完整执行，正在恢复检查点。");
             if (outcome != StoryOutcome.StateReplaced) Token.ThrowIfCancellationRequested();
             _finished = true;
-            if (_owner is null) _service.Finish(this, completed: true);
+            if (!_nested) _service.Finish(Execution, completed: true);
         }
         return outcome;
     }
 
-    internal void Cancel() => _cancellation.Cancel();
-
     public void Dispose()
     {
-        if (!_finished)
+        try
         {
+            if (_finished) return;
             _finished = true;
-            if (_owner is not null) _owner._aborted = true;
-            if (_owner is null) _service.Finish(this, completed: false);
+            if (_nested) Execution.Aborted = true;
+            else _service.Finish(Execution, completed: false);
         }
-        _cancellation.Dispose();
+        finally
+        {
+            _cancellation.Dispose();
+        }
     }
 }

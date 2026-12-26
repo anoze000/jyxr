@@ -38,6 +38,25 @@ public sealed class BattleFlowStateMachineTests
 	}
 
 	[Fact]
+	public async Task QueuedIntentContinuesAfterPreviousHandlerFails()
+	{
+		var origin = new BlockingState();
+		var machine = new BattleFlowStateMachine(new FakeContext());
+		await machine.StartAsync(origin);
+
+		var first = machine.DispatchAsync(new BattleUiIntent.Rest());
+		await origin.HandlerEntered.Task;
+		var queued = machine.DispatchAsync(new BattleUiIntent.EndAction());
+		Assert.False(queued.IsCompleted);
+
+		var failure = new InvalidOperationException("Rest failed.");
+		origin.ReleaseHandler.SetException(failure);
+		Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(() => first));
+		await queued.WaitAsync(TimeSpan.FromSeconds(5));
+		Assert.Equal(1, origin.HandledIntentCount);
+	}
+
+	[Fact]
 	public async Task GlobalIntentBypassesLongRunningSerializedIntent()
 	{
 		var context = new FakeContext();
@@ -318,6 +337,11 @@ public sealed class BattleFlowStateMachineTests
 
 		public override async Task HandleAsync(BattleFlowStateMachine machine, BattleUiIntent intent)
 		{
+			if (intent is not BattleUiIntent.Rest)
+			{
+				await base.HandleAsync(machine, intent);
+				return;
+			}
 			HandlerEntered.TrySetResult(true);
 			await ReleaseHandler.Task;
 		}
@@ -357,9 +381,8 @@ public sealed class BattleFlowStateMachineTests
 		public Task<bool> RollbackMoveAsync(BattleUnit actingUnit)
 		{
 			RollbackMoveCount++;
-			return Task.FromResult(State.CurrentAction?.HasMoved == true && Engine.RollbackMove(State, actingUnit.Id).Success);
+			return Task.FromResult(State.CurrentAction?.HasMoved == true && BattleEngine.RollbackMove(State, actingUnit.Id).Success);
 		}
-		public Task RollbackPlayerMoveForAutoBattleAsync() => Task.CompletedTask;
 		public SkillInstance? ResolveDefaultSkill(BattleUnit actingUnit) => actingUnit.Character.GetExternalSkills().SingleOrDefault();
 		public SkillInstance? ResolveSkill(BattleUnit actingUnit, string? skillId) => throw new NotSupportedException();
 		public Task<InventoryEntry?> ShowItemPanelAsync() => ItemSelection;

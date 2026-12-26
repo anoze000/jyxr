@@ -11,9 +11,9 @@ public partial class ChestPanel : JyPanel
 	[Export]
 	public PackedScene ItemBoxScene { get; set; } = null!;
 
-	private static readonly IReadOnlyList<ItemCategoryOption> Categories = ItemCatalogPresentation.Categories
+	private static readonly ItemCategoryOption[] Categories = ItemCatalogPresentation.Categories
 		.Where(category => category.ItemType != ItemType.QuestItem)
-		.ToList();
+		.ToArray();
 
 	private readonly Dictionary<string, Button> _buttonsByCategoryKey = [];
 	private ChestMode _mode = ChestMode.Deposit;
@@ -143,7 +143,7 @@ public partial class ChestPanel : JyPanel
 			return true;
 		}
 
-		return Game.ChestService.CanStore(entry.Definition) && chest.StoredItemCount < chest.Capacity;
+		return ChestService.CanStore(entry.Definition) && chest.StoredItemCount < chest.Capacity;
 	}
 
 	private ShopItemBox CreateItemBox()

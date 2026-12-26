@@ -433,7 +433,7 @@ public static class SkillDescriptionFormatter
     private static string FormatImpactTypeCn(SkillImpactType impactType) =>
         impactType switch
         {
-            SkillImpactType.Single => "点攻击",
+            SkillImpactType.SingleTarget => "点攻击",
             SkillImpactType.Plus => "十字攻击",
             SkillImpactType.Star => "米字攻击",
             SkillImpactType.Line => "直线攻击",

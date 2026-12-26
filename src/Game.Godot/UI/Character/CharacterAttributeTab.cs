@@ -1,3 +1,4 @@
+using System.Globalization;
 using Game.Core.Model;
 using Game.Core.Model.Character;
 using Godot;
@@ -74,7 +75,7 @@ public partial class CharacterAttributeTab : Control
 	{
 		ArgumentNullException.ThrowIfNull(character);
 		_characterId = character.Id;
-		_pointLabel.Text = character.UnspentStatPoints.ToString();
+		_pointLabel.Text = character.UnspentStatPoints.ToString(CultureInfo.InvariantCulture);
 		_addPointButton.Disabled = IsReadOnly || character.UnspentStatPoints <= 0;
 
 		if (IsReadOnly || character.UnspentStatPoints <= 0)

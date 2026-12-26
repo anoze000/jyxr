@@ -57,7 +57,7 @@ internal static class AffixProjectionCombiner
             projections.Max(static value => value.LegendChanceBonus));
     }
 
-    private static IReadOnlyDictionary<TKey, ModifierBucket> CombineBuckets<TKey>(
+    private static Dictionary<TKey, ModifierBucket> CombineBuckets<TKey>(
         IEnumerable<IReadOnlyDictionary<TKey, ModifierBucket>> sources) where TKey : notnull
     {
         var result = new Dictionary<TKey, ModifierBucket>();

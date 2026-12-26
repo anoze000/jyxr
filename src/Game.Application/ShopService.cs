@@ -7,7 +7,7 @@ public sealed class ShopService
 {
     private const decimal SellPriceRatio = 0.5m;
     private readonly GameSession _session;
-    private ShopVisit? _currentVisit;
+    private List<InventoryEntry>? _activeBuyback;
 
     public ShopService(GameSession session)
     {
@@ -17,12 +17,14 @@ public sealed class ShopService
 
     private GameState State => _session.State;
 
-    // A visit owns only this panel's sales. Reading the catalog never resets it.
+    // Each visit owns a distinct ledger, even when revisiting the same shop.
+    // Keep the ledger as its identity; the panel owns the disposable visit.
     public ShopVisit BeginVisit(string shopId)
     {
         var shop = _session.ContentRepository.GetShop(shopId);
-        _currentVisit?.Dispose();
-        return _currentVisit = new ShopVisit(this, shop);
+        _activeBuyback?.Clear();
+        _activeBuyback = [];
+        return new ShopVisit(this, shop, _activeBuyback);
     }
 
     public ShopView Open(string shopId)
@@ -166,13 +168,13 @@ public sealed class ShopService
         return ShopTransactionResult.Succeeded(FormatTransactionMessage("卖出", entry.Definition.Name, quantity));
     }
 
-    public int GetSellPrice(ItemDefinition item)
+    public static int GetSellPrice(ItemDefinition item)
     {
         ArgumentNullException.ThrowIfNull(item);
         return item.Price <= 0 ? 0 : Math.Max(1, (int)Math.Floor(item.Price * SellPriceRatio));
     }
 
-    public bool CanSell(ItemDefinition item)
+    public static bool CanSell(ItemDefinition item)
     {
         ArgumentNullException.ThrowIfNull(item);
         return item.Price > 0;
@@ -288,23 +290,24 @@ public sealed class ShopService
     {
         private readonly ShopService _service;
         private readonly ShopState _stock;
-        private readonly List<InventoryEntry> _buyback = [];
+        private readonly List<InventoryEntry> _buyback;
 
-        internal ShopVisit(ShopService service, ShopDefinition shop)
+        internal ShopVisit(ShopService service, ShopDefinition shop, List<InventoryEntry> buyback)
         {
             _service = service;
             _stock = service.State.Shop;
+            _buyback = buyback;
             Definition = shop;
         }
 
         public ShopDefinition Definition { get; }
-        public bool IsOpen => ReferenceEquals(_service._currentVisit, this) && ReferenceEquals(_service.State.Shop, _stock);
+        public bool IsOpen => ReferenceEquals(_service._activeBuyback, _buyback) && ReferenceEquals(_service.State.Shop, _stock);
         public IReadOnlyList<InventoryEntry> BuybackEntries => IsOpen ? _buyback.AsReadOnly() : [];
 
         public void Dispose()
         {
             _buyback.Clear();
-            if (ReferenceEquals(_service._currentVisit, this)) _service._currentVisit = null;
+            if (ReferenceEquals(_service._activeBuyback, _buyback)) _service._activeBuyback = null;
         }
 
         public ShopTransactionResult Buy(string productId, ShopCurrencyKind currency) =>
@@ -323,7 +326,7 @@ public sealed class ShopService
                 return ShopTransactionResult.Failed("该物品已无法回购。");
 
             var state = _service.State;
-            var price = (long)_service.GetSellPrice(entry.Definition) * quantity;
+            var price = (long)GetSellPrice(entry.Definition) * quantity;
             if (price > state.Currency.Silver) return ShopTransactionResult.Failed("银两不足。");
 
             if (entry is EquipmentInstanceInventoryEntry equipment)

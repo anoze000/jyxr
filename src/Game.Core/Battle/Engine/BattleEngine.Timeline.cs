@@ -12,11 +12,11 @@ public sealed partial class BattleEngine
 
         if (TryGetBeginActionFailure(state, unitId) is { } failure)
         {
-            return BattleCommandResult<BattleActionContext?>.Failed(failure, command.Messages);
+            return BattleCommandResult.Failed<BattleActionContext?>(failure, command.Messages);
         }
 
         var context = BeginActionCore(state, unitId);
-        return BattleCommandResult<BattleActionContext?>.Succeeded(context, command.Messages);
+        return BattleCommandResult.Succeeded(context, command.Messages);
     }
 
     private static BattleCommandFailureReason? TryGetBeginActionFailure(BattleState state, string unitId)
@@ -76,7 +76,7 @@ public sealed partial class BattleEngine
 
         if (state.CurrentAction is not null)
         {
-            return BattleCommandResult<BattleUnit>.Failed(
+            return BattleCommandResult.Failed<BattleUnit>(
                 BattleCommandFailureReason.UnitAlreadyActing, command.Messages);
         }
 
@@ -87,7 +87,7 @@ public sealed partial class BattleEngine
             {
                 if (BeginActionCore(state, ready.Id) is not null)
                 {
-                    return BattleCommandResult<BattleUnit>.Succeeded(ready, command.Messages);
+                    return BattleCommandResult.Succeeded(ready, command.Messages);
                 }
 
                 continue;
@@ -97,7 +97,7 @@ public sealed partial class BattleEngine
             AdvanceTimelineTick(state);
         }
 
-        return BattleCommandResult<BattleUnit>.Failed(
+        return BattleCommandResult.Failed<BattleUnit>(
             BattleCommandFailureReason.TimelineAdvanceLimitReached, command.Messages);
     }
 

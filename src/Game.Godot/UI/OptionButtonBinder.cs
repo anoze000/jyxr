@@ -1,3 +1,4 @@
+using System.Globalization;
 using Godot;
 
 namespace Game.Godot.UI;
@@ -17,7 +18,7 @@ public static class OptionButtonBinder
 		{
 			var index = optionButton.ItemCount;
 			optionButton.AddItem(label);
-			optionButton.SetItemMetadata(index, Convert.ToInt32(value));
+			optionButton.SetItemMetadata(index, Convert.ToInt32(value, CultureInfo.InvariantCulture));
 		}
 	}
 
@@ -43,7 +44,7 @@ public static class OptionButtonBinder
 	{
 		ArgumentNullException.ThrowIfNull(optionButton);
 
-		var expected = Convert.ToInt32(value);
+		var expected = Convert.ToInt32(value, CultureInfo.InvariantCulture);
 		for (var index = 0; index < optionButton.ItemCount; index++)
 		{
 			var metadata = optionButton.GetItemMetadata(index);

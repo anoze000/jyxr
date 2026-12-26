@@ -2,7 +2,7 @@ namespace Game.Content.Loading;
 
 public sealed class ExternalMediaCatalog
 {
-    private readonly IReadOnlyList<IReadOnlyDictionary<string, string>> _layers;
+    private readonly List<Dictionary<string, string>> _layers = [];
 
     public ExternalMediaCatalog(IEnumerable<string> modDirectoriesInLoadOrder)
     {
@@ -11,7 +11,6 @@ public sealed class ExternalMediaCatalog
             (Name: "art", Extensions: MediaReferenceResolver.RasterTextureExtensions),
             (Name: "audio", Extensions: MediaReferenceResolver.AudioExtensions),
         };
-        var layers = new List<IReadOnlyDictionary<string, string>>();
         foreach (var modDirectory in modDirectoriesInLoadOrder)
         {
             var files = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -39,10 +38,8 @@ public sealed class ExternalMediaCatalog
                 }
             }
 
-            layers.Add(files);
+            _layers.Add(files);
         }
-
-        _layers = layers;
     }
 
     public string? Resolve(IReadOnlyList<string> candidateAssetPaths)

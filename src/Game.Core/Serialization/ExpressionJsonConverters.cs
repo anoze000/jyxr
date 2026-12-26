@@ -5,7 +5,7 @@ namespace Game.Core.Serialization;
 
 public sealed class ParsedExpressionJsonConverter : JsonConverter<ParsedExpression>
 {
-    private static readonly ExpressionParser Parser = new();
+    private static readonly ExpressionParser Parser = new("content expression");
 
     public override ParsedExpression Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
@@ -16,7 +16,7 @@ public sealed class ParsedExpressionJsonConverter : JsonConverter<ParsedExpressi
 
         try
         {
-            return Parser.ParseExpression(reader.GetString() ?? string.Empty, "content expression");
+            return Parser.ParseExpression(reader.GetString() ?? string.Empty);
         }
         catch (ExpressionException exception)
         {
@@ -30,7 +30,7 @@ public sealed class ParsedExpressionJsonConverter : JsonConverter<ParsedExpressi
 
 public sealed class ParsedCallJsonConverter : JsonConverter<ParsedCall>
 {
-    private static readonly ExpressionParser Parser = new();
+    private static readonly ExpressionParser Parser = new("content call");
 
     public override ParsedCall Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
@@ -41,7 +41,7 @@ public sealed class ParsedCallJsonConverter : JsonConverter<ParsedCall>
 
         try
         {
-            return Parser.ParseCall(reader.GetString() ?? string.Empty, "content call");
+            return Parser.ParseCall(reader.GetString() ?? string.Empty);
         }
         catch (ExpressionException exception)
         {

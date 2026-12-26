@@ -35,10 +35,10 @@ internal sealed class RandomStrengthenContextBuffBattleEffectHandler
             return;
         }
 
-        var levelDelta = context.Random.Next(
+        var levelDelta = context.Random.NextInt(
             parameters.MinimumLevelDelta,
             checked(parameters.MaximumLevelDelta + 1));
-        var turnDelta = context.Random.Next(
+        var turnDelta = context.Random.NextInt(
             parameters.MinimumTurnDelta,
             checked(parameters.MaximumTurnDelta + 1));
         context.AppliedBuff.Strengthen(levelDelta, turnDelta);

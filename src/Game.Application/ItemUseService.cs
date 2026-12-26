@@ -587,7 +587,7 @@ public sealed class ItemUseService
         }
         if (requiredTalentPoints > 0)
         {
-            var spentPoints = _session.CharacterService.GetSpentTalentPoints(target);
+            var spentPoints = CharacterService.GetSpentTalentPoints(target);
             var capacity = _session.CharacterService.GetTalentPointCapacity(target);
             if (spentPoints + requiredTalentPoints > capacity)
             {

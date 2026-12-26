@@ -1,4 +1,4 @@
-using System.Text;
+using System.Globalization;
 using Game.Application.Formatters;
 using Game.Core.Model;
 using Game.Core.Model.Character;
@@ -64,15 +64,10 @@ public partial class CharacterSummaryPanel : Control
 	private static string BuildStatsText(CharacterInstance character)
 	{
 		var combatStats = CharacterCombatStatFormatter.Calculate(character);
-		var builder = new StringBuilder();
-		builder.Append($"攻击 {combatStats.Attack}");
-		builder.Append("  ");
-		builder.Append($"防御 {combatStats.Defence}");
-		builder.Append("  ");
-		builder.Append($"轻功 {ToDisplayStat(character.GetStat(StatType.Speed))}");
-		builder.Append("  ");
-		builder.Append($"移动 {ToDisplayStat(character.GetStat(StatType.Movement))}");
-		return builder.ToString();
+		var speed = ToDisplayStat(character.GetStat(StatType.Speed));
+		var movement = ToDisplayStat(character.GetStat(StatType.Movement));
+		return string.Create(CultureInfo.InvariantCulture,
+			$"攻击 {combatStats.Attack}  防御 {combatStats.Defence}  轻功 {speed}  移动 {movement}");
 	}
 
 	private static string BuildEquipmentText(CharacterInstance character)

@@ -33,7 +33,7 @@ internal sealed class ShiftingStarsReflectionBattleEffectHandler
         var source = context.Source;
         if (!context.DamageSpec.Allows(BattleDamageResponse.Reflect) ||
             source is null || context.DamageAmount <= 0 ||
-            !context.State.AreEnemies(context.Unit, source))
+            !BattleState.AreEnemies(context.Unit, source))
         {
             return;
         }

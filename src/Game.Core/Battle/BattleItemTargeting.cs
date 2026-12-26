@@ -14,7 +14,7 @@ public static class BattleItemTargeting
             return new(BattleCommandFailureReason.InvalidItemTarget);
         if (source != target)
         {
-            if (state.AreEnemies(source, target))
+            if (BattleState.AreEnemies(source, target))
                 return new(BattleCommandFailureReason.ItemCannotTargetEnemy);
             if (!source.HasTrait(TraitId.CanUseItemOnAlly))
                 return new(BattleCommandFailureReason.ItemCannotTargetAlly);

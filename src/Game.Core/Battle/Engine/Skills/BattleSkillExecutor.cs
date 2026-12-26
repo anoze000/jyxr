@@ -12,7 +12,7 @@ internal sealed class BattleSkillExecutor(
         IReadOnlyList<BattleUnit> targets,
         BattleSkillExecutionPlan plan)
     {
-        var result = new BattleSkillExecutionResult(state, source);
+        var result = new BattleSkillExecutionResult(source);
         foreach (var step in plan.Steps)
         {
             using var stepScope = state.EnterEffect($"skill-step:{plan.Skill.Id}:{step.GetType().Name}");
@@ -61,7 +61,7 @@ internal sealed class BattleSkillExecutor(
 }
 
 // Track attempted recipients, even if the hit misses or a status is resisted.
-internal sealed class BattleSkillExecutionResult(BattleState state, BattleUnit source)
+internal sealed class BattleSkillExecutionResult(BattleUnit source)
 {
     private readonly List<string> _targetIds = [];
     public IReadOnlyList<string> TargetIds => _targetIds;
@@ -75,7 +75,7 @@ internal sealed class BattleSkillExecutionResult(BattleState state, BattleUnit s
 
     public void RecordTarget(BattleUnit target)
     {
-        TargetedEnemy |= state.AreEnemies(source, target);
+        TargetedEnemy |= BattleState.AreEnemies(source, target);
         if (!_targetIds.Contains(target.Id))
             _targetIds.Add(target.Id);
     }

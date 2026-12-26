@@ -9,7 +9,7 @@ public static class ItemDescriptionFormatter
 {
     private const string NormalLinePrefix = "◇";
     private const string ExtraLinePrefix = "◆";
-    private const string ContinuationIndent = "　";
+    private const char ContinuationIndent = '　';
 
     public static string FormatBbCodeCn(ItemDefinition item, IContentRepository contentRepository)
     {

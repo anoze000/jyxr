@@ -36,7 +36,7 @@ public sealed record StoryVariableRecord(
     {
         ExpressionValueKind.Boolean => ExpressionValue.FromBoolean(Boolean),
         ExpressionValueKind.Number => ExpressionValue.FromNumber(Number),
-        ExpressionValueKind.String => ExpressionValue.FromString(Text ?? string.Empty),
+        ExpressionValueKind.Text => ExpressionValue.FromString(Text ?? string.Empty),
         ExpressionValueKind.List => ExpressionValue.FromList((List ?? []).Select(static item => item.ToExpressionValue()).ToList()),
         _ => throw new InvalidOperationException($"Unsupported story variable kind '{Kind}'."),
     };

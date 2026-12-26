@@ -30,7 +30,7 @@ internal static class ContentTypeCatalog
 {
     public static IReadOnlyList<ContentTypeSpec> All { get; } = Create();
 
-    private static IReadOnlyList<ContentTypeSpec> Create()
+    private static ContentTypeSpec[] Create()
     {
         ContentTypeSpec[] specs =
         [

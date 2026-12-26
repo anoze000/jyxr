@@ -1,3 +1,4 @@
+using System.Globalization;
 using Game.Application;
 using Game.Core.Definitions;
 using Game.Core.Model;
@@ -146,7 +147,7 @@ public partial class ShopItemBox : TextureButton
 			_priceLabel.Text = FormatProductPrice(_product);
 			_limitLabel.Text = _product.RemainingClaims is null
 				? "∞"
-				: _product.RemainingClaims.Value.ToString();
+				: _product.RemainingClaims.Value.ToString(CultureInfo.InvariantCulture);
 			return;
 		}
 

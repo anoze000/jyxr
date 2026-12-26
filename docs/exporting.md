@@ -10,6 +10,8 @@
 ./tools/ExportGame.ps1 -Target Shared
 ```
 
+Windows x64 的 `ExportRelease` 由[宿主项目](../src/Game.Godot/engine-free-rpg.csproj) 的 `RuntimeFrameworkVersion` 固定内置 .NET 运行时为 **10.0.16**。首次发布需能从 NuGet 或缓存取得对应的 win-x64 运行时包。升级补丁时改此处并重新导出，核对 EXE 内 `engine-free-rpg.runtimeconfig.json` 的 `includedFrameworks` 和 `engine-free-rpg.deps.json` 的运行时包版本。安装新的共享运行时不会更新已交付的 EXE。
+
 本体使用 `ExportRelease`，保留 csproj 中的 trimming 配置和 `project.godot` 中的版本号。Android 构建目录固定在 `export/android-build`，APK 输出到 `export/android/金庸群侠传XR.apk`。测试签名密钥保存在 `export/android/jyxr-test.keystore` 并复用，仅用于测试；无法覆盖不同签名的安装版本。正式签名不传 `-TestSigning`，在当前进程环境配置 `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`、`GODOT_ANDROID_KEYSTORE_RELEASE_USER`、`GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD`。
 
 首次使用时，将 `tools/ExportGame.example.psd1` 复制为 `tools/ExportGame.local.psd1`，填写本机 Windows 和 Android 模板的绝对路径。本地配置已被 Git 忽略；不要将本机路径写入示例文件或导出预设。`Godot` 可填写 PATH 中的命令名或可执行文件绝对路径，默认命令为 `Godot_v4.7.2-stable_mono_win64.exe`。命令行的 `-Godot`、`-WindowsTemplate`、`-AndroidTemplate` 优先于本地配置；未指定目标平台模板时脚本会明确报错。

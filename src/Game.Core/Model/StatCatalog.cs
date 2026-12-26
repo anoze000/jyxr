@@ -38,10 +38,10 @@ public static class StatCatalog
         new(StatType.Movement, "移动力"),
     ];
 
-    private static readonly IReadOnlyDictionary<StatType, StatDefinition> DefinitionsByType =
+    private static readonly Dictionary<StatType, StatDefinition> DefinitionsByType =
         Definitions.ToDictionary(definition => definition.StatType);
 
-    private static readonly IReadOnlyDictionary<string, StatType> Aliases =
+    private static readonly Dictionary<string, StatType> Aliases =
         BuildAliases();
 
     public static IReadOnlyList<StatType> TenDimensionStats { get; } =
@@ -97,7 +97,7 @@ public static class StatCatalog
         return false;
     }
 
-    private static IReadOnlyDictionary<string, StatType> BuildAliases()
+    private static Dictionary<string, StatType> BuildAliases()
     {
         var aliases = new Dictionary<string, StatType>(StringComparer.OrdinalIgnoreCase);
         foreach (var definition in Definitions)

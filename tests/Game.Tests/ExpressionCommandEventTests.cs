@@ -223,11 +223,11 @@ public sealed class ExpressionCommandEventTests
             await session.StoryService.CommandDispatcher.ExecuteCommandAsync("remove_item", [ExpressionValue.FromString("pill"), ExpressionValue.FromNumber(-1)]));
         var parser = new ExpressionParser();
         await session.StoryService.CommandDispatcher.ExecuteCallAsync(parser.ParseCall("change_item('pill', 0)"));
-        Assert.Equal(new[] { "音效.装备" }, host.Effects);
+        Assert.Equal("音效.装备", Assert.Single(host.Effects));
         await session.StoryService.CommandDispatcher.ExecuteCallAsync(parser.ParseCall("cost_item('pill')"));
         await session.StoryService.CommandDispatcher.ExecuteCallAsync(parser.ParseCall("item_random(['pill'])"));
-        Assert.Equal(new[] { 3, 1 }, acquiredItems.Select(itemEvent => itemEvent.Quantity));
-        Assert.Equal(new[] { "音效.装备", "音效.装备" }, host.Effects);
+        Assert.Equal([3, 1], acquiredItems.Select(itemEvent => itemEvent.Quantity));
+        Assert.Equal(["音效.装备", "音效.装备"], host.Effects);
     }
 
     [Fact]
@@ -430,7 +430,7 @@ public sealed class ExpressionCommandEventTests
 
         public double NextDouble() => 0d;
 
-        public int Next(int minInclusive, int maxExclusive)
+        public int NextInt(int minInclusive, int maxExclusive)
         {
             LastRange = (minInclusive, maxExclusive);
             return selectedIndex;

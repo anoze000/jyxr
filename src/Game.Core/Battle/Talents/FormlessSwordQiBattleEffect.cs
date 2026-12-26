@@ -44,7 +44,7 @@ internal sealed class FormlessSwordQiBattleEffectHandler
             target is null ||
             context.Skill is null ||
             !string.Equals(context.Unit.Id, source.Id, StringComparison.Ordinal) ||
-            !context.State.AreEnemies(source, target) ||
+            !BattleState.AreEnemies(source, target) ||
             !string.Equals(context.Skill.SourceSkillId, parameters.SourceSkill.Id, StringComparison.Ordinal))
         {
             return;

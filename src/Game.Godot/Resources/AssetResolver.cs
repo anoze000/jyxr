@@ -137,7 +137,7 @@ public static class AssetResolver
 		Performance.AddCustomMonitor("assets/texture_cache/evictions", Callable.From(() => _textureCache.Evictions));
 	}
 
-	private static Texture2D? LoadExternalTexture(string path)
+	private static ImageTexture? LoadExternalTexture(string path)
 	{
 		using var image = new Image();
 		var error = image.Load(path);

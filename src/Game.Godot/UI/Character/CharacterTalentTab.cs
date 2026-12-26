@@ -1,3 +1,4 @@
+using Game.Application;
 using Game.Core.Definitions;
 using Game.Core.Model;
 using Game.Core.Model.Character;
@@ -23,7 +24,7 @@ public partial class CharacterTalentTab : Control
 	{
 		ArgumentNullException.ThrowIfNull(character);
 
-		var spentPoints = Game.CharacterService.GetSpentTalentPoints(character);
+		var spentPoints = CharacterService.GetSpentTalentPoints(character);
 		var wuxuePoints = Game.CharacterService.GetTalentPointCapacity(character);
 		var unlockedIds = new HashSet<string>(
 			character.UnlockedTalents.Select(static talent => talent.Id),

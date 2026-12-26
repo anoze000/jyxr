@@ -1,3 +1,4 @@
+using System.Globalization;
 using Game.Core.Battle;
 using Game.Core.Model.Skills;
 using Game.Godot.Audio;
@@ -221,7 +222,7 @@ internal sealed class BattleEventPresenter(
         var value = string.IsNullOrWhiteSpace(detail)
             ? null
             : detail[(detail.LastIndexOf(':') + 1)..];
-        return int.TryParse(value, out amount);
+        return int.TryParse(value, CultureInfo.InvariantCulture, out amount);
     }
 
     private static BattleFloatTextStyle ResolveBuffStyle(string? id) =>

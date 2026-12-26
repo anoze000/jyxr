@@ -29,6 +29,16 @@ public sealed record ExpressionCallDescriptor(
     ExpressionTypeDescriptor ReturnType)
 {
     public ExpressionValueKind? ReturnKind => ReturnType.Kind;
+
+    internal bool AcceptsArgumentCount(int count)
+    {
+        if (count > Parameters.Count)
+        {
+            return Parameters.Count > 0 && Parameters[^1].IsVariadic;
+        }
+
+        return count >= Parameters.Count(static parameter => !parameter.IsOptional && !parameter.IsVariadic);
+    }
 }
 
 public interface IExpressionCallCatalog
@@ -243,7 +253,7 @@ public sealed class AsyncExpressionCallRegistryBuilder<TResult>
             var entry = new AsyncExpressionCallRegistry<TResult>.Entry(
                 descriptor,
                 (arguments, cancellationToken) => ExpressionClrBinder.InvokeAsyncCall(
-                    method.Target, method.Method, descriptor, arguments, cancellationToken, _defaultResult));
+                    method.Target, method.Method, descriptor, arguments, _defaultResult, cancellationToken));
             RegistryLookup.AddEntry(_entries, descriptor, entry, "Async call");
         }
 
@@ -437,7 +447,7 @@ internal static class ExpressionClrTypes
         if (clrType == typeof(ExpressionValue)) return ExpressionTypeDescriptor.Any;
         if (clrType == typeof(bool)) return new(ExpressionValueKind.Boolean);
         if (clrType == typeof(int) || clrType == typeof(double)) return new(ExpressionValueKind.Number);
-        if (clrType == typeof(string)) return new(ExpressionValueKind.String);
+        if (clrType == typeof(string)) return new(ExpressionValueKind.Text);
         if (list && TryGetListElementType(clrType, out var elementType))
         {
             var element = Describe(elementType, list: false);
@@ -563,8 +573,8 @@ internal static class ExpressionClrBinder
         MethodInfo method,
         ExpressionCallDescriptor descriptor,
         IReadOnlyList<ExpressionValue> arguments,
-        CancellationToken cancellationToken,
-        TResult defaultResult)
+        TResult defaultResult,
+        CancellationToken cancellationToken)
     {
         var result = InvokeRaw(target, method, descriptor, arguments, cancellationToken);
         switch (result)
@@ -613,9 +623,7 @@ internal static class ExpressionClrBinder
         IReadOnlyList<ExpressionValue> arguments,
         CancellationToken cancellationToken)
     {
-        var required = descriptor.Parameters.Count(parameter => !parameter.IsOptional && !parameter.IsVariadic);
-        var variadic = descriptor.Parameters.LastOrDefault()?.IsVariadic == true;
-        if (arguments.Count < required || !variadic && arguments.Count > descriptor.Parameters.Count)
+        if (!descriptor.AcceptsArgumentCount(arguments.Count))
         {
             throw new ExpressionBindingException($"Call '{descriptor.Name}' received {arguments.Count} arguments; its signature does not allow that count.");
         }

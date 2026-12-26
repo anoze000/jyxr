@@ -9,7 +9,6 @@ namespace Game.Godot.UI.Battle;
 
 internal sealed class BattleBoardController(
     BattleBoardView board,
-    BattlePresenter presenter,
     int playerTeam,
     Func<BattleState?> stateProvider,
     Func<IReadOnlyDictionary<GridPosition, int>> reachablePositionsProvider)
@@ -38,7 +37,7 @@ internal sealed class BattleBoardController(
         var state = stateProvider();
         if (state is null) return;
         var highlights = ResolveHighlights(state, interaction);
-        var cells = presenter.CreateCells(state, board.PresentedUnitPositions)
+        var cells = BattlePresenter.CreateCells(state, playerTeam, board.PresentedUnitPositions)
             .Select(cell => new BattleBoardCellVisual(
                 cell.Position,
                 cell.Label,
@@ -110,7 +109,7 @@ internal sealed class BattleBoardController(
         return new Highlights(skill: targets, possible: possible, actual: actual);
     }
 
-    private static IReadOnlySet<GridPosition> ResolveItemTargets(BattleState state, BattleUnit unit) =>
+    private static HashSet<GridPosition> ResolveItemTargets(BattleState state, BattleUnit unit) =>
         state.Units.Where(candidate => BattleItemTargeting.Check(state, unit, candidate) is null)
             .Select(static candidate => candidate.Position).ToHashSet();
 

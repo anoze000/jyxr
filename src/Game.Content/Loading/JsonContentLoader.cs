@@ -34,7 +34,7 @@ public sealed partial class JsonContentLoader
         => LoadModContent(inputs).Repository;
 
     public LoadedModContent LoadModContent(IReadOnlyList<ModContentInput> inputs) =>
-        ModContentLoader.Load(inputs);
+        ModContentLoader.Load(inputs, this);
 
     public InMemoryContentRepository LoadFromPackage(
         ContentPackage package,

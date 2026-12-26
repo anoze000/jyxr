@@ -38,6 +38,13 @@ public sealed class EquipmentRandomAffixContentTests
     }
 
     [Fact]
+    public void RangeModesPreserveModJsonNames()
+    {
+        Assert.Equal("\"integer\"", JsonSerializer.Serialize(EquipmentRandomAffixRangeMode.WholeNumber, GameJson.Default));
+        Assert.Equal("\"decimal\"", JsonSerializer.Serialize(EquipmentRandomAffixRangeMode.Fractional, GameJson.Default));
+    }
+
+    [Fact]
     public void JsonDefinition_RejectsLegacyLevelFieldsAndNumericRangeEndpoints()
     {
         const string legacyTable =

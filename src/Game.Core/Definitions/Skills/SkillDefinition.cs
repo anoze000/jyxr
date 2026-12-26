@@ -7,7 +7,7 @@ namespace Game.Core.Definitions.Skills;
 public enum SkillImpactType
 {
     [JsonStringEnumMemberName("single")]
-    Single,
+    SingleTarget,
     [JsonStringEnumMemberName("plus")]
     Plus,
     [JsonStringEnumMemberName("star")]
@@ -57,7 +57,7 @@ public static class SkillTargetingDefaults
         SkillImpactType.Square or
         SkillImpactType.Ring or
         SkillImpactType.X => true,
-        SkillImpactType.Single or
+        SkillImpactType.SingleTarget or
         SkillImpactType.Line or
         SkillImpactType.Fan or
         SkillImpactType.Cleave => false,

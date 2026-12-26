@@ -9,7 +9,7 @@ namespace Game.Godot.Story;
 public sealed partial class GodotStoryRuntimeHost
 {
 	[DebugCommand("run_story")]
-	private ValueTask ExecuteDebugStoryAsync(string storyId)
+	private static ValueTask ExecuteDebugStoryAsync(string storyId)
 	{
 		Game.ContentRepository.GetStorySegment(storyId);
 		Callable.From(() =>
@@ -49,7 +49,7 @@ public sealed partial class GodotStoryRuntimeHost
 	}
 
 	[DebugCommand("run_battle")]
-	private async ValueTask ExecuteDebugBattleAsync(
+	private static async ValueTask ExecuteDebugBattleAsync(
 		string battleId,
 		CancellationToken cancellationToken)
 	{

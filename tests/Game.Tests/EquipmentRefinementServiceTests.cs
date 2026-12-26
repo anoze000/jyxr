@@ -139,7 +139,7 @@ public sealed class EquipmentRefinementServiceTests
         Assert.Equal(4, EquipmentAffixGroups.Count(equipment.ExtraAffixes));
         Assert.Equal(5, equipment.ExtraAffixes.Count);
         Assert.Equal(original, equipment.ExtraAffixes.Take(3));
-        Assert.DoesNotContain(host.Choices[2].Options, option => option.Text.StartsWith("增加"));
+        Assert.DoesNotContain(host.Choices[2].Options, option => option.Text.StartsWith("增加", StringComparison.Ordinal));
         Assert.Equal("退出洗练", host.Choices[2].Options[4].Text);
         Assert.Equal(9, session.Profile.Yuanbao);
     }
@@ -156,7 +156,7 @@ public sealed class EquipmentRefinementServiceTests
         await session.EquipmentRefinementService.RunAsync(host);
 
         Assert.Equal(4, EquipmentAffixGroups.Count(equipment.ExtraAffixes));
-        Assert.DoesNotContain(host.Choices[0].Options, option => option.Text.StartsWith("增加"));
+        Assert.DoesNotContain(host.Choices[0].Options, option => option.Text.StartsWith("增加", StringComparison.Ordinal));
         Assert.Equal(9, session.Profile.Yuanbao);
         Assert.Equal(1, host.Effects);
     }
@@ -177,7 +177,7 @@ public sealed class EquipmentRefinementServiceTests
         await session.EquipmentRefinementService.RunAsync(host);
 
         Assert.Equal(count + 1, Assert.Single(host.Choices).Options.Count);
-        Assert.DoesNotContain(host.Choices[0].Options, option => option.Text.StartsWith("增加"));
+        Assert.DoesNotContain(host.Choices[0].Options, option => option.Text.StartsWith("增加", StringComparison.Ordinal));
         Assert.Equal(affixes, equipment.ExtraAffixes);
         Assert.Equal(10, session.Profile.Yuanbao);
     }

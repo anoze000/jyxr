@@ -13,7 +13,7 @@ internal sealed class BattleFlowContext : IBattleFlowContext
 	private const double RestPresentationDelaySeconds = 0.2d;
 	private readonly BattleScreen _screen;
 	private readonly GameRoot.StateOwner _owner = GameRoot.CaptureOwner();
-	private readonly IBattleAgent _battleAgent;
+	private readonly BasicEnemyBattleAgent _battleAgent;
 	private bool _autoBattleEnabled;
 	private bool _surrenderRequested;
 
@@ -93,7 +93,7 @@ internal sealed class BattleFlowContext : IBattleFlowContext
 		var actingUnit = ActingUnit;
 		return actingUnit is null
 			? new Dictionary<GridPosition, int>()
-			: Engine.GetReachablePositions(State, actingUnit.Id);
+			: BattleEngine.GetReachablePositions(State, actingUnit.Id);
 	}
 
 	public BattleUnit AdvanceTimelineToNextAction()
@@ -153,7 +153,7 @@ internal sealed class BattleFlowContext : IBattleFlowContext
 	}
 
 	public void ShowCommandFailure(BattleCommandFailure failure) =>
-		_screen.PresentCommandResult(BattleCommandResult<BattleActionResult>.Failed(
+		_screen.PresentCommandResult(BattleCommandResult.Failed<BattleActionResult>(
 			failure.Reason, remainingTurns: failure.RemainingTurns));
 
 	public bool ExecuteItem(BattleUnit actingUnit, InventoryEntry item, string targetUnitId)
@@ -210,7 +210,7 @@ internal sealed class BattleFlowContext : IBattleFlowContext
 			return false;
 		}
 
-		var result = Engine.RollbackMove(State, actingUnit.Id);
+		var result = BattleEngine.RollbackMove(State, actingUnit.Id);
 		_screen.PresentCommandResult(result);
 		if (!result.Success)
 		{
@@ -239,7 +239,7 @@ internal sealed class BattleFlowContext : IBattleFlowContext
 	}
 
 	public IReadOnlyList<BattleSkillOptionView> CreateSkillOptions(BattleUnit actingUnit) =>
-		_screen.Presenter.CreateSkillList(State, Engine, actingUnit);
+		BattlePresenter.CreateSkillList(State, Engine, actingUnit);
 
 	public SkillInstance? ResolveSkill(BattleUnit actingUnit, string? skillId)
 	{

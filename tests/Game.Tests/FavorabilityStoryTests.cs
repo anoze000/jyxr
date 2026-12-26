@@ -83,21 +83,6 @@ public sealed class FavorabilityStoryTests
         public ValueTask DialogueAsync(DialogueContext dialogue, CancellationToken cancellationToken) =>
             ValueTask.FromException(new InvalidOperationException("Dialogue should not be invoked."));
 
-        public ValueTask<ExpressionValue> GetVariableAsync(string name, CancellationToken cancellationToken) =>
-            ValueTask.FromException<ExpressionValue>(new InvalidOperationException("Variable fallback should not be invoked."));
-
-        public ValueTask<bool> EvaluatePredicateAsync(
-            string name,
-            IReadOnlyList<ExpressionValue> args,
-            CancellationToken cancellationToken) =>
-            ValueTask.FromException<bool>(new InvalidOperationException("Predicate fallback should not be invoked."));
-
-        public ValueTask<StoryCommandResult> ExecuteCommandAsync(
-            string name,
-            IReadOnlyList<ExpressionValue> args,
-            CancellationToken cancellationToken) =>
-            ValueTask.FromException<StoryCommandResult>(new InvalidOperationException("Command fallback should not be invoked."));
-
         public ValueTask<int> ChooseOptionAsync(ChoiceContext choice, CancellationToken cancellationToken) =>
             ValueTask.FromException<int>(new InvalidOperationException("Choice should not be invoked."));
 

@@ -19,7 +19,7 @@ public sealed partial class BattleEngine
         Name = CharacterExperienceProgression.DefaultGrowTemplateId,
     };
 
-    private readonly BattleDamageCalculator _damageCalculator;
+    private readonly IBattleDamageCalculator _damageCalculator;
     private readonly BattleDamageResolver _damageResolver;
     private readonly BattleBuffResolver _battleBuffResolver;
     private readonly BattleEffectExecutor _effectExecutor;
@@ -28,16 +28,16 @@ public sealed partial class BattleEngine
     private readonly BattleRecoveryResolver _recoveryResolver;
     private readonly BattleHookExecutor _hookExecutor;
     private readonly BattleHookRunner _hookRunner;
-    private readonly LegendSkillResolver _legendSkillResolver;
+    private readonly ILegendSkillResolver _legendSkillResolver;
     private readonly Func<string, IReadOnlyList<LegendSkillDefinition>> _legendSkillsProvider;
     private readonly IRandomService _random;
 
     public BattleEngine(
-        BattleDamageCalculator? damageCalculator = null,
+        IBattleDamageCalculator? damageCalculator = null,
         BattleHookExecutor? hookExecutor = null,
         IRandomService? random = null,
         Func<string, BuffDefinition>? buffResolver = null,
-        LegendSkillResolver? legendSkillResolver = null,
+        ILegendSkillResolver? legendSkillResolver = null,
         Func<string, IReadOnlyList<LegendSkillDefinition>>? legendSkillsProvider = null,
         Func<SkillInstance, int>? skillMaxLevelResolver = null,
         Func<CharacterInstance, GrowTemplateDefinition>? characterGrowTemplateResolver = null,
@@ -112,7 +112,7 @@ public sealed partial class BattleEngine
         AddMessage(state, new BattleFact(BattleFactKind.ActionEnded, unit.Id));
     }
 
-    private static void UpdateFacingByMovement(BattleUnit unit, IReadOnlyList<GridPosition> path)
+    private static void UpdateFacingByMovement(BattleUnit unit, List<GridPosition> path)
     {
         if (path.Count == 0)
         {
@@ -144,7 +144,7 @@ public sealed partial class BattleEngine
 
         public double NextDouble() => System.Random.Shared.NextDouble();
 
-        public int Next(int minInclusive, int maxExclusive) => System.Random.Shared.Next(minInclusive, maxExclusive);
+        public int NextInt(int minInclusive, int maxExclusive) => System.Random.Shared.Next(minInclusive, maxExclusive);
     }
 
     private static BuffDefinition MissingBuffResolver(string buffId) =>

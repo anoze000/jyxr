@@ -13,7 +13,7 @@ public sealed partial class BattleEngine
         int amount)
     {
         var actual = _recoveryResolver.Apply(state, source, target, BattleRecoveryKind.Hp, amount).ActualAmount;
-        AddMessage(state, new BattleFact(BattleFactKind.Healed, target.Id, detail: actual.ToString()));
+        AddMessage(state, new BattleFact(BattleFactKind.Healed, target.Id, detail: BattleFact.FormatAmount(actual)));
         return actual;
     }
 
