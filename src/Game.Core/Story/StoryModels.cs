@@ -89,6 +89,19 @@ public sealed record BattleStep(
     string BattleId,
     IReadOnlyDictionary<BattleOutcome, IReadOnlyList<Step>> Outcomes) : Step;
 
+// Map actions point to story segments; inline battle blocks contain steps instead.
+public sealed record BattleEncounterDefinition(string BattleId, string WinStoryId, string LoseStoryId)
+{
+    public BattleResultProjection Project(BattleOutcome outcome) => outcome switch
+    {
+        BattleOutcome.Win => new(WinStoryId, false),
+        BattleOutcome.Lose => new(LoseStoryId, LoseStoryId.Length == 0),
+        _ => throw new StoryRuntimeException($"Battle '{BattleId}' has no map outcome for '{outcome}'."),
+    };
+}
+
+public readonly record struct BattleResultProjection(string StoryId, bool EndGame);
+
 public sealed record BranchStep(
     IReadOnlyList<BranchCase> Cases,
     IReadOnlyList<Step>? Fallback) : Step;

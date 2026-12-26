@@ -10,11 +10,6 @@ namespace Game.Application;
 internal sealed class ProceduralBattleCharacterFactory
 {
     private const string BasicInternalSkillId = "基本内功";
-    private static readonly string[] RandomBaseTemplateIds =
-    [
-        "小混混", "小混混2", "小混混3", "小混混4", "无量剑弟子", "全真派入门弟子", "童姥使者",
-        "明教徒", "峨眉弟子", "青城弟子", "全真派弟子", "天龙门弟子", "丐帮弟子", "五毒教弟子",
-    ];
     private readonly GameSession _session;
     public ProceduralBattleCharacterFactory(GameSession session) => _session = session;
     private GameState State => _session.State;
@@ -41,7 +36,9 @@ internal sealed class ProceduralBattleCharacterFactory
         int index,
         EquipmentInstanceFactory tempFactory)
     {
-        var templateId = PickRandom(RandomBaseTemplateIds);
+        if (Config.RandomSoldierTemplateIds.Count == 0)
+            throw new InvalidOperationException("Random soldiers require game-config.json randomSoldierTemplateIds.");
+        var templateId = PickRandom(Config.RandomSoldierTemplateIds);
         var template = ContentRepository.GetCharacter(templateId);
         var character = CharacterMapper.CreateInitial(
             $"battle_random_{index}_{template.Id}",

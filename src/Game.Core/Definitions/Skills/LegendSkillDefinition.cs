@@ -2,8 +2,6 @@ using Game.Core.Abstractions;
 
 namespace Game.Core.Definitions.Skills;
 
-// TODO: Add an explicit priority field when multiple legend skills can match the same start skill.
-// Current design intentionally does not implement this yet.
 public sealed record LegendSkillDefinition(
     string Id,
     string Name,
@@ -13,7 +11,8 @@ public sealed record LegendSkillDefinition(
     IReadOnlyList<SkillBuffDefinition> Buffs,
     double PowerExtra = 0d,
     int RequiredLevel = 1,
-    string? Animation = null)
+    string? Animation = null,
+    int Priority = 0)
 {
     public void Resolve(IContentRepository contentRepository)
     {

@@ -17,11 +17,7 @@ public sealed class StoryCommandLineService
         if (IsFullDslCall(line))
         {
             var call = _parser.ParseCall(line, "debug console");
-            if (call.Root.Arguments.Any(argument => argument is not LiteralExpressionSyntax))
-            {
-                throw new InvalidOperationException("Console Parse returns literal arguments only; execute the full DSL call directly.");
-            }
-            return new StoryCommandInvocation(call.Root.Name, call.Root.Arguments.Cast<LiteralExpressionSyntax>().Select(x => x.Value).ToArray());
+            return new StoryCommandInvocation(call.Root.Name, call.Root.Arguments.Select(ReadLiteral).ToArray());
         }
 
         var tokens = Tokenize(line);
@@ -61,8 +57,16 @@ public sealed class StoryCommandLineService
         var current = new StringBuilder();
         char quote = '\0';
         var wasQuoted = false;
-        foreach (var ch in line)
+        for (var index = 0; index < line.Length; index++)
         {
+            var ch = line[index];
+            if (ch == '[' && quote == '\0' && current.Length == 0 && !wasQuoted && tokens.Count > 0)
+            {
+                var start = index;
+                index = FindListEnd(line, start);
+                tokens.Add(new ConsoleToken(line[start..(index + 1)], false, IsList: true));
+                continue;
+            }
             if (ch is '\'' or '"')
             {
                 if (quote == '\0') { quote = ch; wasQuoted = true; continue; }
@@ -84,15 +88,53 @@ public sealed class StoryCommandLineService
         wasQuoted = false;
     }
 
-    private static ExpressionValue ParseToken(ConsoleToken token)
+    // Keep the brackets and quotes intact; the same DSL parser handles both console forms.
+    private static int FindListEnd(string line, int start)
     {
+        char quote = '\0';
+        for (var index = start + 1; index < line.Length; index++)
+        {
+            var ch = line[index];
+            if (quote != '\0')
+            {
+                if (ch == '\\') index++;
+                else if (ch == quote) quote = '\0';
+                continue;
+            }
+            if (ch is '\'' or '"') quote = ch;
+            if (ch == '[') throw new InvalidOperationException("控制台列表不能嵌套。");
+            if (ch != ']') continue;
+            if (index + 1 < line.Length && !char.IsWhiteSpace(line[index + 1]))
+            {
+                throw new InvalidOperationException("列表与后续参数之间需要空格。");
+            }
+            return index;
+        }
+        throw new InvalidOperationException("命令行列表未闭合。");
+    }
+
+    private static ExpressionValue ReadLiteral(ExpressionSyntax argument) =>
+        argument switch
+        {
+            LiteralExpressionSyntax literal => literal.Value,
+            UnaryExpressionSyntax { Operator: UnaryOperator.Negate or UnaryOperator.Plus,
+                Operand: LiteralExpressionSyntax { Value.Kind: ExpressionValueKind.Number } number } unary =>
+                ExpressionValue.FromNumber(unary.Operator == UnaryOperator.Negate ? -number.Value.Number : number.Value.Number),
+            ListExpressionSyntax list when list.Items.All(item => item is not ListExpressionSyntax) =>
+                ExpressionValue.FromList(list.Items.Select(ReadLiteral).ToArray()),
+            _ => throw new InvalidOperationException("此处仅接受字面量和列表；表达式请使用完整 DSL 调用。"),
+        };
+
+    private ExpressionValue ParseToken(ConsoleToken token)
+    {
+        if (token.IsList) return ReadLiteral(_parser.ParseExpression(token.Text, "debug console").Root);
         if (token.WasQuoted) return ExpressionValue.FromString(token.Text);
         if (bool.TryParse(token.Text, out var boolean)) return ExpressionValue.FromBoolean(boolean);
         if (double.TryParse(token.Text, NumberStyles.Float | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)) return ExpressionValue.FromNumber(number);
         return ExpressionValue.FromString(token.Text);
     }
 
-    private readonly record struct ConsoleToken(string Text, bool WasQuoted);
+    private readonly record struct ConsoleToken(string Text, bool WasQuoted, bool IsList = false);
 }
 
 public sealed record StoryCommandInvocation(string Name, IReadOnlyList<ExpressionValue> Arguments);

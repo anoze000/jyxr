@@ -100,9 +100,11 @@ public sealed class MapService
                 $"Large map '{map.Id}' location '{location.Id}' does not define a position.");
     }
 
-    public MapInteractionResult InteractWithLocation((string MapId, MapLocationDefinition Location, MapEventDefinition? Event) location)
+    public MapInteractionResult InteractWithLocation(MapObjectState location)
     {
-        if (location.Event is null)
+        // A visible location is a snapshot. Recheck identity and once progress without
+        // running chance() a second time when the player clicks it.
+        if (!location.IsAvailable(State) || location.Event is null)
         {
             return new MapInteractionResult
             {
@@ -119,7 +121,7 @@ public sealed class MapService
         try
         {
             var movement = MoveHeroIfNeeded(location);
-            var consumedTimeSlots = movement.ConsumedTimeSlots + 1;
+            var consumedTimeSlots = checked(movement.ConsumedTimeSlots + 1);
             State.Clock.AdvanceTimeSlots(1);
             _session.Events.Publish(new ClockChangedEvent());
 
@@ -130,9 +132,7 @@ public sealed class MapService
                 ConsumedTimeSlots = consumedTimeSlots,
                 Movement = movement.Result,
                 Execution = execution,
-                MapEventCompletionKey = location.Event.RepeatMode == RepeatMode.Once
-                    ? new MapEventKey(location.MapId, location.Location.Id, location.Event.Id)
-                    : null,
+                MapEventCompletionKey = location.CompletionKey,
             };
         }
         catch
@@ -142,19 +142,19 @@ public sealed class MapService
         }
     }
 
-    public int PreviewInteractionConsumedTimeSlots((string MapId, MapLocationDefinition Location, MapEventDefinition? Event) location)
+    public int PreviewInteractionConsumedTimeSlots(MapObjectState location)
     {
-        if (location.Event is null)
+        if (!location.IsAvailable(State))
         {
             return 0;
         }
 
-        return CalculateMoveConsumedTimeSlots(location.MapId, location.Location) + 1;
+        return checked(CalculateMoveConsumedTimeSlots(location.MapId, location.Location) + 1);
     }
 
-    private IReadOnlyList<(string MapId, MapLocationDefinition Location, MapEventDefinition? Event)> BuildLocations(MapDefinition map)
+    private IReadOnlyList<MapObjectState> BuildLocations(MapDefinition map)
     {
-        var locations = new List<(string MapId, MapLocationDefinition Location, MapEventDefinition? Event)>(map.Locations.Count);
+        var locations = new List<MapObjectState>(map.Locations.Count);
         foreach (var location in map.Locations)
         {
             var mapEvent = FindTriggerEvent(map.Id, location);
@@ -165,7 +165,7 @@ public sealed class MapService
                 continue;
             }
 
-            locations.Add((map.Id, location, mapEvent));
+            locations.Add(new MapObjectState(State.Location, map.Id, location, mapEvent));
         }
 
         return locations;
@@ -192,7 +192,7 @@ public sealed class MapService
         return null;
     }
 
-    private (int ConsumedTimeSlots, MapMovementResult? Result) MoveHeroIfNeeded((string MapId, MapLocationDefinition Location, MapEventDefinition? Event) location)
+    private (int ConsumedTimeSlots, MapMovementResult? Result) MoveHeroIfNeeded(MapObjectState location)
     {
         var consumedTimeSlots = CalculateMoveConsumedTimeSlots(location.MapId, location.Location);
         if (consumedTimeSlots > 0)
@@ -232,7 +232,12 @@ public sealed class MapService
         var currentPosition = State.Location.TryGetLargeMapPosition(mapId, out var position)
             ? position
             : MapPosition.Zero;
-        return (int)Math.Floor(currentPosition.DistanceTo(targetPosition) / map.TravelSpeed);
+        var travelSlots = Math.Floor(currentPosition.DistanceTo(targetPosition) / map.TravelSpeed);
+        if (travelSlots >= int.MaxValue)
+        {
+            throw new InvalidOperationException($"Large map '{map.Id}' travel time exceeds the interaction limit.");
+        }
+        return (int)travelSlots;
     }
 
     public async Task<bool> ExecuteInteractionAsync(
@@ -240,6 +245,7 @@ public sealed class MapService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(interaction);
+        if (!interaction.TryStart(State)) return false;
         using var execution = interaction.Execution;
         if (interaction.Command is null || execution is null || execution.Outcome != StoryOutcome.Completed)
         {
@@ -251,7 +257,7 @@ public sealed class MapService
             cancellationToken, execution.Token);
         await _session.StoryService.CommandDispatcher.ExecuteCallAsync(interaction.Command, cancellation.Token);
         cancellationToken.ThrowIfCancellationRequested();
-        if (!CompleteInteraction(interaction))
+        if (!CommitInteraction(interaction))
         {
             return false;
         }
@@ -279,6 +285,11 @@ public sealed class MapService
     public bool CompleteInteraction(MapInteractionResult interaction)
     {
         ArgumentNullException.ThrowIfNull(interaction);
+        return interaction.TryStart(State) && CommitInteraction(interaction);
+    }
+
+    private bool CommitInteraction(MapInteractionResult interaction)
+    {
         if (interaction.Execution is not { } execution || execution.Outcome != StoryOutcome.Completed)
         {
             return false;
@@ -299,16 +310,43 @@ public sealed class MapService
 
 }
 
+// UI markers retain the selected event, including the original chance() roll.
+// A load invalidates the marker even if both saves refer to exactly the same map.
+public sealed class MapObjectState
+{
+    private readonly LocationState _owner;
+    public string MapId { get; }
+    public MapLocationDefinition Location { get; }
+    public MapEventDefinition? Event { get; }
+    internal MapEventKey? CompletionKey { get; }
+
+    internal MapObjectState(LocationState owner, string mapId, MapLocationDefinition location, MapEventDefinition? mapEvent)
+    {
+        _owner = owner;
+        MapId = mapId;
+        Location = location;
+        Event = mapEvent;
+        if (mapEvent?.RepeatMode == RepeatMode.Once)
+            CompletionKey = new MapEventKey(mapId, location.Id, mapEvent.Id);
+    }
+
+    internal bool IsAvailable(GameState state) =>
+        Event is not null && ReferenceEquals(_owner, state.Location) &&
+        MapId == state.Location.CurrentMapId &&
+        (CompletionKey is not { } key || !state.MapEventProgress.IsCompleted(key.MapId, key.LocationId, key.EventId));
+}
+
 public sealed record MapEnterResult
 {
     public required MapDefinition Map { get; init; }
     public required int ConsumedTimeSlots { get; init; }
-    public IReadOnlyList<(string MapId, MapLocationDefinition Location, MapEventDefinition? Event)> Locations { get; init; } = [];
+    public IReadOnlyList<MapObjectState> Locations { get; init; } = [];
     public MapPosition? HeroPosition { get; init; }
 }
 
 public sealed class MapInteractionResult : IDisposable
 {
+    private bool _claimed;
     public ParsedCall? Command { get; init; }
     public int ConsumedTimeSlots { get; init; }
     public MapMovementResult? Movement { get; init; }
@@ -316,7 +354,18 @@ public sealed class MapInteractionResult : IDisposable
     internal SessionExecution? Execution { get; init; }
     internal MapEventKey? MapEventCompletionKey { get; init; }
 
-    public void Dispose() => Execution?.Dispose();
+    internal bool TryStart(GameState state)
+    {
+        if (_claimed || !ReferenceEquals(Execution?.State, state)) return false;
+        _claimed = true;
+        return true;
+    }
+
+    public void Dispose()
+    {
+        _claimed = true;
+        Execution?.Dispose();
+    }
 }
 
 public sealed record MapMovementResult(

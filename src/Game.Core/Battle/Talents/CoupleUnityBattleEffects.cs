@@ -1,3 +1,5 @@
+using Game.Core.Abstractions;
+using Game.Core.Definitions;
 using Game.Core.Affix;
 using Game.Core.Model;
 
@@ -7,7 +9,15 @@ public sealed record CoupleUnityBattleEffectParameters(
     [property: NotWhiteSpace] string TalentId,
     [property: NonNegative] double MinimumFactor = 1.2d,
     [property: NonNegative] double MaximumFactor = 2d,
-    BattleSpeechDefinition? Speech = null);
+    BattleSpeechDefinition? Speech = null) : IBattleEffectParameterReferences
+{
+    internal TalentDefinition Talent { get; private set; } = null!;
+
+    void IBattleEffectParameterReferences.Resolve(IContentRepository content)
+    {
+        Talent = content.GetTalent(TalentId);
+    }
+}
 
 internal sealed class CoupleUnityAttackBattleEffectHandler
     : CustomBattleEffectHandler<CoupleUnityBattleEffectParameters, IDamageCalculationEffectContext>
@@ -22,7 +32,7 @@ internal sealed class CoupleUnityAttackBattleEffectHandler
         IDamageCalculationEffectContext context,
         CoupleUnityBattleEffectParameters parameters)
     {
-        var partner = CoupleUnityBattleEffect.FindLivingPartner(context, parameters.TalentId);
+        var partner = CoupleUnityBattleEffect.FindLivingPartner(context, parameters.Talent.Id);
         if (context.Skill?.Power is not > 0 || partner is null)
         {
             return;
@@ -53,7 +63,7 @@ internal sealed class CoupleUnityDefenceBattleEffectHandler
         IDamageCalculationEffectContext context,
         CoupleUnityBattleEffectParameters parameters)
     {
-        var partner = CoupleUnityBattleEffect.FindLivingPartner(context, parameters.TalentId);
+        var partner = CoupleUnityBattleEffect.FindLivingPartner(context, parameters.Talent.Id);
         if (context.Skill?.Power is not > 0 || partner is null)
         {
             return;
@@ -95,7 +105,7 @@ internal static class CoupleUnityBattleEffect
             unit.Team == context.Unit.Team &&
             unit.Id != context.Unit.Id &&
             unit.Character.Gender == partnerGender &&
-            unit.Character.HasEffectiveTalent(talentId));
+            unit.Character.HasCandidateTalent(talentId));
     }
 
     public static double RollFactor(

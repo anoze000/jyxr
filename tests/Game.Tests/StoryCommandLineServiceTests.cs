@@ -1,4 +1,5 @@
 using Game.Application;
+using Game.Core.Definitions;
 using Game.Core.Model;
 
 namespace Game.Tests;
@@ -54,6 +55,31 @@ public sealed class StoryCommandLineServiceTests
         await service.ExecuteAsync("set_no_regret true");
         Assert.True(session.State.Adventure.NoRegret);
         await Assert.ThrowsAsync<ExpressionBindingException>(async () => await service.ExecuteAsync("set_no_regret 1"));
+    }
+
+    [Fact]
+    public async Task ConsoleListsPreserveQuotedTextAndDispatchThroughTheRegisteredCommand()
+    {
+        var item = new NormalItemDefinition { Id = "丸 ] A, B", Name = "药", ConsumeOnUse = true };
+        var session = new GameSession(new GameState(), TestContentFactory.CreateRepository(items: [item]));
+        var console = session.StoryService.CommandLine;
+        var list = console.Parse("join_random ['true', \"123\", 'A, B']").Arguments[0].AsList("test");
+        Assert.Equal(["true", "123", "A, B"], list.Select(x => x.AsString("test")).ToArray());
+        var full = console.Parse("add_random_item(['丸 ] A, B'], 2)");
+        Assert.Equal(item.Id, Assert.Single(full.Arguments[0].AsList("test")).Text);
+        await console.ExecuteAsync("add_random_item [\"丸 ] A, B\"] 2");
+        Assert.Equal(2, session.State.Inventory.GetStack(item).Quantity);
+    }
+
+    [Theory]
+    [InlineData("join_random ['a'")]
+    [InlineData("join_random [['a']]")]
+    [InlineData("join_random [item_target]")]
+    [InlineData("join_random ['a']junk")]
+    public void ThinConsoleRejectsMalformedOrNonLiteralLists(string line)
+    {
+        var service = CreateService(out _);
+        Assert.Throws<InvalidOperationException>(() => service.Parse(line));
     }
 
     private static StoryCommandLineService CreateService(out GameSession session)

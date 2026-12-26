@@ -32,11 +32,11 @@ public static class TalentResolver
             candidateTalentsById[grantTalentAffix.Talent.Id] = grantTalentAffix.Talent;
         }
 
-        var orderedEffectiveTalents = candidateTalentsById.Values.ToList();
-        var effectiveTalents = orderedEffectiveTalents.ToHashSet();
+        var orderedCandidateTalents = candidateTalentsById.Values.ToList();
+        var candidateTalents = orderedCandidateTalents.ToHashSet();
         var replacedTalentIds = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var talent in orderedEffectiveTalents)
+        foreach (var talent in orderedCandidateTalents)
         {
             foreach (var replacedTalentId in talent.ReplaceTalentIds)
             {
@@ -44,7 +44,7 @@ public static class TalentResolver
             }
         }
 
-        foreach (var talent in orderedEffectiveTalents)
+        foreach (var talent in orderedCandidateTalents)
         {
             if (replacedTalentIds.Contains(talent.Id))
             {
@@ -64,6 +64,6 @@ public static class TalentResolver
 
         return new ResolvedAffixSet(
             new ReadOnlyCollection<AffixDefinition>(resolvedAffixes),
-            new ReadOnlySet<TalentDefinition>(effectiveTalents));
+            new ReadOnlySet<TalentDefinition>(candidateTalents));
     }
 }

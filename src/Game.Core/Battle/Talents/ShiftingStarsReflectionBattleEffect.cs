@@ -1,3 +1,5 @@
+using Game.Core.Abstractions;
+using Game.Core.Definitions;
 using Game.Core.Affix;
 
 namespace Game.Core.Battle.Talents;
@@ -8,7 +10,15 @@ public sealed record ShiftingStarsReflectionBattleEffectParameters(
     [property: Probability] double FamilyChance,
     [property: Probability] double DamageFactor,
     string FloatText,
-    string Speech);
+    string Speech) : IBattleEffectParameterReferences
+{
+    internal TalentDefinition FamilyTalent { get; private set; } = null!;
+
+    void IBattleEffectParameterReferences.Resolve(IContentRepository content)
+    {
+        FamilyTalent = content.GetTalent(FamilyTalentId);
+    }
+}
 
 internal sealed class ShiftingStarsReflectionBattleEffectHandler
     : CustomBattleEffectHandler<ShiftingStarsReflectionBattleEffectParameters, IDamageApplicationRuntimeContext>
@@ -21,13 +31,14 @@ internal sealed class ShiftingStarsReflectionBattleEffectHandler
         ShiftingStarsReflectionBattleEffectParameters parameters)
     {
         var source = context.Source;
-        if (source is null || context.DamageAmount <= 0 ||
+        if (!context.DamageSpec.Allows(BattleDamageResponse.Reflect) ||
+            source is null || context.DamageAmount <= 0 ||
             !context.State.AreEnemies(context.Unit, source))
         {
             return;
         }
 
-        var chance = context.Unit.Character.HasEffectiveTalent(parameters.FamilyTalentId)
+        var chance = context.Unit.Character.HasCandidateTalent(parameters.FamilyTalent.Id)
             ? parameters.FamilyChance
             : parameters.Chance;
         if (!Probability.RollChance(context.Random, chance))
@@ -38,7 +49,7 @@ internal sealed class ShiftingStarsReflectionBattleEffectHandler
         var reflectedDamage = (int)(context.DamageAmount * parameters.DamageFactor);
         if (reflectedDamage > 0)
         {
-            context.ApplyDirectDamage(source, reflectedDamage, "斗转星移");
+            context.ReflectDamage(source, reflectedDamage, "斗转星移");
         }
 
         context.RequestFloatText(context.Unit, parameters.FloatText, BattleFloatTextStyle.Special);

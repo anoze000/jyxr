@@ -1,3 +1,5 @@
+using Game.Core.Abstractions;
+using Game.Core.Definitions;
 using Game.Core.Affix;
 
 namespace Game.Core.Battle.Talents;
@@ -5,7 +7,15 @@ namespace Game.Core.Battle.Talents;
 public sealed record PoisonedTargetLevelDamageBattleEffectParameters(
     [property: NotWhiteSpace] string BuffId,
     [property: NonNegative] double MaximumBonus,
-    [property: Positive] int ReferenceLevel);
+    [property: Positive] int ReferenceLevel) : IBattleEffectParameterReferences
+{
+    internal BuffDefinition Buff { get; private set; } = null!;
+
+    void IBattleEffectParameterReferences.Resolve(IContentRepository content)
+    {
+        Buff = content.GetBuff(BuffId);
+    }
+}
 
 internal sealed class PoisonedTargetLevelDamageBattleEffectHandler
     : CustomBattleEffectHandler<PoisonedTargetLevelDamageBattleEffectParameters, IDamageCalculationEffectContext>
@@ -19,7 +29,7 @@ internal sealed class PoisonedTargetLevelDamageBattleEffectHandler
     {
         if (context.Source is null || context.Target is null ||
             !string.Equals(context.Unit.Id, context.Source.Id, StringComparison.Ordinal) ||
-            !context.Target.HasBuff(parameters.BuffId))
+            !context.Target.HasBuff(parameters.Buff.Id))
         {
             return;
         }

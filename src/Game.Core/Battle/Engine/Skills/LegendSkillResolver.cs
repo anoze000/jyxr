@@ -19,7 +19,10 @@ public sealed class LegendSkillResolver
         ArgumentNullException.ThrowIfNull(baseSkill);
         ArgumentNullException.ThrowIfNull(random);
 
-        foreach (var definition in definitions)
+        // Stable ties preserve authored order and the original sequence of rolls.
+        foreach (var definition in definitions.Count > 1
+                     ? definitions.OrderByDescending(static d => d.Priority).AsEnumerable()
+                     : definitions)
         {
             if (!CanTrigger(definition, baseSkill))
             {
@@ -57,10 +60,7 @@ public sealed class LegendSkillResolver
     {
         var wuxingMultiplier = 1d + owner.GetStat(StatType.Wuxing) / 150d * 0.2d;
         var chanceMultiplier = owner.GetLegendChanceValue(definition.Id, wuxingMultiplier);
-        if (owner.Traits.Contains(TraitId.BroadLearning))
-        {
-            chanceMultiplier += 0.5d;
-        }
+        chanceMultiplier += owner.Projection.Affixes.LegendChanceBonus;
 
         var chance = definition.Probability * chanceMultiplier;
         return Math.Clamp(chance, 0d, 1d);
@@ -81,7 +81,7 @@ public sealed class LegendSkillResolver
                 owner.GetSpecialSkills().Any(skill =>
                     string.Equals(skill.Id, specialSkill.TargetId, StringComparison.Ordinal)),
             RequiredTalentLegendConditionDefinition talent =>
-                owner.HasEffectiveTalent(talent.TargetId),
+                owner.HasCandidateTalent(talent.TargetId),
             _ => throw new NotSupportedException($"Unsupported legend skill condition '{condition.GetType().Name}'.")
         };
 }

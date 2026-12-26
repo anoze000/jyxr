@@ -20,7 +20,7 @@ internal static class BattleHookEvaluator
             ContextBuffNegativeBattleHookConditionDefinition => context.Buff?.Definition.IsDebuff == true,
             ContextUnitHpRatioBattleHookConditionDefinition hpRatio => IsContextUnitHpRatio(context, hpRatio),
             ContextUnitEffectiveTalentBattleHookConditionDefinition talent =>
-                talent.TalentIds.Any(context.Unit.Character.HasEffectiveTalent),
+                talent.TalentIds.Any(context.Unit.Character.HasCandidateTalent),
             ContextUnitEquippedInternalSkillBattleHookConditionDefinition internalSkill =>
                 internalSkill.InternalSkillIds.Any(id => string.Equals(
                     id,
@@ -68,7 +68,7 @@ internal static class BattleHookEvaluator
         {
             BattleHookContextUnitRole.Source => context.Source,
             BattleHookContextUnitRole.Target => context.Target,
-            _ => throw new ArgumentOutOfRangeException(nameof(condition.Role), condition.Role, null),
+            _ => throw new ArgumentOutOfRangeException(nameof(condition), condition.Role, null),
         };
         if (otherUnit is null)
         {
@@ -80,7 +80,7 @@ internal static class BattleHookEvaluator
         {
             BattleHookRelation.Ally => areAllies,
             BattleHookRelation.Enemy => !areAllies,
-            _ => throw new ArgumentOutOfRangeException(nameof(condition.Relation), condition.Relation, null),
+            _ => throw new ArgumentOutOfRangeException(nameof(condition), condition.Relation, null),
         };
     }
 
@@ -92,7 +92,7 @@ internal static class BattleHookEvaluator
         {
             BattleHookContextUnitRole.Source => context.Source,
             BattleHookContextUnitRole.Target => context.Target,
-            _ => throw new ArgumentOutOfRangeException(nameof(condition.Role), condition.Role, null),
+            _ => throw new ArgumentOutOfRangeException(nameof(condition), condition.Role, null),
         };
         return unit is not null && condition.Genders.Contains(unit.Character.Gender);
     }

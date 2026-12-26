@@ -27,6 +27,12 @@
 
 [sub_resource type="StyleBoxEmpty" id="1_empty"]
 
+[sub_resource type="StyleBoxFlat" id="StyleBox_summary"]
+bg_color = Color(0.105, 0.075, 0.052, 0.83)
+border_width_top = 3
+border_width_bottom = 3
+border_color = Color(0.73, 0.57, 0.33, 1)
+
 [node name="CharacterPanel" unique_id=104948523 instance=ExtResource("1_panel")]
 script = ExtResource("2_script")
 
@@ -35,6 +41,9 @@ texture = ExtResource("3_background")
 
 [node name="AvatarBox" type="Control" parent="ContentRoot" parent_id_path=PackedInt32Array(196658441) index="0" unique_id=1151911410]
 anchors_preset = 0
+offset_left = 77.0
+offset_right = 77.0
+scale = Vector2(0.75, 0.75)
 
 [node name="ClipBackground" type="TextureRect" parent="ContentRoot/AvatarBox" index="0" unique_id=219727967]
 clip_children = 2
@@ -74,24 +83,34 @@ offset_top = 520.0
 offset_right = 520.0
 offset_bottom = 860.0
 
-[node name="NameLabel" type="Label" parent="ContentRoot/Labels" index="0" unique_id=998987688]
+[node name="SummaryBackground" type="Panel" parent="ContentRoot/Labels" index="0"]
+layout_mode = 0
+offset_left = -70.0
+offset_top = -89.0
+offset_right = 317.0
+offset_bottom = 386.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_summary")
+
+[node name="NameLabel" type="Label" parent="ContentRoot/Labels" index="1" unique_id=998987688]
 unique_name_in_owner = true
 layout_mode = 0
-offset_left = -38.0
-offset_top = -88.0
-offset_right = 192.0
-offset_bottom = -12.0
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_font_sizes/font_size = 52
+offset_left = -62.0
+offset_top = -82.0
+offset_right = 309.0
+offset_bottom = -10.0
+theme_override_colors/font_color = Color(1, 0.87, 0.57, 1)
+theme_override_font_sizes/font_size = 44
 text = "角色"
 horizontal_alignment = 1
+vertical_alignment = 1
 
-[node name="Stats" type="HBoxContainer" parent="ContentRoot/Labels" index="1" unique_id=1878933587]
+[node name="Stats" type="HBoxContainer" parent="ContentRoot/Labels" index="2" unique_id=1878933587]
 layout_mode = 0
 offset_left = -47.0
-offset_top = 26.0
-offset_right = 243.0
-offset_bottom = 336.0
+offset_top = -2.0
+offset_right = 307.0
+offset_bottom = 308.0
 theme_override_constants/separation = 8
 
 [node name="StatRows" type="VBoxContainer" parent="ContentRoot/Labels/Stats" index="0" unique_id=702425487]
@@ -279,11 +298,11 @@ text = "0"
 label_settings = ExtResource("19_under_avatar")
 vertical_alignment = 1
 
-[node name="AiTypeRow" type="HBoxContainer" parent="ContentRoot/Labels" index="2" unique_id=704475175]
+[node name="AiTypeRow" type="HBoxContainer" parent="ContentRoot/Labels" index="3" unique_id=704475175]
 layout_mode = 0
-offset_left = -30.0
+offset_left = 18.0
 offset_top = 318.0
-offset_right = 194.0
+offset_right = 268.0
 offset_bottom = 374.0
 theme_override_constants/separation = 12
 

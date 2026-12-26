@@ -181,6 +181,8 @@ public sealed class StoryTimeKeyState
     public static StoryTimeKeyState Restore(StoryTimeKeyRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
+        _ = ClockState.Restore(record.StartedAt);
+        _ = ClockState.Restore(record.DeadlineAt);
         return new StoryTimeKeyState(
             record.Key,
             record.StartedAt,

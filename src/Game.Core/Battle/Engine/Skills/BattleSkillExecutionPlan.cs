@@ -27,12 +27,15 @@ internal static class BattleSkillExecutionPlanFactory
         var steps = new List<BattleSkillExecutionStep>();
         if (skill is SpecialSkillInstance specialSkill)
         {
-            if (specialSkill.Buffs.Count > 0)
+            var effects = specialSkill.Definition.Effects;
+            if (specialSkill.Buffs.Count > 0 &&
+                effects?.Any(effect => effect is CustomAbilityBattleEffectDefinition
+                    { Invocation.AppliesSkillBuffsOnHit: true }) != true)
             {
                 steps.Add(new ApplySkillBuffsStep());
             }
 
-            if (specialSkill.Definition.Effects is { Count: > 0 } effects)
+            if (effects is { Count: > 0 })
             {
                 steps.Add(new ApplyDefinedSkillEffectsStep(effects));
             }

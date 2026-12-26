@@ -69,13 +69,14 @@ public partial class MainMenu : Control
 
 	private async void OnMusicPressed()
 	{
+		var owner = Game.CaptureOwner();
 		_musicButton.Disabled = true;
 		try
 		{
 			var tracks = BuildMusicChoices();
 			var options = tracks.Select(FormatMusicChoice).ToArray();
 			var selectedIndex = await UIRoot.Instance.ShowCancelableChoicesAsync(null, "音乐欣赏", options);
-			if (selectedIndex is int index)
+			if (owner.IsAlive(this) && Visible && selectedIndex is int index)
 			{
 				Game.Audio.PlayBgm(tracks[index].Id);
 			}

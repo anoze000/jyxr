@@ -1,4 +1,5 @@
 using Game.Application;
+using Game.Core.Battle;
 using Game.Core.Definitions;
 using Game.Core.Definitions.Skills;
 using Game.Core.Model;
@@ -11,6 +12,31 @@ public sealed class BattleServiceTests
     private const string ZhenlongWeaponId = "zhenlong_weapon";
     private const string ZhenlongArmorId = "zhenlong_armor";
     private const string ZhenlongAccessoryId = "zhenlong_accessory";
+
+    [Fact]
+    public void PublishGrowth_FiltersOutTemporaryAlliesAndDeduplicatesChangeNotifications()
+    {
+        var session = CreateSession(CreateFixedPlayerBattle());
+        var definition = TestContentFactory.CreateCharacterDefinition("hero");
+        var hero = TestContentFactory.CreateCharacterInstance("hero", definition);
+        session.State.Party.AddMember(hero);
+        var actor = new BattleUnit("acting", hero, session.Config.BattlePlayerTeam, new GridPosition(0, 0));
+        var copy = new BattleUnit("copy", TestContentFactory.CreateCharacterInstance("hero", definition),
+            actor.Team, new GridPosition(1, 0));
+        var state = new BattleState(new BattleGrid(2, 1), [actor, copy]);
+        var events = new List<object>();
+        session.Events.SubscribeAll(events.Add);
+        var level = new BattleCharacterExperienceEvent(hero.Id, hero.Name, 3, 1, 2);
+        session.BattleService.PublishGrowth(state,
+        [
+            new BattleFact(BattleFactKind.SkillLeveledUp, actor.Id),
+            new BattleFact(BattleFactKind.CharacterLeveledUp, actor.Id, characterExperience: level),
+            new BattleFact(BattleFactKind.CharacterLeveledUp, copy.Id, characterExperience: level),
+        ]);
+        Assert.Equal(new CharacterLeveledUpEvent(hero.Id, 1, 2, true),
+            Assert.Single(events.OfType<CharacterLeveledUpEvent>()));
+        Assert.Equal(hero.Id, Assert.Single(events.OfType<CharacterChangedEvent>()).CharacterId);
+    }
 
     [Fact]
     public void BuildBattleState_AllowsFixedPlayerBattleWithoutSelectedCharacters()

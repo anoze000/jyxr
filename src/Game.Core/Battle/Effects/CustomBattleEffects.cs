@@ -1,4 +1,6 @@
+using System.Collections.Frozen;
 using System.Text.Json;
+using Game.Core.Abstractions;
 using Game.Core.Serialization;
 using Game.Core.Battle.Talents;
 using Game.Core.Battle.SpecialSkills;
@@ -8,6 +10,12 @@ using Game.Core.Model;
 using Game.Core.Model.Skills;
 
 namespace Game.Core.Battle;
+
+/// <summary>Resolve stable content IDs once while binding each custom effect in its own loadout.</summary>
+public interface IBattleEffectParameterReferences
+{
+    void Resolve(IContentRepository content);
+}
 
 public abstract class CustomBattleEffectHandler<TParameters, TContext>
     where TContext : class, IBattleEffectContext
@@ -25,6 +33,11 @@ public abstract class CustomBattleEffectHandler<TParameters, TContext>
 
 public abstract class CustomAbilityBattleEffectHandler<TParameters>
 {
+    public virtual bool AppliesSkillBuffsOnHit => false;
+
+    // Once per invocation, independent of the number of recipients.
+    public virtual int GetCastHpCost(BattleUnit source, TParameters parameters) => 0;
+
     public virtual void Validate(TParameters parameters)
     {
     }
@@ -34,6 +47,11 @@ public abstract class CustomAbilityBattleEffectHandler<TParameters>
     public virtual int? EstimateDamage(
         BattleAbilityDamageEstimateContext context,
         TParameters parameters) => null;
+
+    // Benefit to this target; the AI accounts for allegiance. No rolls or mutations.
+    public virtual double EstimateUtility(
+        BattleAbilityDamageEstimateContext context,
+        TParameters parameters) => 0d;
 }
 
 public sealed record BattleAbilityDamageEstimateContext(
@@ -57,6 +75,12 @@ public sealed record BattleAbilityDamageEstimateContext(
 
 public sealed class CustomBattleEffectRegistry
 {
+    private static readonly JsonSerializerOptions ParameterJson = new(GameJson.Default)
+    {
+        RespectNullableAnnotations = true,
+        RespectRequiredConstructorParameters = true,
+    };
+
     private readonly Dictionary<string, ICustomBattleEffectHandler> _handlers = new(StringComparer.Ordinal);
 
     private CustomBattleEffectRegistry()
@@ -73,7 +97,17 @@ public sealed class CustomBattleEffectRegistry
         ArgumentException.ThrowIfNullOrWhiteSpace(effectId);
         ArgumentNullException.ThrowIfNull(handler);
 
-        if (!_handlers.TryAdd(effectId, new CustomBattleEffectHandlerAdapter<TParameters, TContext>(handler)))
+        var timings = handler.SupportedTimings.ToFrozenSet();
+        if (timings.Count == 0)
+            throw new InvalidOperationException($"Custom battle effect '{effectId}' has no supported timing.");
+        foreach (var timing in timings)
+        {
+            if (!BattleEffectCapabilityPolicy.Supports<TContext>(timing))
+                throw new InvalidOperationException(
+                    $"Custom battle effect '{effectId}' cannot use capability '{typeof(TContext).Name}' at timing '{timing}'.");
+        }
+
+        if (!_handlers.TryAdd(effectId, new CustomBattleEffectHandlerAdapter<TParameters, TContext>(handler, timings)))
         {
             throw new InvalidOperationException($"Custom battle effect '{effectId}' is already registered.");
         }
@@ -92,7 +126,7 @@ public sealed class CustomBattleEffectRegistry
         }
     }
 
-    internal CustomBattleEffectInvocation Bind(string effectId, JsonElement parameters)
+    internal CustomBattleEffectInvocation Bind(string effectId, JsonElement parameters, IContentRepository content)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(effectId);
         if (!_handlers.TryGetValue(effectId, out var handler))
@@ -100,7 +134,37 @@ public sealed class CustomBattleEffectRegistry
             throw new InvalidOperationException($"Custom battle effect '{effectId}' is not registered.");
         }
 
-        return handler.Bind(effectId, parameters);
+        return handler.Bind(effectId, parameters, content);
+    }
+
+    private static TParameters Parse<TParameters>(
+        string effectId,
+        JsonElement parameters,
+        IContentRepository content,
+        Action<TParameters> validate)
+    {
+        if (parameters.ValueKind != JsonValueKind.Object)
+            throw new InvalidOperationException($"Custom battle effect '{effectId}' parameters must be an object.");
+
+        try
+        {
+            var parsed = parameters.Deserialize<TParameters>(ParameterJson)
+                ?? throw new InvalidOperationException($"Custom battle effect '{effectId}' parameters cannot be null.");
+            BattleEffectParameterValidation.Validate(effectId, parsed);
+            validate(parsed);
+            if (parsed is IBattleEffectParameterReferences references)
+                references.Resolve(content);
+            return parsed;
+        }
+        catch (KeyNotFoundException exception)
+        {
+            throw new InvalidOperationException(
+                $"Custom battle effect '{effectId}' references missing content: {exception.Message}", exception);
+        }
+        catch (JsonException exception)
+        {
+            throw new InvalidOperationException($"Custom battle effect '{effectId}' parameters are invalid: {exception.Message}", exception);
+        }
     }
 
     private static CustomBattleEffectRegistry CreateDefault()
@@ -166,42 +230,20 @@ public sealed class CustomBattleEffectRegistry
 
     private interface ICustomBattleEffectHandler
     {
-        CustomBattleEffectInvocation Bind(string effectId, JsonElement parameters);
+        CustomBattleEffectInvocation Bind(string effectId, JsonElement parameters, IContentRepository content);
     }
 
     private sealed class CustomBattleEffectHandlerAdapter<TParameters, TContext>(
-        CustomBattleEffectHandler<TParameters, TContext> handler) : ICustomBattleEffectHandler
+        CustomBattleEffectHandler<TParameters, TContext> handler,
+        FrozenSet<HookTiming> timings) : ICustomBattleEffectHandler
         where TContext : class, IBattleEffectContext
     {
-        public CustomBattleEffectInvocation Bind(string effectId, JsonElement parameters)
+        public CustomBattleEffectInvocation Bind(string effectId, JsonElement parameters, IContentRepository content)
         {
-            foreach (var timing in handler.SupportedTimings)
-            {
-                if (!BattleEffectCapabilityPolicy.Supports<TContext>(timing))
-                {
-                    throw new InvalidOperationException(
-                        $"Custom battle effect '{effectId}' cannot use capability '{typeof(TContext).Name}' at timing '{timing}'.");
-                }
-            }
-
-            TParameters parsedParameters;
-            try
-            {
-                parsedParameters = parameters.Deserialize<TParameters>(GameJson.Default)
-                    ?? throw new InvalidOperationException($"Custom battle effect '{effectId}' parameters cannot be null.");
-            }
-            catch (JsonException exception)
-            {
-                throw new InvalidOperationException(
-                    $"Custom battle effect '{effectId}' parameters are invalid.",
-                    exception);
-            }
-
-            BattleEffectParameterValidation.Validate(effectId, parsedParameters);
-            handler.Validate(parsedParameters);
+            var parsedParameters = Parse<TParameters>(effectId, parameters, content, handler.Validate);
             return new CustomBattleEffectInvocation(
                 handler.SupportsPreview,
-                handler.SupportedTimings,
+                timings,
                 ExecuteHook: context => handler.Execute(
                     context as TContext ?? throw new InvalidOperationException(
                         $"Custom battle effect '{effectId}' requires capability '{typeof(TContext).Name}'."),
@@ -214,29 +256,18 @@ public sealed class CustomBattleEffectRegistry
     private sealed class CustomAbilityBattleEffectHandlerAdapter<TParameters>(
         CustomAbilityBattleEffectHandler<TParameters> handler) : ICustomBattleEffectHandler
     {
-        public CustomBattleEffectInvocation Bind(string effectId, JsonElement parameters)
+        public CustomBattleEffectInvocation Bind(string effectId, JsonElement parameters, IContentRepository content)
         {
-            TParameters parsedParameters;
-            try
-            {
-                parsedParameters = parameters.Deserialize<TParameters>(GameJson.Default)
-                    ?? throw new InvalidOperationException($"Custom battle effect '{effectId}' parameters cannot be null.");
-            }
-            catch (JsonException exception)
-            {
-                throw new InvalidOperationException(
-                    $"Custom battle effect '{effectId}' parameters are invalid.",
-                    exception);
-            }
-
-            BattleEffectParameterValidation.Validate(effectId, parsedParameters);
-            handler.Validate(parsedParameters);
+            var parsedParameters = Parse<TParameters>(effectId, parameters, content, handler.Validate);
             return new CustomBattleEffectInvocation(
                 SupportsPreview: false,
                 SupportedTimings: new HashSet<HookTiming>(),
                 ExecuteHook: null,
                 ExecuteAbility: context => handler.Execute(context, parsedParameters),
-                EstimateAbilityDamage: context => handler.EstimateDamage(context, parsedParameters));
+                EstimateAbilityDamage: context => handler.EstimateDamage(context, parsedParameters),
+                EstimateAbilityUtility: context => handler.EstimateUtility(context, parsedParameters),
+                CastHpCost: source => handler.GetCastHpCost(source, parsedParameters),
+                AppliesSkillBuffsOnHit: handler.AppliesSkillBuffsOnHit);
         }
     }
 }
@@ -246,7 +277,10 @@ internal sealed record CustomBattleEffectInvocation(
     IReadOnlySet<HookTiming> SupportedTimings,
     Action<BattleHookContext>? ExecuteHook,
     Action<IBattleAbilityEffectContext>? ExecuteAbility,
-    Func<BattleAbilityDamageEstimateContext, int?>? EstimateAbilityDamage)
+    Func<BattleAbilityDamageEstimateContext, int?>? EstimateAbilityDamage,
+    Func<BattleAbilityDamageEstimateContext, double>? EstimateAbilityUtility = null,
+    Func<BattleUnit, int>? CastHpCost = null,
+    bool AppliesSkillBuffsOnHit = false)
 {
     public bool SupportsAbility => ExecuteAbility is not null;
 }
@@ -276,7 +310,6 @@ internal static class BattleEffectCapabilityPolicy
         where TContext : class, IBattleEffectContext
     {
         var contextType = typeof(TContext);
-        return contextType == typeof(IBattleEffectContext) ||
-            SupportedTimings.TryGetValue(contextType, out var supportedTiming) && supportedTiming == timing;
+        return SupportedTimings.TryGetValue(contextType, out var supportedTiming) && supportedTiming == timing;
     }
 }

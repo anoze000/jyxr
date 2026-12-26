@@ -1,3 +1,5 @@
+using Game.Core.Abstractions;
+using Game.Core.Definitions;
 using System.ComponentModel.DataAnnotations;
 using Game.Core.Affix;
 
@@ -6,7 +8,15 @@ namespace Game.Core.Battle.Talents;
 public sealed record RandomDebuffBattleEffectParameters(
     [property: Required, MinLength(1)] IReadOnlyList<string> BuffIds,
     [property: NonNegative] int Level,
-    [property: Positive] int Duration);
+    [property: Positive] int Duration) : IBattleEffectParameterReferences
+{
+    internal IReadOnlyList<BuffDefinition> Buffs { get; private set; } = null!;
+
+    void IBattleEffectParameterReferences.Resolve(IContentRepository content)
+    {
+        Buffs = BuffIds.Select(content.GetBuff).ToArray();
+    }
+}
 
 internal sealed class RandomDebuffBattleEffectHandler
     : CustomBattleEffectHandler<RandomDebuffBattleEffectParameters, IHitConfirmedEffectContext>
@@ -32,7 +42,7 @@ internal sealed class RandomDebuffBattleEffectHandler
             return;
         }
 
-        var buffId = parameters.BuffIds[context.Random.Next(0, parameters.BuffIds.Count)];
-        context.ApplyBuff(context.Target, buffId, parameters.Level, parameters.Duration);
+        var buff = parameters.Buffs[context.Random.Next(0, parameters.Buffs.Count)];
+        context.ApplyBuff(context.Target, buff, parameters.Level, parameters.Duration);
     }
 }

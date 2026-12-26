@@ -119,9 +119,9 @@ public partial class ChestPanel : JyPanel
 		_titleLabel.Text = "储物箱";
 		_countLabel.Text = $"{entries.Count} 项";
 		_promptLabel.Text = _mode == ChestMode.Deposit
-			? "请问您存入什么物品？"
-			: "请问您取出什么物品？";
-		_capacityLabel.Text = $"当前总数 {chest.StoredItemCount}/{chest.Capacity}";
+			? "从背包中选择要存放的物品。"
+			: "从箱中选择要带走的物品。";
+		_capacityLabel.Text = $"已存 {chest.StoredItemCount}/{chest.Capacity}";
 		_emptyLabel.Visible = entries.Count == 0;
 
 		_gridContainer.SetItems(entries, CreateItemBox, (box, entry, _) =>

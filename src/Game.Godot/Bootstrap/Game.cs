@@ -36,6 +36,18 @@ public static class Game
 	}
 
 	public static GameState State => Session.State;
+
+	// A load can replace State without replacing Session or the nodes that received the input.
+	internal static StateOwner CaptureOwner() => new(Session, State);
+
+	internal readonly record struct StateOwner(GameSession Session, GameState State)
+	{
+		public bool IsCurrent => IsInitialized && ReferenceEquals(Session, Game.Session) && ReferenceEquals(State, Session.State);
+
+		public bool IsAlive(Node node) => IsCurrent && GodotObject.IsInstanceValid(node)
+			&& node.IsInsideTree() && !node.IsQueuedForDeletion();
+	}
+
 	public static GameProfile Profile => Session.Profile;
 	public static IContentRepository ContentRepository
 	{

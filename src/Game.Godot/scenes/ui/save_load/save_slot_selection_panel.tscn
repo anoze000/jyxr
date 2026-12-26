@@ -5,6 +5,15 @@
 
 [ext_resource type="Script" uid="uid://drc3rpvgd2w7a" path="res://UI/Base/VirtualGrid.cs" id="virtual_grid"]
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_slot_text"]
+content_margin_left = 16.0
+content_margin_right = 16.0
+bg_color = Color(0.19, 0.14, 0.09, 0.92)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
 [node name="SaveSlotSelectionPanel" unique_id=1893980029 instance=ExtResource("1_panel")]
 script = ExtResource("2_script")
 
@@ -26,7 +35,7 @@ unique_name_in_owner = true
 layout_mode = 0
 offset_left = 251.0
 offset_top = 209.0
-offset_right = 1073.0
+offset_right = 917.0
 offset_bottom = 253.0
 theme_override_colors/font_color = Color(0.32, 0.22, 0.14, 1)
 theme_override_font_sizes/font_size = 26
@@ -57,3 +66,32 @@ offset_right = 765.0
 offset_bottom = 1056.0
 theme_override_colors/font_color = Color(1, 0, 0, 1)
 text = "删除、覆盖存档无需确认"
+
+[node name="SlotText" type="LineEdit" parent="ContentRoot" parent_id_path=PackedInt32Array(196658441) index="4" unique_id=1909500564]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 938.0
+offset_top = 157.0
+offset_right = 1555.0
+offset_bottom = 219.0
+theme_override_colors/font_color = Color(1, 0.95, 0.83, 1)
+theme_override_colors/font_placeholder_color = Color(0.9, 0.81, 0.66, 1)
+theme_override_colors/caret_color = Color(1, 0.95, 0.83, 1)
+theme_override_font_sizes/font_size = 27
+theme_override_styles/normal = SubResource("StyleBoxFlat_slot_text")
+clear_button_enabled = true
+placeholder_text = "搜索备注、队长或地图"
+
+[node name="EmptyLabel" type="Label" parent="ContentRoot" parent_id_path=PackedInt32Array(196658441) index="5" unique_id=1705116575]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+offset_left = 223.0
+offset_top = 499.0
+offset_right = 1658.0
+offset_bottom = 595.0
+theme_override_colors/font_color = Color(0.32, 0.22, 0.14, 1)
+theme_override_font_sizes/font_size = 32
+text = "没有匹配的存档，试试其他关键词。"
+horizontal_alignment = 1
+vertical_alignment = 1

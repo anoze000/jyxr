@@ -1,3 +1,5 @@
+using Game.Core.Abstractions;
+using Game.Core.Definitions;
 using Game.Core.Affix;
 
 namespace Game.Core.Battle.Talents;
@@ -23,17 +25,18 @@ public sealed class SurviveAtOneHpBattleEffectHandler
             return;
         }
 
-        context.Unit.RestoreHp(1);
-        Complete(context, parameters.AbilityId, parameters.FloatText, parameters.Speech);
+        Complete(context, parameters.AbilityId, new DefeatRecovery(1), parameters.FloatText, parameters.Speech);
     }
 
     internal static void Complete(
         IDefeatPreventionEffectContext context,
         string abilityId,
+        DefeatRecovery recovery,
         string? floatText,
         string? speech)
     {
-        context.PreventDefeat(abilityId);
+        if (!context.TryPreventDefeat(abilityId, recovery))
+            return;
         if (!string.IsNullOrWhiteSpace(floatText))
         {
             context.RequestFloatText(context.Unit, floatText, BattleFloatTextStyle.Special);
@@ -63,17 +66,16 @@ public sealed class QiShieldDefeatPreventionBattleEffectHandler
         IDefeatPreventionEffectContext context,
         QiShieldDefeatPreventionBattleEffectParameters parameters)
     {
-        var mpCost = checked(context.IncomingDamageAmount * parameters.MpCostPerDamage);
+        var mpCost = (long)context.IncomingDamageAmount * parameters.MpCostPerDamage;
         if (context.Unit.Mp < mpCost || !Probability.RollChance(context.Random, parameters.Chance))
         {
             return;
         }
 
-        context.Unit.RestoreHp(1);
-        context.Unit.SpendMp(mpCost);
         SurviveAtOneHpBattleEffectHandler.Complete(
             context,
             parameters.AbilityId,
+            new DefeatRecovery(1, MpCost: (int)mpCost),
             parameters.FloatText,
             parameters.Speech);
     }
@@ -84,7 +86,15 @@ public sealed record EndlessFightingSpiritBattleEffectParameters(
     [property: NotWhiteSpace] string GuaranteedFirstTalentId,
     [property: Probability] double Chance,
     string? FloatText = null,
-    string? Speech = null);
+    string? Speech = null) : IBattleEffectParameterReferences
+{
+    internal TalentDefinition GuaranteedFirstTalent { get; private set; } = null!;
+
+    void IBattleEffectParameterReferences.Resolve(IContentRepository content)
+    {
+        GuaranteedFirstTalent = content.GetTalent(GuaranteedFirstTalentId);
+    }
+}
 
 public sealed class EndlessFightingSpiritBattleEffectHandler
     : CustomBattleEffectHandler<EndlessFightingSpiritBattleEffectParameters, IDefeatPreventionEffectContext>
@@ -96,20 +106,17 @@ public sealed class EndlessFightingSpiritBattleEffectHandler
         IDefeatPreventionEffectContext context,
         EndlessFightingSpiritBattleEffectParameters parameters)
     {
-        var guaranteed = context.Unit.GetAbilityUsageCount(parameters.AbilityId) == 0 &&
-            context.Unit.Character.HasEffectiveTalent(parameters.GuaranteedFirstTalentId);
+        var guaranteed = context.GetAbilityUsageCount(parameters.AbilityId) == 0 &&
+            context.Unit.Character.HasCandidateTalent(parameters.GuaranteedFirstTalent.Id);
         if (!guaranteed && !Probability.RollChance(context.Random, parameters.Chance))
         {
             return;
         }
 
-        context.Unit.RestoreHp(context.Unit.MaxHp);
-        context.Unit.RestoreMp(context.Unit.MaxMp);
-        context.Unit.SetRage(BattleUnit.MaxRage);
-        context.Unit.RecordAbilityUsage(parameters.AbilityId);
         SurviveAtOneHpBattleEffectHandler.Complete(
             context,
             parameters.AbilityId,
+            new DefeatRecovery(context.Unit.MaxHp, Mp: context.Unit.MaxMp, Rage: BattleUnit.MaxRage, RecordUsage: true),
             parameters.FloatText,
             parameters.Speech);
     }

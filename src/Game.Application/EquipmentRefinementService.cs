@@ -103,7 +103,7 @@ public sealed class EquipmentRefinementService
             entry = ApplyOperation(selection, operation, candidate.Affixes);
             _session.Events.Publish(new InventoryChangedEvent());
             _session.Events.Publish(new ToastRequestedEvent(
-                operation.Kind == RefinementOperationKind.Add ? "增加词条成功！" : "洗练成功！"));
+                operation.Kind == RefinementOperationKind.Add ? "新增词条已生效。" : "已换用选中的词条。"));
             await host.PlayEffectAsync(SuccessEffectId, cancellationToken);
         }
     }
@@ -112,7 +112,7 @@ public sealed class EquipmentRefinementService
     {
         cancellationToken.ThrowIfCancellationRequested();
         return ReferenceEquals(State, selection.State) && ReferenceEquals(_session.Profile, selection.Profile)
-            && selection.State.Inventory.Entries.Contains(selection.Entry)
+            && selection.State.Inventory.ContainsEntry(selection.Entry)
             && (selection.Entry is not EquipmentInstanceInventoryEntry equipmentEntry
                 || equipmentEntry.Equipment.ExtraAffixes.SequenceEqual(selection.Affixes));
     }
@@ -171,8 +171,9 @@ public sealed class EquipmentRefinementService
 
         var equipment = selection.State.EquipmentInstanceFactory.Create(
             (EquipmentDefinition)selection.Entry.Definition, affixes);
+        var added = selection.State.Inventory.AddEquipmentInstance(equipment);
         selection.State.Inventory.RemoveItem(selection.Entry.Definition);
-        return selection.State.Inventory.AddEquipmentInstance(equipment);
+        return added;
     }
 
     private sealed record RefinementSelection(

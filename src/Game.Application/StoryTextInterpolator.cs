@@ -9,14 +9,16 @@ internal sealed class StoryTextInterpolator
     private const string HeroVariableName = "MALE";
     private const string FemaleVariableName = "FEMALE";
     private const string ZhenlongLevelVariableName = "ZHENLONG_LEVEL";
-    private static readonly Regex PlaceholderPattern = new(@"\$([A-Z_][A-Z0-9_]*)\$", RegexOptions.Compiled);
+    private static readonly Regex PlaceholderPattern = new(@"\$([\p{L}_〇][\p{L}\d_〇]*)\$", RegexOptions.Compiled);
 
     private readonly GameSession _session;
+    private readonly IExpressionVariableResolver _variables;
 
-    public StoryTextInterpolator(GameSession session)
+    public StoryTextInterpolator(GameSession session, IExpressionVariableResolver variables)
     {
         ArgumentNullException.ThrowIfNull(session);
         _session = session;
+        _variables = variables;
     }
 
     private GameState State => _session.State;
@@ -50,9 +52,16 @@ internal sealed class StoryTextInterpolator
             case FemaleVariableName:
                 return TryResolveCharacterName(Party.HeroineCharacterId, out value);
             case ZhenlongLevelVariableName:
-                value = (_session.Profile.ZhenlongqijuLevel + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                value = ((long)_session.Profile.ZhenlongqijuLevel + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
                 return true;
             default:
+                if (ExpressionSymbol.IsIdentifierStart(variableName[0]) &&
+                    variableName.All(ExpressionSymbol.IsIdentifierPart) &&
+                    _variables.TryResolve(variableName, out var variable))
+                {
+                    value = variable.ToString();
+                    return true;
+                }
                 value = string.Empty;
                 return false;
         }

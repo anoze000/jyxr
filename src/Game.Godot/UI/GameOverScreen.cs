@@ -40,7 +40,7 @@ public partial class GameOverScreen : Control
 	private void Refresh()
 	{
 		_dateLabel.Text = DateTime.Now.ToString("yyyy/M/d", CultureInfo.InvariantCulture);
-		_deathInfoLabel.Text = $"您在这个世界已经累计死亡了{Game.Profile.DeathCount}次";
+		_deathInfoLabel.Text = $"累计身亡：{Game.Profile.DeathCount} 次";
 	}
 
 	private async void OnRestartPressed()
@@ -53,7 +53,18 @@ public partial class GameOverScreen : Control
 		_isStarting = true;
 		SetButtonsDisabled(true);
 		
-		await GameFlow.StartNewGameAsync();
+		try
+		{
+			await GameFlow.StartNewGameAsync();
+		}
+		catch (Exception exception)
+		{
+			Game.Logger.Error("Restart failed.", exception);
+			if (!GodotObject.IsInstanceValid(this) || !IsInsideTree() || IsQueuedForDeletion()) return;
+			_isStarting = false;
+			SetButtonsDisabled(false);
+			UIRoot.Instance.ShowSuggestion(exception.Message);
+		}
 	}
 
 	private void OnLoadGamePressed()

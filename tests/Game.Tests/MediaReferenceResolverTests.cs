@@ -108,34 +108,13 @@ public sealed class MediaReferenceResolverTests
     }
 
     [Fact]
-    public void JsonLoader_LoadsRealBaseModWithUnifiedMediaReferences()
+    public void JsonLoader_LoadsSampleWithUnifiedMediaReferences()
     {
-        var repositoryRoot = FindRepositoryRoot();
-        var modDirectory = Path.Combine(repositoryRoot, "mods", "jyxr-base");
+        var sample = Path.Combine(AppContext.BaseDirectory, "SampleData", "sample-content");
+        var repository = new JsonContentLoader().LoadFromDirectory(sample);
 
-        var loaded = new JsonContentLoader().LoadModContent(
-        [
-            new ModContentInput("jyxr-base", modDirectory, Required: true),
-        ]);
-
-        Assert.NotEmpty(loaded.Repository.Battles);
-        Assert.All(loaded.Repository.Battles.Values,
+        Assert.NotEmpty(repository.Battles);
+        Assert.All(repository.Battles.Values,
             battle => Assert.StartsWith("battle_bg/", battle.Background, StringComparison.Ordinal));
-    }
-
-    private static string FindRepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "engine-free-rpg.slnx")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new DirectoryNotFoundException("Could not locate the repository root.");
     }
 }

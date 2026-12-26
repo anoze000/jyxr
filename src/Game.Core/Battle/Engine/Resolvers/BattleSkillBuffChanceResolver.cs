@@ -5,6 +5,9 @@ namespace Game.Core.Battle;
 
 internal static class BattleSkillBuffChanceResolver
 {
+    public static BattleUnit Recipient(SkillBuffDefinition buff, BattleUnit source, BattleUnit target) =>
+        buff.Buff.IsDebuff ? target : source;
+
     public static double Resolve(
         SkillBuffDefinition buff,
         BattleUnit source,

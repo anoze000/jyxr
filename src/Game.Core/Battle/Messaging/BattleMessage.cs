@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Game.Core.Affix;
+using Game.Core.Model;
 using Game.Core.Model.Skills;
 
 namespace Game.Core.Battle;
@@ -19,7 +20,10 @@ public sealed record BattleFact : BattleMessage
         BattleSkillExperienceEvent? skillExperience = null,
         BattleCharacterExperienceEvent? characterExperience = null,
         BattleLifestealEvent? lifesteal = null,
-        BattleBuffReductionEvent? buffReduction = null)
+        BattleBuffReductionEvent? buffReduction = null,
+        BattleResourceChange? resource = null,
+        BattleAbilityUsage? abilityUsage = null,
+        GridPosition? effectDestination = null)
         : base(unitId, timing)
     {
         Kind = kind;
@@ -31,6 +35,9 @@ public sealed record BattleFact : BattleMessage
         CharacterExperience = characterExperience;
         Lifesteal = lifesteal;
         BuffReduction = buffReduction;
+        Resource = resource;
+        AbilityUsage = abilityUsage;
+        EffectDestination = effectDestination;
     }
 
     public BattleFactKind Kind { get; }
@@ -42,6 +49,9 @@ public sealed record BattleFact : BattleMessage
     public BattleCharacterExperienceEvent? CharacterExperience { get; }
     public BattleLifestealEvent? Lifesteal { get; }
     public BattleBuffReductionEvent? BuffReduction { get; }
+    public BattleResourceChange? Resource { get; }
+    public BattleAbilityUsage? AbilityUsage { get; }
+    public GridPosition? EffectDestination { get; }
 }
 
 public sealed record BattleCue : BattleMessage
@@ -112,6 +122,8 @@ public enum BattleFactKind
     ScopedEffectRemoved,
     SkillLeveledUp,
     CharacterLeveledUp,
+    MpSpent,
+    AbilityUsed,
 }
 
 public enum BattleCueKind
@@ -126,6 +138,8 @@ public enum BattleTraceKind
 }
 
 public sealed record BattleSpeechCue(string Text);
+public sealed record BattleResourceChange(int Delta, int Current, string? AbilityId = null);
+public sealed record BattleAbilityUsage(string AbilityId, int Count);
 public sealed record BattleBuffReductionEvent(
     string BuffId,
     int LevelReduction,
@@ -159,7 +173,12 @@ public enum BattleFloatTextStyle
     Harmful,
     Special,
 }
-public sealed record BattleDamageEvent(int Amount, bool IsCritical = false, string? SourceUnitId = null);
+public sealed record BattleDamageEvent(
+    int Amount,
+    bool IsCritical = false,
+    string? SourceUnitId = null,
+    BattleDamageOrigin Origin = BattleDamageOrigin.Skill,
+    string? SkillId = null);
 public sealed record BattleLifestealEvent(int Amount);
 public sealed record BattleSkillExperienceEvent(string SkillId, string SkillName, SkillKind SkillKind, int AddedExperience, int OldLevel, int NewLevel);
 public sealed record BattleCharacterExperienceEvent(string CharacterId, string CharacterName, int AddedExperience, int OldLevel, int NewLevel);

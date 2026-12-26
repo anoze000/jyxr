@@ -945,7 +945,7 @@ public sealed class BattleEngineTests
             animation: "base_anim");
         var legendSkill = new LegendSkillDefinition(
             Id: "strike_legend",
-            Name: "奥义.天外流星",
+            Name: "奥义.细雨穿林",
             StartSkill: "strike",
             Probability: 1d,
             Conditions: [new RequiredTalentLegendConditionDefinition("heroic")],
@@ -1007,7 +1007,7 @@ public sealed class BattleEngineTests
             castSize: 3);
         var legendSkill = new LegendSkillDefinition(
             Id: "strike_legend",
-            Name: "奥义.天外流星",
+            Name: "奥义.细雨穿林",
             StartSkill: "strike",
             Probability: 1d,
             Conditions: [new RequiredTalentLegendConditionDefinition("heroic")],
@@ -1052,7 +1052,7 @@ public sealed class BattleEngineTests
             castSize: 3);
         var legendSkill = new LegendSkillDefinition(
             Id: "strike_legend",
-            Name: "奥义.天外流星",
+            Name: "奥义.细雨穿林",
             StartSkill: "strike",
             Probability: 0.2d,
             Conditions: [],
@@ -1113,7 +1113,7 @@ public sealed class BattleEngineTests
             castSize: 3);
         var legendSkill = new LegendSkillDefinition(
             Id: "strike_legend",
-            Name: "奥义.天外流星",
+            Name: "奥义.细雨穿林",
             StartSkill: "strike",
             Probability: 0.2d,
             Conditions: [],
@@ -1174,7 +1174,7 @@ public sealed class BattleEngineTests
             castSize: 3);
         var legendSkill = new LegendSkillDefinition(
             Id: "strike_legend",
-            Name: "奥义.天外流星",
+            Name: "奥义.细雨穿林",
             StartSkill: "strike",
             Probability: 1d,
             Conditions: [new RequiredTalentLegendConditionDefinition("heroic")],
@@ -1974,22 +1974,22 @@ public sealed class BattleEngineTests
         var plainTarget = CreateUnit("plain", team: 2, new GridPosition(1, 0), maxHp: 500);
         var talent = new TalentDefinition
         {
-            Id = "乾坤大挪移",
-            Name = "乾坤大挪移",
+            Id = "借势移步",
+            Name = "借势移步",
             Affixes = [CreateQiankunShiftHook()],
         };
-        var qiankunTarget = CreateUnit("qiankun", team: 2, new GridPosition(1, 1), maxHp: 500, talents: [talent]);
+        var redirectTarget = CreateUnit("redirect", team: 2, new GridPosition(1, 1), maxHp: 500, talents: [talent]);
         var calculator = new BattleDamageCalculator(new FixedRandomService(0.5d));
         var expected = calculator.CalculateSkillDamage(new BattleDamageContext(source, plainTarget, source.Character.GetExternalSkills().Single())).Amount;
         source.ActionGauge = 100;
-        var state = new BattleState(new BattleGrid(4, 4), [source, qiankunTarget]);
+        var state = new BattleState(new BattleGrid(4, 4), [source, redirectTarget]);
         var engine = new BattleEngine(calculator, random: new FixedRandomService(0.1d));
         engine.BeginAction(state, source.Id);
 
-        var result = engine.CastSkill(state, source.Id, source.Character.GetExternalSkills().Single(), qiankunTarget.Position);
+        var result = engine.CastSkill(state, source.Id, source.Character.GetExternalSkills().Single(), redirectTarget.Position);
 
         Assert.True(result.Success);
-        Assert.Equal(500 - expected / 2, qiankunTarget.Hp);
+        Assert.Equal(500 - expected / 2, redirectTarget.Hp);
     }
 
     [Fact]
@@ -2274,8 +2274,8 @@ public sealed class BattleEngineTests
             },
             externalSkills: [new InitialExternalSkillEntryDefinition(skillDefinition, 1)]);
         var endless = CreateDefeatPreventionTalent(
-            "无尽斗志", "endless_fighting_spirit", priority: 100,
-            """{"abilityId":"无尽斗志","guaranteedFirstTalentId":"我就是神","chance":1}""");
+            "余烬复燃", "endless_fighting_spirit", priority: 100,
+            """{"abilityId":"余烬复燃","guaranteedFirstTalentId":"引火者","chance":1}""");
         var qiShield = CreateDefeatPreventionTalent(
             "真气护体", "qi_shield_defeat_prevention", priority: 200,
             """{"abilityId":"真气护体","chance":1,"mpCostPerDamage":2}""");
@@ -2298,7 +2298,7 @@ public sealed class BattleEngineTests
         Assert.True(result.Success);
         Assert.Equal(1, target.Hp);
         Assert.Equal(10000, target.Mp);
-        Assert.Equal(0, target.GetAbilityUsageCount("无尽斗志"));
+        Assert.Equal(0, target.GetAbilityUsageCount("余烬复燃"));
         Assert.Contains(result.Messages, message =>
             message is BattleFact
             {
@@ -2307,7 +2307,7 @@ public sealed class BattleEngineTests
                 Detail: "百足之虫",
             });
         Assert.DoesNotContain(result.Messages, message =>
-            message is BattleFact { Kind: BattleFactKind.DefeatPrevented, Detail: "真气护体" or "无尽斗志" });
+            message is BattleFact { Kind: BattleFactKind.DefeatPrevented, Detail: "真气护体" or "余烬复燃" });
     }
 
     [Fact]
@@ -2342,6 +2342,93 @@ public sealed class BattleEngineTests
         Assert.True(result.Success);
         Assert.Equal(1, target.Hp);
         Assert.Equal(10000 - incomingDamage * 2, target.Mp);
+        var spent = Assert.Single(result.Messages.OfType<BattleFact>(), fact => fact.Kind == BattleFactKind.MpSpent);
+        Assert.Equal(new BattleResourceChange(-incomingDamage * 2, target.Mp, "真气护体"), spent.Resource);
+    }
+
+    [Fact]
+    public void CastSkill_BlockedRecoveryDoesNotChargeForDefeatPrevention()
+    {
+        var skill = TestContentFactory.CreateExternalSkill(
+            "strike", powerBase: 10, impactType: SkillImpactType.Single, impactSize: 0, castSize: 3);
+        var source = CreateUnit("source", 1, new GridPosition(0, 0),
+            stats: new Dictionary<StatType, int> { [StatType.Quanzhang] = 100, [StatType.Bili] = 120 },
+            externalSkills: [new InitialExternalSkillEntryDefinition(skill, 1)]);
+        var shield = CreateDefeatPreventionTalent("shield", "qi_shield_defeat_prevention", 200,
+            """{"abilityId":"shield","chance":1,"mpCostPerDamage":2}""");
+        var noRecovery = new TalentDefinition
+        {
+            Id = "blocked",
+            Name = "blocked",
+            Affixes = [new HookAffix
+            {
+                Timing = HookTiming.BeforeRecoveryResolved,
+                Effects = [new ModifyRecoveryBattleHookEffectDefinition(ModifierOp.Override, 0)],
+            }],
+        };
+        var target = CreateUnit("target", 2, new GridPosition(1, 0), maxHp: 1, maxMp: 10000,
+            talents: [shield, noRecovery]);
+        source.ActionGauge = 100;
+        var state = new BattleState(new BattleGrid(4, 4), [source, target]);
+        var engine = new BattleEngine(new BattleDamageCalculator(new FixedRandomService(0.5d)),
+            random: new FixedRandomService(0d));
+        engine.BeginAction(state, source.Id);
+        var result = engine.CastSkill(state, source.Id, source.Character.ExternalSkills.Single(), target.Position);
+
+        Assert.True(result.Success);
+        Assert.False(target.IsAlive);
+        Assert.Equal(10000, target.Mp);
+        Assert.Contains(result.Messages, m => m is BattleTrace { Timing: HookTiming.BeforeRecoveryResolved });
+        Assert.DoesNotContain(result.Messages, m => m is BattleFact
+            { Kind: BattleFactKind.DefeatPrevented or BattleFactKind.MpSpent or BattleFactKind.AbilityUsed });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CastSkill_TransferCountsActualLossOnceForSkillLifesteal(bool includeTransferredDamage)
+    {
+        var strike = TestContentFactory.CreateExternalSkill(
+            "strike", powerBase: 10, impactType: SkillImpactType.Single, impactSize: 0, castSize: 3)
+            with { LifestealRate = 0.25 };
+        var addRate = new TalentDefinition
+        {
+            Id = "extra", Name = "extra",
+            Affixes = [new HookAffix
+            {
+                Timing = HookTiming.OnDamageDealt,
+                Effects = [new ModifyLifestealBattleHookEffectDefinition(0.25)],
+            }],
+        };
+        var source = CreateUnit("source", 1, new GridPosition(0, 0), maxHp: 10000, hp: 1,
+            stats: new Dictionary<StatType, int> { [StatType.Quanzhang] = 100, [StatType.Bili] = 120 },
+            externalSkills: [new InitialExternalSkillEntryDefinition(strike, 1)], talents: [addRate]);
+        var transfer = new CustomBattleEffectDefinition("bagua_formation",
+            JsonSerializer.SerializeToElement(new { transferFactor = 0.5, includeTransferredDamage }));
+        transfer.Resolve(TestContentFactory.CreateRepository());
+        var formation = new TalentDefinition
+        {
+            Id = "formation", Name = "formation",
+            Affixes = [new HookAffix { Timing = HookTiming.BeforeDamageApplied, Effects = [transfer] }],
+        };
+        var target = CreateUnit("target", 2, new GridPosition(1, 0), maxHp: 10000, talents: [formation]);
+        var defender = CreateUnit("defender", 2, new GridPosition(2, 0), maxHp: 6);
+        source.ActionGauge = 100;
+        var state = new BattleState(new BattleGrid(4, 4), [source, target, defender]);
+        var engine = new BattleEngine(new BattleDamageCalculator(new FixedRandomService(0.5d)),
+            random: new FixedRandomService(0d));
+        engine.BeginAction(state, source.Id);
+        var result = engine.CastSkill(state, source.Id, source.Character.ExternalSkills.Single(), target.Position);
+
+        Assert.True(result.Success);
+        Assert.False(defender.IsAlive);
+        Assert.Contains(result.Messages, m => m is BattleFact
+            { Damage: { Origin: BattleDamageOrigin.Transfer, Amount: 6, SkillId: "strike", SourceUnitId: "source" } });
+        var expected = (target.MaxHp - target.Hp + (includeTransferredDamage ? 6 : 0)) / 2;
+        var drain = Assert.Single(result.Messages.OfType<BattleFact>(), f => f.Kind == BattleFactKind.Lifesteal);
+        Assert.Equal(expected, drain.Lifesteal?.Amount);
+        Assert.Equal(1 + expected, source.Hp);
+        Assert.Single(result.Messages.OfType<BattleTrace>(), t => t.Timing == HookTiming.OnDamageDealt);
     }
 
     [Fact]
@@ -2359,12 +2446,12 @@ public sealed class BattleEngineTests
             },
             externalSkills: [new InitialExternalSkillEntryDefinition(skillDefinition, 1)]);
         var endless = CreateDefeatPreventionTalent(
-            "无尽斗志", "endless_fighting_spirit", priority: 100,
-            """{"abilityId":"无尽斗志","guaranteedFirstTalentId":"我就是神","chance":0.1}""");
-        var god = new TalentDefinition { Id = "我就是神", Name = "我就是神" };
+            "余烬复燃", "endless_fighting_spirit", priority: 100,
+            """{"abilityId":"余烬复燃","guaranteedFirstTalentId":"引火者","chance":0.1}""");
+        var firstRevive = new TalentDefinition { Id = "引火者", Name = "引火者" };
         var target = CreateUnit(
             "target", team: 2, new GridPosition(1, 0), maxHp: 1, maxMp: 30,
-            talents: [endless, god]);
+            talents: [endless, firstRevive]);
         source.ActionGauge = 100;
         var state = new BattleState(new BattleGrid(4, 4), [source, target]);
         var engine = new BattleEngine(
@@ -2379,7 +2466,11 @@ public sealed class BattleEngineTests
         Assert.Equal(target.MaxHp, target.Hp);
         Assert.Equal(target.MaxMp, target.Mp);
         Assert.Equal(BattleUnit.MaxRage, target.Rage);
-        Assert.Equal(1, target.GetAbilityUsageCount("无尽斗志"));
+        Assert.Contains(first.Messages, message =>
+            message is BattleFact { Kind: BattleFactKind.RageChanged, Resource.AbilityId: "余烬复燃" });
+        Assert.Contains(first.Messages, message =>
+            message is BattleFact { Kind: BattleFactKind.AbilityUsed, AbilityUsage: { AbilityId: "余烬复燃", Count: 1 } });
+        Assert.Equal(1, target.GetAbilityUsageCount("余烬复燃"));
 
         engine.EndAction(state, source.Id);
         target.TakeDamage(target.MaxHp - 1);
@@ -2390,7 +2481,7 @@ public sealed class BattleEngineTests
 
         Assert.True(second.Success);
         Assert.False(target.IsAlive);
-        Assert.Equal(1, target.GetAbilityUsageCount("无尽斗志"));
+        Assert.Equal(1, target.GetAbilityUsageCount("余烬复燃"));
     }
 
     [Fact]
@@ -2503,10 +2594,10 @@ public sealed class BattleEngineTests
         using var parameters = JsonDocument.Parse(
             """
             {
-              "formationTalentId": "真武七截阵",
+              "formationTalentId": "回澜阵",
               "interceptChance": 1,
               "damageFactor": 0.3,
-              "speech": "真武七截阵"
+              "speech": "合拢阵势！"
             }
             """);
         var intercept = new CustomBattleEffectDefinition(
@@ -2514,8 +2605,8 @@ public sealed class BattleEngineTests
             parameters.RootElement.Clone());
         var formation = new TalentDefinition
         {
-            Id = "真武七截阵",
-            Name = "真武七截阵",
+            Id = "回澜阵",
+            Name = "回澜阵",
             Affixes =
             [
                 new HookAffix
@@ -2744,7 +2835,7 @@ public sealed class BattleEngineTests
             impactType: SkillImpactType.Single,
             impactSize: 0,
             castSize: 3);
-        var talent = CreateDamageContextTalent("段王爷的电眼", CreateFemaleOrEunuchMissHook());
+        var talent = CreateDamageContextTalent("乱影迷踪", CreateFemaleOrEunuchMissHook());
         var femaleSource = CreateUnit(
             "female_source",
             team: 1,
@@ -2829,7 +2920,7 @@ public sealed class BattleEngineTests
             },
             talents:
             [
-                CreateDamageContextTalent("段王爷的电眼", CreateOnHitConfirmedTargetStunHook(stun)),
+                CreateDamageContextTalent("乱影迷踪", CreateOnHitConfirmedTargetStunHook(stun)),
             ],
             externalSkills: [new InitialExternalSkillEntryDefinition(skillDefinition, 1)]);
         var hitTarget = CreateUnit(
@@ -2864,7 +2955,7 @@ public sealed class BattleEngineTests
             },
             talents:
             [
-                CreateDamageContextTalent("段王爷的电眼", CreateOnHitConfirmedTargetStunHook(stun)),
+                CreateDamageContextTalent("乱影迷踪", CreateOnHitConfirmedTargetStunHook(stun)),
             ],
             externalSkills: [new InitialExternalSkillEntryDefinition(skillDefinition, 1)]);
         var missTarget = CreateUnit(
@@ -2896,7 +2987,7 @@ public sealed class BattleEngineTests
     [Fact]
     public void CastSkill_ExtraStrikeBuffDealsAdditionalDamageAfterHit()
     {
-        var extraStrike = CreateExtraStrikeBuff("左右互搏", [0.6d]);
+        var extraStrike = CreateExtraStrikeBuff("双桨齐摇", [0.6d]);
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
             powerBase: 10,
@@ -3090,7 +3181,7 @@ public sealed class BattleEngineTests
     [Fact]
     public void CastSkill_ExtraStrikeDoesNotRepeatSkillBuffs()
     {
-        var extraStrike = CreateExtraStrikeBuff("左右互搏", [0.6d]);
+        var extraStrike = CreateExtraStrikeBuff("双桨齐摇", [0.6d]);
         var poison = new BuffDefinition { Id = "中毒", Name = "中毒", IsDebuff = true };
         var skillDefinition = TestContentFactory.CreateExternalSkill(
             "strike",
@@ -3318,7 +3409,7 @@ public sealed class BattleEngineTests
             new GridPosition(0, 0),
             stats: sourceStats,
             externalSkills: [new InitialExternalSkillEntryDefinition(skillDefinition, 1)]);
-        var mixedYuan = TestContentFactory.CreateInternalSkill("混元功");
+        var bankStance = TestContentFactory.CreateInternalSkill("河堤桩");
         var guardedTarget = CreateUnit(
             "guarded",
             team: 2,
@@ -3328,10 +3419,10 @@ public sealed class BattleEngineTests
             talents:
             [
                 CreateDamageContextTalent("金刚", CreateJingangDamageContextHook()),
-                CreateDamageContextTalent("混元一气", CreateInternalSkillDefenceMultiplierHook("混元功", 1.5d)),
+                CreateDamageContextTalent("立桩", CreateInternalSkillDefenceMultiplierHook("河堤桩", 1.5d)),
                 CreateDamageContextTalent("宝甲", CreateFinalDamageMultiplierHook(0.95d)),
             ],
-            internalSkills: [new InitialInternalSkillEntryDefinition(mixedYuan, Equipped: true)]);
+            internalSkills: [new InitialInternalSkillEntryDefinition(bankStance, Equipped: true)]);
         var calculator = new BattleDamageCalculator(new FixedRandomService(0.5d));
         var expectedContext = calculator.CreateSkillDamageContext(new BattleDamageContext(source, guardedTarget, source.Character.GetExternalSkills().Single()));
         expectedContext.AddModifier(BattleDamageContextField.TargetDefence, ModifierOp.More, 1.2d);
@@ -3462,8 +3553,8 @@ public sealed class BattleEngineTests
                 CreateIshirenTalent(),
                 new TalentDefinition
                 {
-                    Id = "草头百姓",
-                    Name = "草头百姓",
+                    Id = "引渡人",
+                    Name = "引渡人",
                 },
             ]);
         var calculator = new BattleDamageCalculator(new FixedRandomService(0.5d));
@@ -3525,7 +3616,7 @@ public sealed class BattleEngineTests
     public void CastSkill_AggregatesSourceSideDamageContextHookModifiers()
     {
         var skillDefinition = TestContentFactory.CreateExternalSkill(
-            "太极拳",
+            "回澜拳",
             powerBase: 10,
             impactType: SkillImpactType.Single,
             impactSize: 0,
@@ -3535,7 +3626,7 @@ public sealed class BattleEngineTests
             [StatType.Quanzhang] = 100,
             [StatType.Bili] = 120,
         };
-        var northSea = TestContentFactory.CreateInternalSkill("北冥神功");
+        var tidalBreath = TestContentFactory.CreateInternalSkill("潮息诀");
         var source = CreateUnit(
             "source",
             team: 1,
@@ -3543,13 +3634,13 @@ public sealed class BattleEngineTests
             stats: sourceStats,
             talents:
             [
-                CreateDamageContextTalent("北冥真气", CreateSourceInternalSkillAttackMultiplierHook("北冥神功", 1.8d)),
-                CreateDamageContextTalent("太极宗师", CreateSourceSkillNameAttackAndCritHook("太极", 1.2d, 0.15d)),
+                CreateDamageContextTalent("潮息共鸣", CreateSourceInternalSkillAttackMultiplierHook("潮息诀", 1.8d)),
+                CreateDamageContextTalent("回澜宗师", CreateSourceSkillNameAttackAndCritHook("回澜", 1.2d, 0.15d)),
                 CreateDamageContextTalent("神经病", CreateSourceAttackHighMultiplierHook(1.1d)),
                 CreateDamageContextTalent("鲁莽", CreateSourceAttackMultiplierHook(1.06d)),
             ],
             externalSkills: [new InitialExternalSkillEntryDefinition(skillDefinition, 1)],
-            internalSkills: [new InitialInternalSkillEntryDefinition(northSea, Equipped: true)]);
+            internalSkills: [new InitialInternalSkillEntryDefinition(tidalBreath, Equipped: true)]);
         var target = CreateUnit("target", team: 2, new GridPosition(1, 0), maxHp: 1000);
         var calculator = new BattleDamageCalculator(new FixedRandomService(0.5d));
         var expectedContext = calculator.CreateSkillDamageContext(new BattleDamageContext(source, target, source.Character.GetExternalSkills().Single()));
@@ -3574,7 +3665,7 @@ public sealed class BattleEngineTests
     public void CastSkill_RequestsSpeechWhenBeforeSkillCastWeaponTypeHookMatches()
     {
         var skillDefinition = TestContentFactory.CreateExternalSkill(
-            "独孤九剑",
+            "苇岸剑法",
             powerBase: 10,
             type: WeaponType.Jianfa,
             impactType: SkillImpactType.Single,
@@ -3582,9 +3673,9 @@ public sealed class BattleEngineTests
             castSize: 3);
         var talent = new TalentDefinition
         {
-            Id = "浪子剑客",
-            Name = "浪子剑客",
-            Affixes = [CreateSourceSkillWeaponTypeSpeechHook(WeaponType.Jianfa, "无招胜有招!")],
+            Id = "巡河剑客",
+            Name = "巡河剑客",
+            Affixes = [CreateSourceSkillWeaponTypeSpeechHook(WeaponType.Jianfa, "接我这一剑！")],
         };
         var source = CreateUnit(
             "source",
@@ -3610,14 +3701,14 @@ public sealed class BattleEngineTests
         Assert.True(result.Success);
         var speech = Assert.Single(result.Messages.OfType<BattleCue>(), battleEvent => battleEvent.Kind == BattleCueKind.SpeechRequested);
         Assert.Equal(source.Id, speech.UnitId);
-        Assert.Equal("无招胜有招!", speech.Speech?.Text);
+        Assert.Equal("接我这一剑！", speech.Speech?.Text);
     }
 
     [Fact]
     public void CastSkill_DoesNotRequestSpeechWhenBeforeSkillCastWeaponTypeHookDoesNotMatch()
     {
         var skillDefinition = TestContentFactory.CreateExternalSkill(
-            "太祖长拳",
+            "渡口长拳",
             powerBase: 10,
             type: WeaponType.Quanzhang,
             impactType: SkillImpactType.Single,
@@ -3625,9 +3716,9 @@ public sealed class BattleEngineTests
             castSize: 3);
         var talent = new TalentDefinition
         {
-            Id = "浪子剑客",
-            Name = "浪子剑客",
-            Affixes = [CreateSourceSkillWeaponTypeSpeechHook(WeaponType.Jianfa, "无招胜有招!")],
+            Id = "巡河剑客",
+            Name = "巡河剑客",
+            Affixes = [CreateSourceSkillWeaponTypeSpeechHook(WeaponType.Jianfa, "接我这一剑！")],
         };
         var source = CreateUnit(
             "source",
@@ -3658,7 +3749,7 @@ public sealed class BattleEngineTests
     public void CastSkill_AfterSkillCastWeaponTypeHookReceivesSkillContext()
     {
         var skillDefinition = TestContentFactory.CreateExternalSkill(
-            "独孤九剑",
+            "苇岸剑法",
             powerBase: 10,
             type: WeaponType.Jianfa,
             impactType: SkillImpactType.Single,
@@ -3666,9 +3757,9 @@ public sealed class BattleEngineTests
             castSize: 3);
         var talent = new TalentDefinition
         {
-            Id = "浪子剑客",
-            Name = "浪子剑客",
-            Affixes = [CreateAfterSkillCastWeaponTypeSpeechHook(WeaponType.Jianfa, "剑随心动")],
+            Id = "巡河剑客",
+            Name = "巡河剑客",
+            Affixes = [CreateAfterSkillCastWeaponTypeSpeechHook(WeaponType.Jianfa, "收剑归鞘。")],
         };
         var source = CreateUnit(
             "source",
@@ -3694,7 +3785,7 @@ public sealed class BattleEngineTests
         Assert.True(result.Success);
         var speech = Assert.Single(result.Messages.OfType<BattleCue>(), battleEvent => battleEvent.Kind == BattleCueKind.SpeechRequested);
         Assert.Equal(HookTiming.AfterSkillCast, speech.Timing);
-        Assert.Equal("剑随心动", speech.Speech?.Text);
+        Assert.Equal("收剑归鞘。", speech.Speech?.Text);
     }
 
     [Fact]
@@ -4320,14 +4411,14 @@ public sealed class BattleEngineTests
     private static TalentDefinition CreateIshirenTalent() =>
         new()
         {
-            Id = "异世人",
-            Name = "异世人",
+            Id = "远游客",
+            Name = "远游客",
             Affixes =
             [
                 CreateIshirenSourceHook(maxInclusive: 0.2d),
-                CreateIshirenSourceHook(minExclusive: 0.2d, maxInclusive: 0.5d, requiredTalentId: "草头百姓"),
+                CreateIshirenSourceHook(minExclusive: 0.2d, maxInclusive: 0.5d, requiredTalentId: "引渡人"),
                 CreateIshirenTargetHook(maxInclusive: 0.2d),
-                CreateIshirenTargetHook(minExclusive: 0.2d, maxInclusive: 0.5d, requiredTalentId: "草头百姓"),
+                CreateIshirenTargetHook(minExclusive: 0.2d, maxInclusive: 0.5d, requiredTalentId: "引渡人"),
             ],
         };
 
@@ -4607,6 +4698,7 @@ public sealed class BattleEngineTests
             {
                 Assert.Equal(source.Id, damage.UnitId);
                 Assert.Equal(1000, damage.Damage?.Amount);
+                Assert.Equal(BattleDamageOrigin.CastCost, damage.Damage?.Origin);
             });
         Assert.Contains(result.Messages, message =>
             message is BattleTrace { Kind: BattleTraceKind.HooksTriggered, UnitId: "source", Timing: HookTiming.OnDamageTaken });
@@ -4655,6 +4747,116 @@ public sealed class BattleEngineTests
             damageFacts,
             damage => Assert.Equal(600, damage.Damage?.Amount),
             damage => Assert.Equal(1200, damage.Damage?.Amount));
+    }
+
+    [Theory]
+    [InlineData("mutual_destruction_sword", false)]
+    [InlineData("mutual_destruction_sword", true)]
+    [InlineData("heaven_and_earth_same_lifespan", false)]
+    [InlineData("heaven_and_earth_same_lifespan", true)]
+    public void CastSkill_SacrificeWithoutEligibleTargetsCostsNoHpInPreviewOrExecution(
+        string effectId, bool aimAtAlly)
+    {
+        var skill = CreateCustomSpecialSkill("sacrifice", effectId) with { Intent = SpecialSkillIntent.Offensive };
+        var source = CreateUnit("source", 1, new GridPosition(0, 0), maxHp: 900, specialSkills: [skill]);
+        var ally = CreateUnit("ally", 1, new GridPosition(1, 0));
+        var enemy = CreateUnit("enemy", 2, new GridPosition(2, 1));
+        var state = new BattleState(new BattleGrid(3, 2), [source, ally, enemy],
+            new BattleRuleSettings { Difficulty = GameDifficulty.Normal });
+        source.ActionGauge = 100;
+        var engine = new BattleEngine(random: new FixedRandomService(0d));
+        engine.BeginAction(state, source.Id);
+        var instance = source.Character.GetSpecialSkills().Single();
+        var position = aimAtAlly ? ally.Position : new GridPosition(0, 1);
+        var targets = BattleSkillTargeting.ResolveEffectiveTargets(state, source, instance,
+            BattleEngine.GetImpactPositions(source.Position, position, instance.ImpactType, instance.ImpactSize));
+        Assert.Empty(targets);
+
+        var evaluation = new SpecialSkillAiScorer().Score(new BattleSkillAiContext(
+            state, source, instance, source.Position, position, targets));
+        Assert.Equal(0, evaluation.AllyDamage);
+        Assert.Equal(0, evaluation.AllyKills);
+
+        var result = engine.CastSkill(state, source.Id, instance, position);
+
+        Assert.True(result.Success);
+        Assert.Empty(result.Value!.AffectedUnitIds);
+        Assert.Equal(900, source.Hp);
+        Assert.DoesNotContain(result.Messages.OfType<BattleFact>(), f => f.Kind == BattleFactKind.Damaged);
+    }
+
+    [Theory]
+    [InlineData("mutual_destruction_sword", 1000, 1000)]
+    [InlineData("heaven_and_earth_same_lifespan", 1200, 600)]
+    public void CastSkill_SacrificeCannotBeOffsetByLifestealAndAiCountsCostOnce(
+        string effectId, int expectedCost, int expectedDamage)
+    {
+        var skill = CreateCustomSpecialSkill("sacrifice", effectId) with
+        {
+            Intent = SpecialSkillIntent.Offensive,
+            Targeting = new SkillTargetingDefinition(CastSize: 1, ImpactType: SkillImpactType.Plus, ImpactSize: 1),
+        };
+        var drain = CreateDamageContextTalent("drain", new HookAffix
+        {
+            Timing = HookTiming.OnDamageDealt,
+            Effects = [new ModifyLifestealBattleHookEffectDefinition(0.5)],
+        });
+        var source = CreateUnit("source", 1, new GridPosition(0, 0), maxHp: 3000, hp: 1200,
+            talents: [drain], specialSkills: [skill]);
+        var first = CreateUnit("first", 2, new GridPosition(1, 0), maxHp: 5000);
+        var second = CreateUnit("second", 2, new GridPosition(2, 0), maxHp: 5000);
+        var state = new BattleState(new BattleGrid(3, 2), [source, first, second]);
+        source.ActionGauge = 100;
+        var engine = new BattleEngine(random: new FixedRandomService(0d));
+        engine.BeginAction(state, source.Id);
+        var instance = source.Character.GetSpecialSkills().Single();
+        var evaluation = new SpecialSkillAiScorer().Score(new BattleSkillAiContext(
+            state, source, instance, source.Position, first.Position, [first, second]));
+        Assert.Equal(expectedCost, evaluation.AllyDamage);
+        Assert.Equal(expectedCost >= source.Hp ? 1 : 0, evaluation.AllyKills);
+        Assert.Equal(1200, source.Hp);
+
+        var result = engine.CastSkill(state, source.Id, instance, first.Position);
+
+        Assert.True(result.Success);
+        Assert.Equal(5000 - expectedDamage, first.Hp);
+        Assert.Equal(5000 - expectedDamage, second.Hp);
+        Assert.Equal(1200 - expectedCost, source.Hp);
+        Assert.DoesNotContain(result.Messages.OfType<BattleFact>(), f => f.Kind == BattleFactKind.Lifesteal);
+        var cost = Assert.Single(result.Messages.OfType<BattleFact>(), f => f.Damage?.Origin == BattleDamageOrigin.CastCost);
+        Assert.Equal(expectedCost, cost.Damage?.Amount);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CastSkill_FirearmAppliesSkillDebuffsOnlyAfterConfirmedHit(bool evade)
+    {
+        var wound = new BuffDefinition { Id = "伤害加深", Name = "伤害加深", IsDebuff = true };
+        var slow = new BuffDefinition { Id = "缓速", Name = "缓速", IsDebuff = true };
+        var skill = CreateCustomSpecialSkill("ranged", "firearm_damage") with
+        {
+            Intent = SpecialSkillIntent.Offensive,
+            Buffs = [new SkillBuffDefinition(wound, 3, 3, 100), new SkillBuffDefinition(slow, 3, 3, 100)],
+        };
+        var source = CreateUnit("source", 1, new GridPosition(0, 0), specialSkills: [skill]);
+        var target = CreateUnit("target", 2, new GridPosition(1, 0), maxHp: 500,
+            talents: evade ? [CreateDamageContextTalent("闪避", CreateBeforeHitCancelHook())] : []);
+        source.ActionGauge = 100;
+        var state = new BattleState(new BattleGrid(3, 2), [source, target]);
+        var engine = new BattleEngine(random: new FixedRandomService(0.5d));
+        engine.BeginAction(state, source.Id);
+
+        var result = engine.CastSkill(state, source.Id, source.Character.GetSpecialSkills().Single(), target.Position);
+
+        Assert.True(result.Success);
+        Assert.Equal(evade ? 500 : 300, target.Hp);
+        Assert.Equal(!evade, target.HasBuff(wound.Id));
+        Assert.Equal(!evade, target.HasBuff(slow.Id));
+        var facts = result.Messages.OfType<BattleFact>()
+            .Where(f => f.Kind is BattleFactKind.Damaged or BattleFactKind.BuffApplied).ToList();
+        Assert.Equal(evade ? 1 : 3, facts.Count);
+        Assert.Equal(BattleFactKind.Damaged, facts[0].Kind);
     }
 
     [Fact]
@@ -4862,7 +5064,8 @@ public sealed class BattleEngineTests
                 },
             ],
         };
-        effect.Resolve(TestContentFactory.CreateRepository(talents: [talent]));
+        var firstRevive = new TalentDefinition { Id = "引火者", Name = "引火者" };
+        effect.Resolve(TestContentFactory.CreateRepository(talents: [talent, firstRevive]));
         return talent;
     }
 

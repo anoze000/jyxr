@@ -1,7 +1,4 @@
 using Game.Core.Definitions;
-using Game.Core.Definitions.Skills;
-using Game.Core.Affix;
-using Game.Core.Model;
 using Game.Core.Story;
 
 namespace Game.Content.Loading;
@@ -12,45 +9,49 @@ public sealed partial class JsonContentLoader
         ContentPackage package,
         IReadOnlyDictionary<string, StoryScript> storyScripts)
     {
-        var repository = new InMemoryContentRepository
+        ArgumentNullException.ThrowIfNull(package);
+        var repository = RegisterDefinitions(package, storyScripts);
+        ResolveReferences(repository);
+        return repository;
+    }
+
+    private static InMemoryContentRepository RegisterDefinitions(
+        ContentPackage package, IReadOnlyDictionary<string, StoryScript> storyScripts) =>
+        new()
         {
-            Battles = IndexById(package.Battles, "Battle"),
-            ScopedBattleEffects = IndexById(package.ScopedBattleEffects, "ScopedBattleEffect"),
-            Characters = IndexById(package.Characters, "Character"),
-            ExternalSkills = IndexById(package.ExternalSkills, "ExternalSkill"),
-            GameTips = IndexById(package.GameTips, "GameTip"),
-            GrowTemplates = IndexById(package.GrowTemplates, "GrowTemplate"),
-            InternalSkills = IndexById(package.InternalSkills, "InternalSkill"),
+            Battles = IndexById(package.Battles, "Battle", static d => d.Id),
+            ScopedBattleEffects = IndexById(package.ScopedBattleEffects, "ScopedBattleEffect", static d => d.Id),
+            Characters = IndexById(package.Characters, "Character", static d => d.Id),
+            ExternalSkills = IndexById(package.ExternalSkills, "ExternalSkill", static d => d.Id),
+            GameTips = IndexById(package.GameTips, "GameTip", static d => d.Id),
+            GrowTemplates = IndexById(package.GrowTemplates, "GrowTemplate", static d => d.Id),
+            InternalSkills = IndexById(package.InternalSkills, "InternalSkill", static d => d.Id),
             LegendSkills = package.LegendSkills.ToList(),
-            Maps = IndexById(package.Maps, "Map"),
+            Maps = IndexById(package.Maps, "Map", static d => d.Id),
             WorldTriggers = package.WorldTriggers.ToList(),
-            Resources = IndexById(package.Resources, "Resource"),
-            Sects = IndexOrderedById(package.Sects, "Sect"),
-            Shops = IndexById(package.Shops, "Shop"),
-            SpecialSkills = IndexById(package.SpecialSkills, "SpecialSkill"),
+            Resources = IndexById(package.Resources, "Resource", static d => d.Id),
+            Sects = IndexOrderedById(package.Sects, "Sect", static d => d.Id),
+            Shops = IndexById(package.Shops, "Shop", static d => d.Id),
+            SpecialSkills = IndexById(package.SpecialSkills, "SpecialSkill", static d => d.Id),
             StoryScripts = new Dictionary<string, StoryScript>(storyScripts, StringComparer.Ordinal),
             StorySegments = BuildStorySegments(storyScripts),
-            Items = BuildItems(package),
-            ItemTags = IndexById(package.ItemTags, "ItemTag"),
+            Items = IndexById(package.Items, "Item", static d => d.Id),
+            ItemTags = IndexById(package.ItemTags, "ItemTag", static d => d.Id),
             EquipmentRandomAffixTables = package.RandomAffixTables.ToList(),
-            Buffs = IndexById(package.Buffs, "Buff"),
-            Talents = IndexById(package.Talents, "Talent"),
-            Equipments = IndexById(package.Items.OfType<EquipmentDefinition>(), "Equipment"),
-            Towers = IndexById(package.Towers, "Tower"),
+            Buffs = IndexById(package.Buffs, "Buff", static d => d.Id),
+            Talents = IndexById(package.Talents, "Talent", static d => d.Id),
+            Equipments = IndexById(package.Items.OfType<EquipmentDefinition>(), "Equipment", static d => d.Id),
+            Towers = IndexById(package.Towers, "Tower", static d => d.Id),
         };
 
+    private static void ResolveReferences(InMemoryContentRepository repository)
+    {
         ValidateItemTags(repository);
-        ResolveItemTags(repository);
-
-        ResolveAffixes(repository);
-
-        foreach (var effect in repository.ScopedBattleEffects.Values)
+        foreach (var item in repository.Items.Values)
         {
-            foreach (var affix in effect.Affixes)
-            {
-                affix.Resolve(repository);
-            }
+            item.ResolveTags(repository);
         }
+        AffixReferenceResolver.Resolve(repository);
 
         foreach (var definition in repository.SpecialSkills.Values)
         {
@@ -76,58 +77,7 @@ public sealed partial class JsonContentLoader
         {
             definition.Resolve(repository);
         }
-
-        return repository;
     }
-
-    private static void ResolveItemTags(InMemoryContentRepository repository)
-    {
-        foreach (var item in repository.Items.Values)
-        {
-            item.ResolveTags(repository);
-        }
-    }
-
-    private static void ResolveAffixes(InMemoryContentRepository repository)
-    {
-        var providers = repository.Talents.Values
-            .Cast<IAffixProvider>()
-            .Concat(repository.Buffs.Values)
-            .Concat(repository.Equipments.Values);
-
-        foreach (var provider in providers)
-        {
-            foreach (var affix in provider.Affixes)
-            {
-                affix.Resolve(repository);
-            }
-        }
-
-        foreach (var skill in repository.ExternalSkills.Values)
-        {
-            foreach (var affix in skill.Affixes)
-            {
-                var effect = affix.Effect;
-                Ensure(effect is not null, $"ExternalSkill '{skill.Id}' has skill affix without effect.");
-                effect!.Resolve(repository);
-            }
-        }
-
-        foreach (var skill in repository.InternalSkills.Values)
-        {
-            foreach (var affix in skill.Affixes)
-            {
-                var effect = affix.Effect;
-                Ensure(effect is not null, $"InternalSkill '{skill.Id}' has skill affix without effect.");
-                effect!.Resolve(repository);
-            }
-        }
-    }
-
-    private static Dictionary<string, ItemDefinition> BuildItems(ContentPackage package) =>
-        package.Items.ToDictionary(
-            definition => definition.Id,
-            StringComparer.Ordinal);
 
     private static Dictionary<string, StorySegmentEntry> BuildStorySegments(
         IReadOnlyDictionary<string, StoryScript> storyScripts)
@@ -150,33 +100,25 @@ public sealed partial class JsonContentLoader
         return segments;
     }
 
-    private static Dictionary<string, TDefinition> IndexById<TDefinition>(IEnumerable<TDefinition> definitions, string typeName)
-        where TDefinition : class
+    private static Dictionary<string, T> IndexById<T>(
+        IEnumerable<T> definitions, string typeName, Func<T, string> getId) where T : class
     {
-        var indexed = new Dictionary<string, TDefinition>(StringComparer.Ordinal);
-        foreach (var definition in definitions)
-        {
-            var id = (string?)typeof(TDefinition).GetProperty("Id")?.GetValue(definition);
-            Ensure(!string.IsNullOrWhiteSpace(id), $"{typeName} definition has empty id.");
-            Ensure(indexed.TryAdd(id!, definition), $"{typeName} '{id}' is duplicated.");
-        }
-
-        return indexed;
+        return Index(definitions, new Dictionary<string, T>(StringComparer.Ordinal), typeName, getId);
     }
 
-    private static OrderedDictionary<string, TDefinition> IndexOrderedById<TDefinition>(
-        IEnumerable<TDefinition> definitions,
-        string typeName)
-        where TDefinition : class =>
-        new(
-            definitions.Select(definition => KeyValuePair.Create(GetDefinitionId(definition, typeName), definition)),
-            StringComparer.Ordinal);
+    private static OrderedDictionary<string, T> IndexOrderedById<T>(
+        IEnumerable<T> definitions, string typeName, Func<T, string> getId) where T : class =>
+        Index(definitions, new OrderedDictionary<string, T>(StringComparer.Ordinal), typeName, getId);
 
-    private static string GetDefinitionId<TDefinition>(TDefinition definition, string typeName)
-        where TDefinition : class
+    private static TIndex Index<T, TIndex>(IEnumerable<T> definitions, TIndex index, string typeName, Func<T, string> getId)
+        where T : class where TIndex : IDictionary<string, T>
     {
-        var id = (string?)typeof(TDefinition).GetProperty("Id")?.GetValue(definition);
-        Ensure(!string.IsNullOrWhiteSpace(id), $"{typeName} definition has empty id.");
-        return id!;
+        foreach (var definition in definitions)
+        {
+            var id = definition is null ? null : getId(definition);
+            Ensure(!string.IsNullOrWhiteSpace(id), $"{typeName} definition has empty id.");
+            Ensure(index.TryAdd(id!, definition!), $"{typeName} '{id}' is duplicated.");
+        }
+        return index;
     }
 }

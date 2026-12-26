@@ -1,6 +1,7 @@
 using Game.Core.Definitions;
 using Game.Core.Model;
 using Game.Core.Model.Character;
+using Game.Core.Model.Skills;
 using Game.Application.Formatters;
 
 namespace Game.Application;
@@ -69,7 +70,7 @@ public sealed class ItemUseService
     public int GetMaxUseQuantity(InventoryEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        if (!State.Inventory.Entries.Any(candidate => ReferenceEquals(candidate, entry)))
+        if (!State.Inventory.ContainsEntry(entry))
         {
             return 0;
         }
@@ -82,9 +83,31 @@ public sealed class ItemUseService
 
         return entry is StackInventoryEntry stack && entry.Definition.ConsumeOnUse &&
             support.Kind == ItemUseKind.Effects &&
-            !support.Effects.Any(effect => effect is RunStoryItemUseEffectDefinition)
+            !support.Effects.Any(effect => effect is RunStoryItemUseEffectDefinition or ForgetSkillItemUseEffectDefinition)
                 ? stack.Quantity
                 : 1;
+    }
+
+    public ItemUseResult UseForgetSkillItem(InventoryEntry entry, SkillInstance skill)
+    {
+        var state = State;
+        if (entry.Definition.UseEffects is not [ForgetSkillItemUseEffectDefinition] ||
+            GetMaxUseQuantity(entry) != 1)
+        {
+            return ItemUseResult.Failed("该物品不可用。");
+        }
+        if (!state.Party.TryGetMember(skill.Owner.Id, out var target) || !ReferenceEquals(target, skill.Owner))
+        {
+            return ItemUseResult.Failed("目标已不在队伍中。");
+        }
+        var candidate = AnalyzeTarget(entry, target);
+        if (!candidate.CanUse) return ItemUseResult.Failed(candidate.Reason);
+        if (!_session.CharacterService.TryForgetSkill(skill))
+        {
+            return ItemUseResult.Failed("该技能已无法遗忘。");
+        }
+        if (ReferenceEquals(state, State)) CommitSuccessfulUse(entry);
+        return ItemUseResult.Succeeded();
     }
 
     public async Task<ItemUseBatchResult> UseBatchAsync(
@@ -171,12 +194,15 @@ public sealed class ItemUseService
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentException.ThrowIfNullOrWhiteSpace(targetCharacterId);
 
-        if (!State.Inventory.Entries.Any(candidate => ReferenceEquals(candidate, entry)))
+        if (!State.Inventory.ContainsEntry(entry))
         {
             return ItemUseResult.Failed("物品已不在背包中。");
         }
 
-        var target = State.Party.GetMember(targetCharacterId);
+        if (!State.Party.TryGetMember(targetCharacterId, out var target))
+        {
+            return ItemUseResult.Failed("目标已不在队伍中。");
+        }
         var candidate = AnalyzeTarget(entry, target);
         if (!candidate.CanUse)
         {
@@ -191,6 +217,17 @@ public sealed class ItemUseService
         if (!support.IsSupported)
         {
             return ItemUseResult.Failed(support.Message);
+        }
+
+        // Equipping transfers the entry itself, even if content marks it as consumable.
+        if (support.Kind == ItemUseKind.Equipment)
+        {
+            return UseEquipment(entry, target);
+        }
+
+        if (support.Effects is [ForgetSkillItemUseEffectDefinition])
+        {
+            return ItemUseResult.Failed("请选择要遗忘的技能。");
         }
 
         if (support.Effects is [RunStoryItemUseEffectDefinition runStory])
@@ -215,12 +252,8 @@ public sealed class ItemUseService
             return ItemUseResult.Succeeded($"【{target.Name}】使用【{entry.Definition.Name}】");
         }
 
-        var applicableEffects = support.Kind == ItemUseKind.Effects
-            ? AnalyzeEffectTargets(support.Effects, target).ApplicableEffects
-            : support.Effects;
-        var result = support.Kind == ItemUseKind.Equipment
-            ? UseEquipment(entry, target)
-            : ApplyUseEffects(entry.Definition, target, applicableEffects);
+        var applicableEffects = AnalyzeEffectTargets(support.Effects, target).ApplicableEffects;
+        var result = ApplyUseEffects(entry.Definition, target, applicableEffects);
 
         if (result.Success)
         {
@@ -335,13 +368,18 @@ public sealed class ItemUseService
         {
             return ItemUseSupport.Unsupported("消耗品只能在战斗中使用。");
         }
-        if (item.Type == ItemType.QuestItem)
+        if (item.Type == ItemType.QuestItem && item.UseEffects is not [RunStoryItemUseEffectDefinition])
         {
-            return ItemUseSupport.Unsupported("剧情物品暂不可主动使用。");
+            return ItemUseSupport.Unsupported("该物品仅在剧情中使用。");
         }
         if (item.UseEffects.Count == 0)
         {
             return ItemUseSupport.Unsupported("该物品没有可用效果。");
+        }
+        if (item.UseEffects.Any(effect => effect is ForgetSkillItemUseEffectDefinition) &&
+            (item.Type != ItemType.Utility || item.UseEffects.Count != 1))
+        {
+            return ItemUseSupport.Unsupported("遗忘技能必须是功能道具的唯一效果。");
         }
         if (!item.UseEffects.All(IsSupportedOutOfBattleEffect))
         {
@@ -359,6 +397,7 @@ public sealed class ItemUseService
             AddStatsItemUseEffectDefinition or
             SetGenderItemUseEffectDefinition or
             ReduceMaxResourceRatioItemUseEffectDefinition or
+            ForgetSkillItemUseEffectDefinition or
             RunStoryItemUseEffectDefinition;
 
     private string? ValidateRequirements(ItemDefinition item, CharacterInstance target)
@@ -374,7 +413,7 @@ public sealed class ItemUseService
                     }
                     break;
                 case TalentItemRequirementDefinition talent:
-                    if (!target.HasEffectiveTalent(talent.TalentId))
+                    if (!target.HasCandidateTalent(talent.TalentId))
                     {
                         return $"需要天赋「{talent.TalentId}」";
                     }
@@ -419,6 +458,13 @@ public sealed class ItemUseService
         {
             switch (effect)
             {
+                case ForgetSkillItemUseEffectDefinition:
+                    if (!_session.CharacterService.GetForgettableSkills(target).Any())
+                    {
+                        return EffectTargetAnalysis.Failed("没有可以遗忘的技能。");
+                    }
+                    applicableEffects.Add(effect);
+                    break;
                 case GrantExternalSkillItemUseEffectDefinition externalSkill:
                 {
                     if (!externalSkillIds.Add(externalSkill.SkillId))

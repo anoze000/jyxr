@@ -2,7 +2,7 @@
 
 ## 当前扩展方式
 
-项目通过 JSON 定义、`.story` 剧情源码、结构化数据补丁和 PCK 资源包扩展游戏。启动器选择一个 `type: "game"` 主 MOD，并启用多个 `type: "addon"` 扩展。主 MOD 不限定为 `jyxr-base`；addon 可通过 `dependencies` 声明所需主 MOD 或其他 addon 的 ID。依赖先于使用者加载，用户排序必须满足依赖关系；缺失依赖、循环依赖或依赖另一个主 MOD 会阻止组合解析。
+项目通过 JSON 定义、`.story` 剧情源码、结构化数据补丁和 PCK 资源包扩展游戏。启动器选择一个 `type: "game"` 主 MOD，并启用多个 `type: "addon"` 扩展。主 MOD 的 ID 由作者指定；addon 可通过 `dependencies` 声明所需主 MOD 或其他 addon 的 ID。依赖先于使用者加载，用户排序必须满足依赖关系；缺失依赖、循环依赖或依赖另一个主 MOD 会阻止组合解析。
 
 | 需求 | 当前做法 |
 | --- | --- |
@@ -17,7 +17,7 @@
 
 ### MOD 清单与目录
 
-每个 MOD 位于数据根的 `mods/<modId>`，目录内提供 `mod.json`。清单必须包含 `id`、`name`、`version`、`type`、`dependencies`、`saveImpact`。例如，一个修改基础内容的 addon：
+每个 MOD 位于数据根的 `mods/<modId>`，目录内提供 `mod.json`。清单必须包含 `id`、`name`、`version`、`type`、`dependencies`、`saveImpact`。例如，一个依赖示例主 MOD `tide-game` 的 addon：
 
 ```json
 {
@@ -25,7 +25,7 @@
   "name": "示例扩展",
   "version": "1.0.0",
   "type": "addon",
-  "dependencies": ["jyxr-base"],
+  "dependencies": ["tide-game"],
   "saveImpact": "gameplay",
   "packs": [],
   "assemblies": []
@@ -34,7 +34,9 @@
 
 `saveImpact` 支持 `none`、`gameplay`、`structural`，主 MOD 必须声明 `structural`；存档记录加载组合，用于读档时的变更风险判断。玩家数据按主 MOD 隔离。数据根位置、启动流程与存档规则见 [运行时架构](runtime-architecture.md)。
 
-主 MOD 必须提供 `data` 目录。PCK 路径相对于所在 MOD 目录，必须指向存在的 `.pck` 文件。PCK 按有效 MOD 加载顺序和各清单中的 `packs` 顺序加载，后加载的包可以覆盖相同资源路径。启动时先加载 PCK、建立外部图片与音频索引，再创建运行时节点、装配 JSON 内容并建立会话。
+主 MOD 必须提供 `data` 目录。PCK 路径相对于所在 MOD 目录，必须指向存在的 `.pck` 文件。PCK 按有效 MOD 加载顺序和各清单中的 `packs` 顺序加载，后加载的包可以覆盖相同资源路径。启动时先核对版本、装配 JSON 内容并建立会话，再加载 PCK、建立外部图片与音频索引、创建运行时节点。
+
+可选 `minClientVersion` 匹配客户端的 `application/config/version`。使用 2–4 段数字，缺项按 0 比较（1.10 等于 1.10.0，大于 1.9.8），对所有启用的包及依赖生效。MOD 自身的 `version` 保持为不透明字符串。相同版本但存档影响级别发生变化时按较高等级提示。尚不执行 `assemblies` 中声明的代码。
 
 发布时应同步清单、`data`、`patches`、外部图片 `assets/art`、音频 `assets/audio` 和清单引用的资源包。本体升级不会自动迁移 MOD。缺少必填字段等无效清单目前会被发现流程跳过，可能表现为启动器没有可用 MOD。
 
@@ -46,7 +48,7 @@ Android 启动器提供“导入 ZIP”，通过系统文件选择器选择压�
 
 角色头像、物品图片、技能图标、地图与战斗背景等内容字段统一通过 `AssetResolver.LoadTexture` 加载。例如，将文件放在 `mods/my-addon/assets/art/head/my_hero.png`，角色的 `portrait` 填写 `head/my_hero.png`，也可填写 `head/my_hero`。资源 ID 继续通过资源定义的 `value` 引用相同的相对路径。路径使用 `/`，大小写与文件名一致。
 
-基础 MOD 的 `battle_bg`、`head`、`icon`、`item`、`map` 图片位于 `mods/jyxr-base/assets/art`，发布时随 MOD 目录分发。系统面板、宝箱面板和两个训练小游戏的固定背景也通过资源 ID 加载，addon 可覆盖相应图片。
+示例主 MOD 的 `battle_bg`、`head`、`icon`、`item`、`map` 图片放在 `mods/tide-game/assets/art`。发布前需确认各项素材的分发权限。系统面板、宝箱面板和两个训练小游戏的固定背景也通过资源 ID 加载，addon 可覆盖相应图片。
 
 解析顺序如下。
 
@@ -68,7 +70,9 @@ Android 启动器提供“导入 ZIP”，通过系统文件选择器选择压�
 
 音频按有效 MOD 顺序后加载者优先，同一 MOD 内省略扩展名时依次尝试 `.ogg`、`.mp3`、`.wav`。外部文件优先于 PCK 中的同引用音频，外部没有匹配结果时查询 Godot 已挂载资源。ZIP 导入会安装 `assets/audio`，无需增加 `packs` 声明。
 
-外部音频按实际来源注册到 Godot 原生资源缓存，重复引用复用仍然存活的音频流。播放器持有当前播放的资源，使用者释放后由引擎和 C# GC 回收。背景音乐循环与播放列表由 `AudioManager` 控制。基础 MOD 的音频随 `assets/audio` 分发，格式为 OGG Vorbis。运行中替换音频后重新启动游戏生效。
+外部音频按实际来源注册到 Godot 原生资源缓存，重复引用复用仍然存活的音频流。播放器持有当前播放的资源，使用者释放后由引擎和 C# GC 回收。背景音乐循环与播放列表由 `AudioManager` 控制。示例主 MOD 将自有 OGG Vorbis 音频放在 `assets/audio`。运行中替换音频后重新启动游戏生效。
+
+奥义开场的三组音效由主 MOD 或补丁在 `gameConfig` 中提供：`legendFemaleVoiceSfxIds`、`legendMaleVoiceSfxIds`、`legendEffectSfxIds`。省略某组只跳过该组播放。显式配置的组必须是非空数组，不能为 `null` 或含有空白 ID。
 
 ### 代码扩展边界
 
@@ -91,7 +95,7 @@ Map 定义使用 `data/maps/**/*.json` 目录协议，不读取旧的 `data/maps
 ```text
 data/maps/large.json
 data/maps/small.json
-data/maps/sects/wudang.json
+data/maps/sects/tide-hall.json
 ```
 
 文件路径只用于内容组织和错误诊断，不参与 Map ID。所有文件中的 `MapDefinition.id` 仍然全局唯一；addon 若要修改已有 Map，必须使用 `map` 补丁目标。
@@ -112,6 +116,11 @@ data/maps/sects/wudang.json
 ```
 
 首次进入大地图时使用 `defaultLocation` 的坐标，之后每张大地图分别记忆自己的当前位置。`map('world', 'town')` 可显式从已有地点进入并更新该地图的记忆位置；当前不支持裸坐标或独立入口定义。
+
+## 商店与物品交互
+
+- 商店可设 `enableBuyback: true`，同次访问内按卖出价赎回，关店后清空。商品的 `requiredStoryId` 要求对应剧情已完成；`refreshDays` 为正整数，需同时指定 `maxClaims`，以游戏首日为起点按天数重置购买上限。缺省时沿用永久限购、无剧情锁和无回购。元宝定价用 `premiumPrice`，兑换元宝用对应奖励类型。
+- 普通剧情物品（`quest_item`）默认由剧情持有或收取。若声明唯一效果 `{"type":"run_story","storyId":"对应剧情段"}`，则可选队员主动使用，剧情通过 `item_target` 读取目标。功能道具（`utility`）可配置唯一的 `forget_skill` 效果，主动遗忘资格和详情页一致。
 
 ## 剧情源码目录
 
@@ -167,8 +176,8 @@ data/maps/sects/wudang.json
 ```json
 {
   "op": "merge",
-  "target": {"kind": "externalSkill", "id": "玄冥神掌"},
-  "path": ["formSkills", {"id": "玄冥神掌.九幽归天"}],
+  "target": {"kind": "externalSkill", "id": "回澜拳"},
+  "path": ["formSkills", {"id": "回澜拳.落潮"}],
   "value": {"cooldown": 2}
 }
 ```
@@ -199,8 +208,8 @@ ID 选择必须恰好找到一个元素；找不到或出现重复 ID 都会中�
 ```json
 {
   "op": "set",
-  "target": {"kind": "externalSkill", "id": "玄冥神掌"},
-  "path": ["formSkills", {"id": "玄冥神掌.九幽归天"}, "buffs"],
+  "target": {"kind": "externalSkill", "id": "回澜拳"},
+  "path": ["formSkills", {"id": "回澜拳.落潮"}, "buffs"],
   "value": []
 }
 ```
@@ -213,7 +222,7 @@ ID 选择必须恰好找到一个元素；找不到或出现重复 ID 都会中�
 {
   "op": "remove",
   "target": {"kind": "map", "id": "大地图"},
-  "path": ["locations", {"id": "昆仑山"}]
+  "path": ["locations", {"id": "白鹭洲"}]
 }
 ```
 
@@ -226,7 +235,7 @@ ID 选择必须恰好找到一个元素；找不到或出现重复 ID 都会中�
   "op": "test",
   "target": {"kind": "character", "id": "主角"},
   "path": ["name"],
-  "value": "小虾米"
+  "value": "辛小舟"
 }
 ```
 
@@ -241,7 +250,7 @@ ID 选择必须恰好找到一个元素；找不到或出现重复 ID 都会中�
   "op": "prepend",
   "target": {"kind": "gameConfig"},
   "path": ["initialPartyCharacterIds"],
-  "values": ["郭襄"]
+  "values": ["许听澜"]
 }
 ```
 
@@ -254,7 +263,7 @@ ID 选择必须恰好找到一个元素；找不到或出现重复 ID 都会中�
 ```json
 {
   "op": "insertAfter",
-  "target": {"kind": "tower", "id": "炼狱"},
+  "target": {"kind": "tower", "id": "雾中台"},
   "path": ["stages"],
   "anchor": {"id": "已有阶段"},
   "value": {"id": "新增阶段", "name": "新增阶段"}
@@ -268,7 +277,7 @@ ID 选择必须恰好找到一个元素；找不到或出现重复 ID 都会中�
 ```json
 {
   "op": "moveBefore",
-  "target": {"kind": "tower", "id": "炼狱"},
+  "target": {"kind": "tower", "id": "雾中台"},
   "path": ["stages"],
   "item": {"id": "要移动的阶段"},
   "anchor": {"id": "目标阶段"}

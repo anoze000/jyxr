@@ -25,12 +25,50 @@ public sealed class Inventory
             _nextEntryNumber = nextEntryNumber,
         };
 
+        var usedNumbers = new HashSet<long>();
         foreach (var entry in entries)
         {
+            if (entry.EntryNumber >= nextEntryNumber || !usedNumbers.Add(entry.EntryNumber))
+            {
+                throw new InvalidDataException($"Inventory entry number {entry.EntryNumber} is duplicated or out of sequence.");
+            }
             inventory.AddRestoredEntry(entry);
         }
 
         return inventory;
+    }
+
+    public bool ContainsEntry(InventoryEntry entry) => entry switch
+    {
+        StackInventoryEntry stack => _stackEntriesByItemId.TryGetValue(stack.Item.Id, out var current)
+            && ReferenceEquals(current, stack),
+        EquipmentInstanceInventoryEntry equipment =>
+            _equipmentEntriesByInstanceId.TryGetValue(equipment.Equipment.Id, out var current)
+            && ReferenceEquals(current, equipment),
+        _ => false,
+    };
+
+    public bool CanAddItem(ItemDefinition definition, int quantity) =>
+        quantity > 0 && (_stackEntriesByItemId.TryGetValue(definition.Id, out var existing)
+            ? quantity <= int.MaxValue - existing.Quantity
+            : _nextEntryNumber < long.MaxValue);
+
+    // A character has at most one piece of a given definition (fixed slot). Check
+    // all returns before moving the first item, including any entry numbers needed.
+    public void EnsureCanReceiveEquipment(IEnumerable<EquipmentInstance> equipment)
+    {
+        var next = _nextEntryNumber;
+        foreach (var item in equipment)
+        {
+            if (!item.HasInstanceLevelDifferences && _stackEntriesByItemId.TryGetValue(item.Definition.Id, out var stack))
+            {
+                if (stack.Quantity == int.MaxValue) throw new InvalidOperationException("背包中的装备数量已达上限。");
+                continue;
+            }
+            if (item.HasInstanceLevelDifferences && _equipmentEntriesByInstanceId.ContainsKey(item.Id))
+                throw new InvalidOperationException($"背包已包含装备编号 {item.Id}。");
+            next = checked(next + 1);
+        }
     }
 
     public StackInventoryEntry AddItem(ItemDefinition definition, int quantity = 1)
@@ -160,7 +198,7 @@ public sealed class Inventory
         _entries.Add(entry);
     }
 
-    private long TakeNextEntryNumber() => _nextEntryNumber++;
+    private long TakeNextEntryNumber() => checked(_nextEntryNumber++);
 }
 
 public abstract class InventoryEntry
@@ -199,7 +237,7 @@ public sealed class StackInventoryEntry : InventoryEntry
     public void AddQuantity(int quantity)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
-        Quantity += quantity;
+        Quantity = checked(Quantity + quantity);
     }
 
     public void RemoveQuantity(int quantity)

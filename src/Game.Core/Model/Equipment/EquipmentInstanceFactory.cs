@@ -30,5 +30,5 @@ public sealed class EquipmentInstanceFactory
 
     public EquipmentInstanceFactoryRecord ToRecord() => new(_nextNumber);
 
-    private string NextId(EquipmentDefinition definition) => $"{definition.Id}_{_nextNumber++:D8}";
+    private string NextId(EquipmentDefinition definition) => $"{definition.Id}_{checked(_nextNumber++):D8}";
 }

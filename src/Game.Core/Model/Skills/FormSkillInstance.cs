@@ -21,6 +21,7 @@ public sealed class FormSkillInstance(
 	public SkillInstance Parent { get; } = parent;
 
 	public override string Id => Definition.Id;
+	public override double LifestealRate => Definition.LifestealRate ?? Parent.LifestealRate;
 
 	public override string Name => Definition.Name;
 

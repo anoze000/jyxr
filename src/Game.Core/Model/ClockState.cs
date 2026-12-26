@@ -15,7 +15,10 @@ public sealed class ClockState
 
     public int Day { get; private set; } = 1;
 
-    public int TotalDays => checked((Year - 1) * DaysPerYear + (Month - 1) * DaysPerMonth + Day - 1);
+    public int TotalDays => GetTotalDays(Year, Month, Day);
+
+    private static int GetTotalDays(int year, int month, int day) =>
+        checked((year - 1) * DaysPerYear + (month - 1) * DaysPerMonth + (day - 1));
 
     public TimeSlot TimeSlot { get; private set; } = TimeSlot.Chen;
 
@@ -32,6 +35,7 @@ public sealed class ClockState
             throw new ArgumentOutOfRangeException(nameof(record));
         }
 
+        _ = GetTotalDays(record.Year, record.Month, record.Day);
         return new ClockState
         {
             Year = record.Year,
@@ -45,10 +49,10 @@ public sealed class ClockState
     {
         ArgumentOutOfRangeException.ThrowIfNegative(amount);
 
-        var totalSlots = (int)TimeSlot + amount;
-        var elapsedDays = totalSlots / TimeSlotsPerDay;
-        TimeSlot = (TimeSlot)(totalSlots % TimeSlotsPerDay);
+        var totalSlots = (long)TimeSlot + amount;
+        var elapsedDays = (int)(totalSlots / TimeSlotsPerDay);
         AdvanceDays(elapsedDays);
+        TimeSlot = (TimeSlot)(totalSlots % TimeSlotsPerDay);
     }
 
     public void AdvanceDays(int amount)

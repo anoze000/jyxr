@@ -20,12 +20,12 @@ public sealed class SpecialBattleService
 
     private static readonly string[] ArenaHardLevelNames =
     [
-        "江湖宵小",
-        "小有名气",
-        "成名高手",
-        "威震四方",
-        "惊世骇俗",
-        "天人合一",
+        "初试",
+        "入门",
+        "进阶",
+        "精通",
+        "大成",
+        "极境",
     ];
 
     private readonly GameSession _session;
@@ -72,7 +72,7 @@ public sealed class SpecialBattleService
             if (!isWin)
             {
                 pendingRewards.Clear();
-                await SayAsync(host, "北丑", "哦！你挂了。于是你毛都没有得到。", cancellationToken);
+                await SayAsync(host, "北丑", "此关未过，这一趟积下的奖励也都作废了。", cancellationToken);
                 await SayAsync(host, "主角", "......", cancellationToken);
                 return StoryCommandResult.None;
             }
@@ -80,11 +80,11 @@ public sealed class SpecialBattleService
             UnlockStageAchievements(stage);
             var reward = SelectTowerReward(tower, stage);
             pendingRewards.Add(reward);
-            await SayAsync(host, "北丑", $"恭喜你取得了胜利！你本场战斗的奖励为【{reward.DisplayName}】！", cancellationToken);
+            await SayAsync(host, "北丑", $"这一关赢得了【{reward.DisplayName}】。", cancellationToken);
 
             if (index == stages.Length - 1)
             {
-                await SayAsync(host, "北丑", $"恭喜你挑战天关【{tower.Name}】成功！", cancellationToken);
+                await SayAsync(host, "北丑", $"【{tower.Name}】已全部闯过，奖励归你！", cancellationToken);
                 GrantTowerRewards(pendingRewards);
                 return StoryCommandResult.None;
             }
@@ -92,7 +92,7 @@ public sealed class SpecialBattleService
             await SayAsync(host, "北丑", BuildPendingTowerRewardText(pendingRewards), cancellationToken);
             if (forbiddenCharacterIds.Count >= State.Party.Members.Count)
             {
-                await SayAsync(host, "北丑", "你已经无人可以应战了，我只能强制结束本次天关挑战了！", cancellationToken);
+                await SayAsync(host, "北丑", "队里已无人能再出战，先领走这趟的奖励吧。", cancellationToken);
                 GrantTowerRewards(pendingRewards);
                 return StoryCommandResult.None;
             }
@@ -100,15 +100,15 @@ public sealed class SpecialBattleService
             var continueIndex = await ChooseAsync(
                 host,
                 "北丑",
-                "要继续挑战下一关吗？",
+                "接下来，你打算如何？",
                 [
-                    "挑战！（注意：下一场战斗失败则失去所有奖励！）",
-                    "算了，拿着现在的奖励走人吧。",
+                    "继续闯关（若战败，本次奖励将全部作废）",
+                    "领取奖励，结束挑战",
                 ],
                 cancellationToken);
             if (continueIndex != 0)
             {
-                await SayAsync(host, "北丑", "知难而退，也是一种勇气！", cancellationToken);
+                await SayAsync(host, "北丑", "收好这些奖品，下次再会。", cancellationToken);
                 GrantTowerRewards(pendingRewards);
                 return StoryCommandResult.None;
             }
@@ -380,8 +380,8 @@ public sealed class SpecialBattleService
 
     private static string BuildPendingTowerRewardText(IReadOnlyList<PendingTowerReward> pendingRewards) =>
         pendingRewards.Count == 0
-            ? "截止目前，你还没有获得额外奖励。"
-            : $"截止目前，你的奖励有：{string.Join("、", pendingRewards.Select(static reward => $"【{reward.DisplayName}】"))}！";
+            ? "尚未取得额外奖品。"
+            : $"本次待领奖品：{string.Join("、", pendingRewards.Select(static reward => $"【{reward.DisplayName}】"))}！";
 
     private static void AddSelectedToForbidden(
         ISet<string> forbiddenCharacterIds,

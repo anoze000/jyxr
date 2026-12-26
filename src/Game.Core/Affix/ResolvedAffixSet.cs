@@ -4,16 +4,16 @@ namespace Game.Core.Affix;
 
 public sealed class ResolvedAffixSet
 {
-    public ResolvedAffixSet(IReadOnlyList<AffixDefinition> affixes, IReadOnlySet<TalentDefinition> effectiveTalents)
+    public ResolvedAffixSet(IReadOnlyList<AffixDefinition> affixes, IReadOnlySet<TalentDefinition> candidateTalents)
     {
         ArgumentNullException.ThrowIfNull(affixes);
-        ArgumentNullException.ThrowIfNull(effectiveTalents);
+        ArgumentNullException.ThrowIfNull(candidateTalents);
 
         Affixes = affixes;
-        EffectiveTalents = effectiveTalents;
+        CandidateTalents = candidateTalents;
     }
 
     public IReadOnlyList<AffixDefinition> Affixes { get; }
 
-    public IReadOnlySet<TalentDefinition> EffectiveTalents { get; }
+    public IReadOnlySet<TalentDefinition> CandidateTalents { get; }
 }

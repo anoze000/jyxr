@@ -82,6 +82,14 @@ internal static class FormatterTextCn
             _ => throw new ArgumentOutOfRangeException(nameof(weaponType), weaponType, null)
         };
 
+    public static string GetSkillSchoolNameCn(WeaponType weaponType) =>
+        weaponType switch
+        {
+            WeaponType.Jianfa => "剑",
+            WeaponType.Daofa => "刀",
+            _ => GetWeaponTypeNameCn(weaponType)
+        };
+
     public static string FormatNumber(double value) =>
         Math.Round(value, 6, MidpointRounding.AwayFromZero).ToString("0.######", CultureInfo.InvariantCulture);
 

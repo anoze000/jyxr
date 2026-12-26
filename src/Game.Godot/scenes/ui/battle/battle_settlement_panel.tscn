@@ -47,7 +47,7 @@ offset_right = 1660.0
 offset_bottom = 226.0
 theme_override_colors/font_color = Color(0.2, 0.17, 0.12, 1)
 theme_override_font_sizes/font_size = 34
-text = "获得金钱：0           获得经验：0/每人"
+text = "银两：0　　每人经验：0"
 horizontal_alignment = 1
 autowrap_mode = 2
 

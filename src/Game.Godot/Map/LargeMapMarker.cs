@@ -1,3 +1,4 @@
+using Game.Application;
 using Game.Core.Definitions;
 using Game.Godot.UI;
 using Godot;
@@ -15,7 +16,7 @@ public partial class LargeMapMarker : Control
 	private Label _nameLabel = null!;
 	private TextureRect _notice = null!;
 
-	public (string MapId, MapLocationDefinition Location, MapEventDefinition? Event)? Location { get; private set; }
+	public MapObjectState? Location { get; private set; }
 
 	public Vector2 LogicalPosition { get; private set; }
 
@@ -30,7 +31,7 @@ public partial class LargeMapMarker : Control
 	}
 
 	public void Setup(
-		(string MapId, MapLocationDefinition Location, MapEventDefinition? Event) location,
+		MapObjectState location,
 		Vector2 logicalPosition)
 	{
 		Location = location;

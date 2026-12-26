@@ -2,7 +2,7 @@ namespace Game.Core.Battle;
 
 public interface IBattleAiPolicy
 {
-    IReadOnlyList<BattleTurnCandidate> GenerateCandidates(
+    IEnumerable<BattleTurnCandidate> GenerateCandidates(
         BattleState state,
         BattleUnit unit,
         BattleTurnCandidateGenerator generator);

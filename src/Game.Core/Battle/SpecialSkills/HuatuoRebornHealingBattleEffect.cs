@@ -7,6 +7,14 @@ public sealed record HuatuoRebornHealingBattleEffectParameters;
 public sealed class HuatuoRebornHealingBattleEffectHandler
     : CustomAbilityBattleEffectHandler<HuatuoRebornHealingBattleEffectParameters>
 {
+    public override double EstimateUtility(
+        BattleAbilityDamageEstimateContext context,
+        HuatuoRebornHealingBattleEffectParameters parameters)
+    {
+        var stats = context.Source.GetStat(StatType.Gengu) + context.Source.GetStat(StatType.Fuyuan);
+        return Math.Min(context.Target.MaxHp - context.Target.Hp, stats * 10d + context.Target.MaxHp * 0.2d);
+    }
+
     public override void Execute(
         IBattleAbilityEffectContext context,
         HuatuoRebornHealingBattleEffectParameters parameters)

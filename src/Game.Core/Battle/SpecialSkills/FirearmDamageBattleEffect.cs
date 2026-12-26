@@ -7,6 +7,8 @@ public sealed record FirearmDamageBattleEffectParameters;
 public sealed class FirearmDamageBattleEffectHandler
     : CustomAbilityBattleEffectHandler<FirearmDamageBattleEffectParameters>
 {
+    public override bool AppliesSkillBuffsOnHit => true;
+
     public override void Execute(
         IBattleAbilityEffectContext context,
         FirearmDamageBattleEffectParameters parameters)
@@ -18,7 +20,7 @@ public sealed class FirearmDamageBattleEffectHandler
             var randomDamage = fortuneDifference == 0
                 ? 0
                 : context.Random.Next(5 * fortuneDifference, 20 * fortuneDifference + 1);
-            context.ApplyDirectDamage(target, 200 + randomDamage, context.Skill.Id);
+            context.ApplyDamage(target, 200 + randomDamage, BattleDamageSpec.Independent);
         }
     }
 

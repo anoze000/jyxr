@@ -1,3 +1,4 @@
+using Game.Application;
 using Game.Core.Definitions;
 using Game.Godot.UI;
 using Godot;
@@ -15,10 +16,10 @@ public partial class MapEntityButton : Button
 	private TextureRect _avatar = null!;
 	private AutoFitRichTextLabel _nameLabel = null!;
 	private TextureRect _notice = null!;
-	private (string MapId, MapLocationDefinition Location, MapEventDefinition? Event)? _location;
+	private MapObjectState? _location;
 
 	public event Action<
-		(string MapId, MapLocationDefinition Location, MapEventDefinition? Event),
+		MapObjectState,
 		Rect2>? LocationPressed;
 
 	public override void _Ready()
@@ -41,7 +42,7 @@ public partial class MapEntityButton : Button
 	public Control? CreateTooltipView(string text) =>
 		string.IsNullOrWhiteSpace(text) ? null : MapEntityTooltip.Create(TooltipScene, text);
 
-	public void Setup((string MapId, MapLocationDefinition Location, MapEventDefinition? Event) location)
+	public void Setup(MapObjectState location)
 	{
 		_location = location;
 		Refresh();

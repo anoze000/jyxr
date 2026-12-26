@@ -8,7 +8,7 @@
 - `BattleSkillExecutor` 负责编排技能的有序步骤。
 - 普通技能默认包含命中与伤害步骤；Special Skill 不进入默认伤害流程。
 - Special Skill 只执行自身 Buff 和显式 Effect；混合能力通过有序 Effect 表达。
-- 技能、Hook 和周期效果最终都经 `BattleEffectExecutor` 执行。
+- 技能和 Hook 的显式效果经 `BattleEffectExecutor` 执行。周期效果由时间线调度并复用相关 resolver。
 - 物品保持独立事务语义，只复用 Buff、恢复和资源 resolver。
 
 所有带目标的 Effect 实现 `ITargetedBattleEffectDefinition`，由 `BattleUnitSelectorResolver` 解释
@@ -27,26 +27,32 @@
 
 Hook 按稳定来源顺序收集并执行。错误 timing 或不支持的 Effect 组合直接失败，不做静默兼容。
 
+注册器冻结每个 handler 声明的合法时机，拒绝基础 `IBattleEffectContext` 与不匹配的阶段能力。
+装配时由 `IBattleEffectParameterReferences.Resolve` 在当前内容仓库内解析自定义参数引用。
+通用效果、专用效果和绝技共用 `BattleEffectTimingPolicy` 白名单；费用预览额外验证纯度。
+
 ## 3. 能力型 Context
 
 公共 Hook 信息只表达 timing、所属单位、来源、目标、技能、Buff、随机服务和 execution scope。
 Effect handler 通过窄接口申请能力：
 
 - `IHitResultEffectContext`：修改命中结果；
+- `IHitConfirmedEffectContext`：在命中确认后赋予状态、移动目标、扣内力或恢复来源内力；
 - `IDamageCalculationEffectContext`：修改普通伤害公式；
 - `IDamageApplicationEffectContext`：修改落血目标和数值；
 - `IDamageTakenEffectContext`：读取实际受伤并追加反应；
+- `IDefeatPreventionEffectContext`：读取次数并提交一次恢复方案；详见[败北与资源](audit-battle-effects.md)；
 - `IRecoveryEffectContext`：修改恢复量；
 - `ISkillCostEffectContext`：修改技能消耗；
 - `IBuffApplicationEffectContext`：取消或强化 Buff 应用；
-- `IActionStartEffectContext`：跳过行动开始。
+- `IActionStartEffectContext`：跳过行动、调整怒气、恢复气血或扣内力。
 
 专用 handler 只能接收声明的能力。例如真武增伤只能访问伤害计算，真武挡刀只能访问落血前
 改写，怪病只能访问行动开始。内容装配和运行入口都会拒绝错误组合。
 
 ## 4. 状态变化入口
 
-- `BattleDamageResolver`：普通伤害与实际扣血；
+- `BattleEngine.ApplyDamage`、`BattleDamageResolver`：按伤害描述选用命中和公式，执行承伤、败北和来源侧响应；
 - `BattleRecoveryResolver`：恢复量修正和实际恢复，返回请求量、修正量和实际量；
 - `BattleBuffResolver`：Buff 应用、抵抗、强化与移除；
 - `BattleResourceResolver`：怒气、行动条等资源；

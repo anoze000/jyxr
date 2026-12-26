@@ -80,7 +80,9 @@ public partial class ModShowcasePage : Control
 			try
 			{
 				var resolver = new ModLoadoutResolver(_mods);
-				_resolvedLoadout = resolver.Resolve(_primaryModId, _enabledAddonIds);
+				var loadout = resolver.Resolve(_primaryModId, _enabledAddonIds);
+				loadout.ValidateClientVersion(GameRuntimeBootstrap.ClientVersion);
+				_resolvedLoadout = loadout;
 				_enabledAddonIds = _resolvedLoadout.AddonMods.Select(static mod => mod.ModId).ToList();
 			}
 			catch (Exception exception)

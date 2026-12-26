@@ -1,3 +1,6 @@
+using Game.Core.Abstractions;
+using Game.Core.Definitions;
+using Game.Core.Definitions.Skills;
 using Game.Core.Affix;
 
 namespace Game.Core.Battle.Talents;
@@ -6,7 +9,15 @@ public sealed record FormlessSwordQiBattleEffectParameters(
     [property: NotWhiteSpace] string SourceSkillId,
     [property: NonNegative] int MpDifferenceCap,
     [property: NonNegative] double MinimumFactor,
-    [property: NonNegative] double MaximumFactor);
+    [property: NonNegative] double MaximumFactor) : IBattleEffectParameterReferences
+{
+    internal ExternalSkillDefinition SourceSkill { get; private set; } = null!;
+
+    void IBattleEffectParameterReferences.Resolve(IContentRepository content)
+    {
+        SourceSkill = content.GetExternalSkill(SourceSkillId);
+    }
+}
 
 internal sealed class FormlessSwordQiBattleEffectHandler
     : CustomBattleEffectHandler<FormlessSwordQiBattleEffectParameters, IDamageCalculationEffectContext>
@@ -34,7 +45,7 @@ internal sealed class FormlessSwordQiBattleEffectHandler
             context.Skill is null ||
             !string.Equals(context.Unit.Id, source.Id, StringComparison.Ordinal) ||
             !context.State.AreEnemies(source, target) ||
-            !string.Equals(context.Skill.SourceSkillId, parameters.SourceSkillId, StringComparison.Ordinal))
+            !string.Equals(context.Skill.SourceSkillId, parameters.SourceSkill.Id, StringComparison.Ordinal))
         {
             return;
         }

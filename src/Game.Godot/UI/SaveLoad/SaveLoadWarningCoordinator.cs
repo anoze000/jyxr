@@ -15,20 +15,21 @@ public static class SaveLoadWarningCoordinator
 			return true;
 		}
 
+		var owner = Game.CaptureOwner();
 		var differences = FormatDifferences(comparison.Differences);
 		if (comparison.WarningImpact == SaveImpact.Gameplay)
 		{
 			return await UIRoot.Instance.ShowConfirmAsync(
 				$"该存档与当前 MOD 玩法环境不同，武功、物品或数值表现可能发生变化。\n\n{differences}\n\n仍要读取吗？",
 				ConfirmDialogTone.Warning,
-				cancellationToken);
+				cancellationToken) && owner.IsCurrent;
 		}
 
 		var firstConfirmed = await UIRoot.Instance.ShowConfirmAsync(
 			$"高风险：该存档与当前 MOD 的剧情或状态结构不同，读取后可能出现剧情错乱、状态丢失或无法继续。\n\n{differences}\n\n是否继续？",
 			ConfirmDialogTone.Danger,
 			cancellationToken);
-		if (!firstConfirmed)
+		if (!firstConfirmed || !owner.IsCurrent)
 		{
 			return false;
 		}
@@ -36,7 +37,7 @@ public static class SaveLoadWarningCoordinator
 		return await UIRoot.Instance.ShowConfirmAsync(
 			"请先备份存档。读取后产生的自动、快速或手动存档可能固化异常状态。\n\n确认承担风险并读取该存档吗？",
 			ConfirmDialogTone.Danger,
-			cancellationToken);
+			cancellationToken) && owner.IsCurrent;
 	}
 
 	private static string FormatDifferences(IReadOnlyList<ModLoadoutDifference> differences) =>
@@ -53,6 +54,7 @@ public static class SaveLoadWarningCoordinator
 		ModLoadoutDifferenceKind.Removed => $"已移除（{difference.SavedVersion}）",
 		ModLoadoutDifferenceKind.VersionChanged => $"版本 {difference.SavedVersion} → {difference.CurrentVersion}",
 		ModLoadoutDifferenceKind.OrderChanged => "加载顺序变化",
+		ModLoadoutDifferenceKind.SaveImpactChanged => "存档影响等级变化",
 		_ => throw new ArgumentOutOfRangeException(nameof(difference), difference.Kind, "Unsupported MOD difference kind."),
 	};
 }

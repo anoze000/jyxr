@@ -44,7 +44,7 @@ public sealed class ScopedBattleEffectRegistry
         {
             ScopedBattleEffectGrantMode.PerProvider => GrantPerProvider(state, provider, definition, timing),
             ScopedBattleEffectGrantMode.PerTeamGroup => GrantGroup(state, provider, definition, timing),
-            _ => throw new ArgumentOutOfRangeException(nameof(definition.GrantMode)),
+            _ => throw new ArgumentOutOfRangeException(nameof(definition)),
         };
     }
 

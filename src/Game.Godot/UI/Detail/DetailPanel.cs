@@ -1,3 +1,4 @@
+using Game.Application;
 using Godot;
 
 namespace Game.Godot.UI;
@@ -76,15 +77,28 @@ public partial class DetailPanel : JyPanel
 	private async void OnActionButtonPressed()
 	{
 		var action = _content?.Action;
-		if (action is null || !action.IsEnabled)
+		if (action is null || !action.IsEnabled || _actionButton.Disabled)
 		{
 			return;
 		}
 
-		await action.ExecuteAsync();
-		if (action.CloseAfterExecute && GodotObject.IsInstanceValid(this))
+		var owner = Game.CaptureOwner();
+		_actionButton.Disabled = true;
+		try
 		{
-			QueueFree();
+			await action.ExecuteAsync();
+			if (action.CloseAfterExecute && owner.IsAlive(this) && ReferenceEquals(action, _content?.Action))
+				QueueFree();
+		}
+		catch (OperationCanceledException) when (!owner.IsAlive(this)) { }
+		catch (Exception exception)
+		{
+			Game.Logger.Error("Detail action failed.", exception);
+			if (owner.IsAlive(this)) UIRoot.Instance.ShowSuggestion(exception.Message);
+		}
+		finally
+		{
+			if (owner.IsAlive(this) && ReferenceEquals(action, _content?.Action)) _actionButton.Disabled = false;
 		}
 	}
 

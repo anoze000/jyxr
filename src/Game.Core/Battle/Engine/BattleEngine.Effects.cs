@@ -10,13 +10,6 @@ namespace Game.Core.Battle;
 
 public sealed partial class BattleEngine
 {
-    private readonly record struct BattleSkillHitResolution(
-        BattleUnit Target,
-        bool IsHitConfirmed,
-        int Damage,
-        bool IsCritical,
-        bool SuppressHitEffects);
-
     private readonly record struct BattleSkillHitCheck(bool IsCancelled, bool SuppressHitEffects);
 
     internal void ExecuteSkillDamageStep(
@@ -27,7 +20,7 @@ public sealed partial class BattleEngine
     {
         foreach (var target in targets)
         {
-            var hit = ApplySkillDamage(state, source, target, skill);
+            var hit = ApplyDamage(state, source, target, BattleDamageSpec.Ordinary, skill);
             if (hit.IsHitConfirmed)
             {
                 TriggerHooks(state, HookTiming.OnHitConfirmed, source, context =>
@@ -35,7 +28,7 @@ public sealed partial class BattleEngine
                     context.Source = source;
                     context.Target = hit.Target;
                     context.Skill = skill;
-                    context.DamageAmount = hit.Damage;
+                    context.DamageAmount = hit.ActualAmount;
                     context.IsCritical = hit.IsCritical;
                 });
             }
@@ -47,40 +40,47 @@ public sealed partial class BattleEngine
         }
     }
 
-    private BattleSkillHitResolution ApplySkillDamage(BattleState state, BattleUnit source, BattleUnit target, SkillInstance skill)
+    internal BattleDamageApplicationResult ApplyDamage(
+        BattleState state,
+        BattleUnit source,
+        BattleUnit target,
+        BattleDamageSpec spec,
+        SkillInstance? skill = null,
+        int amount = 0,
+        bool isCritical = false,
+        HookTiming? eventTiming = null,
+        string? detail = null)
     {
-        var hitCheck = ResolveSkillHit(state, source, target, skill);
+        var hitCheck = spec.Hit == BattleHitMode.Roll
+            ? ResolveSkillHit(state, source, target, skill ?? throw new ArgumentNullException(nameof(skill)))
+            : default;
         if (hitCheck.IsCancelled)
         {
             AddMessage(state, new BattleFact(
                 BattleFactKind.Damaged,
                 target.Id,
-                detail: source.Id,
-                damage: new BattleDamageEvent(0, SourceUnitId: source.Id)));
-            return new BattleSkillHitResolution(target, false, 0, false, hitCheck.SuppressHitEffects);
+                eventTiming,
+                detail: detail ?? source.Id,
+                damage: new BattleDamageEvent(0, false, source.Id, spec.Origin, skill?.Id)));
+            return new BattleDamageApplicationResult(target, 0, hitCheck.SuppressHitEffects, false, false);
         }
 
-        var damageCalculation = _damageCalculator.CreateSkillDamageContext(
-            new BattleDamageContext(source, target, skill, state.RuleSettings));
-        ConfigureDamageCalculationHooks(state, source, target, skill, damageCalculation);
-        var result = _damageCalculator.CalculateSkillDamage(damageCalculation);
-        var damageMultiplier = BattleDamageRules.GetSkillDamageMultiplier(source, target);
-        var resolvedDamageAmount = (int)Math.Floor(result.Amount * damageMultiplier);
-        var damageApplication = _damageResolver.Apply(
-            state,
-            source,
-            target,
-            resolvedDamageAmount,
-            skill,
-            result.IsCritical,
-            lifestealRateBonus: damageCalculation.AdditionalLifestealRate);
+        var lifestealBonus = 0d;
+        if (spec.Mitigation == BattleMitigation.Standard)
+        {
+            ArgumentNullException.ThrowIfNull(skill);
+            var calculation = _damageCalculator.CreateSkillDamageContext(
+                new BattleDamageContext(source, target, skill, state.RuleSettings));
+            ConfigureDamageCalculationHooks(state, source, target, skill, calculation);
+            var result = _damageCalculator.CalculateSkillDamage(calculation);
+            amount = (int)Math.Floor(result.Amount * BattleDamageRules.GetSkillDamageMultiplier(source, target));
+            isCritical = result.IsCritical;
+            lifestealBonus = calculation.AdditionalLifestealRate;
+        }
 
-        return new BattleSkillHitResolution(
-            damageApplication.Target,
-            true,
-            damageApplication.ActualAmount,
-            result.IsCritical,
-            hitCheck.SuppressHitEffects || damageApplication.SuppressHitEffects);
+        var applied = _damageResolver.Apply(
+            state, source, target, amount, spec, skill, isCritical, lifestealBonus, eventTiming, detail);
+        return hitCheck.SuppressHitEffects ? applied with { SuppressHitEffects = true } : applied;
     }
 
     private BattleSkillHitCheck ResolveSkillHit(
@@ -179,7 +179,7 @@ public sealed partial class BattleEngine
                 continue;
             }
 
-            var buffTarget = buff.Buff.IsDebuff ? target : source;
+            var buffTarget = BattleSkillBuffChanceResolver.Recipient(buff, source, target);
             _battleBuffResolver.Apply(state, source, buffTarget, buff.Buff, buff.Level, buff.Duration);
         }
     }
@@ -225,19 +225,16 @@ public sealed partial class BattleEngine
                 continue;
             }
 
-            var damage = _damageResolver.Apply(
+            ApplyDamage(
                 context.State,
                 context.Source ?? context.Unit,
                 target,
-                amount,
+                BattleDamageSpec.ExtraStrike,
                 context.Skill,
+                amount,
                 context.IsCritical,
                 eventTiming: context.Timing,
                 detail: "extra_strike");
-            if (damage.ActualAmount <= 0)
-            {
-                continue;
-            }
         }
     }
 
@@ -313,7 +310,7 @@ public sealed partial class BattleEngine
 
     private void AdvanceBuffTimelines(BattleState state, BattleUnit unit)
     {
-        foreach (var buff in unit.Buffs.Where(static buff => !buff.IsExpired).ToArray())
+        foreach (var buff in unit.ActiveBuffs)
         {
             if (!buff.AdvanceTimeline())
             {
@@ -383,14 +380,7 @@ public sealed partial class BattleEngine
         }
 
         var source = state.TryGetUnit(buff.SourceUnitId) ?? unit;
-        _damageResolver.Apply(
-            state,
-            source,
-            unit,
-            damage,
-            runBeforeDamageApplied: false,
-            runAfterDamageApplied: false,
-            detail: buff.Definition.Id);
+        ApplyDamage(state, source, unit, BattleDamageSpec.Periodic, amount: damage, detail: buff.Definition.Id);
     }
 
     private void ApplyRecoveryTick(BattleState state, BattleUnit unit, BattleBuffInstance buff)
@@ -427,16 +417,4 @@ public sealed partial class BattleEngine
         BattleResourceResolver.AddRage(state, unit, 1, detailSource: buff.Definition.Id);
     }
 
-    internal void TryGainRageFromAttack(
-        BattleState state,
-        BattleUnit unit,
-        IReadOnlyList<BattleUnit> targets)
-    {
-        if (!targets.Any(target => state.AreEnemies(unit, target)))
-        {
-            return;
-        }
-
-        BattleRageGainResolver.TryGain(state, unit, _random, timing: null, detailSource: "attack");
-    }
 }

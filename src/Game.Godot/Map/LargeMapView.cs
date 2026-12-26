@@ -1,5 +1,4 @@
 using Game.Application;
-using Game.Core.Definitions;
 using Game.Core.Model;
 using Game.Godot.Resources;
 using Godot;
@@ -47,7 +46,7 @@ public partial class LargeMapView : Control
 	public PackedScene TooltipScene { get; set; } = null!;
 
 	public event Action<
-		(string MapId, MapLocationDefinition Location, MapEventDefinition? Event),
+		MapObjectState,
 		Rect2>? LocationPressed;
 	public event Action? GestureStarted;
 

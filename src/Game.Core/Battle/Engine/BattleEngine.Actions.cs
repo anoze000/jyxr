@@ -91,9 +91,8 @@ public sealed partial class BattleEngine
         resolvedSkill.CurrentCooldown = resolvedSkill.Cooldown;
         UpdateFacingByTarget(unit, target);
 
-        var impactedPositions = ResolveImpactPositions(unit.Position, target, resolvedSkill.ImpactType, impactSize)
-            .Where(state.Grid.Contains)
-            .ToHashSet();
+        var impactedPositions = GetImpactPositions(
+            unit.Position, target, resolvedSkill.ImpactType, impactSize, unit.Facing, state.Grid);
         var targets = BattleSkillTargeting.ResolveEffectiveTargets(state, unit, resolvedSkill, impactedPositions);
 
         var battleEvent = new BattleFact(
@@ -102,7 +101,7 @@ public sealed partial class BattleEngine
             detail: resolvedSkill.Id,
             skillCast: skillCastInfo);
         AddMessage(state, battleEvent);
-        _skillExecutor.Execute(
+        var execution = _skillExecutor.Execute(
             state,
             unit,
             targets,
@@ -117,7 +116,7 @@ public sealed partial class BattleEngine
         EndActionCore(state, unit, committedMainAction: true);
         return BattleCommandResult<BattleActionResult>.Succeeded(
             new BattleActionResult(
-                targets.Select(static targetUnit => targetUnit.Id).ToList(),
+                execution.TargetIds,
                 impactedPositions.OrderBy(static position => position.Y).ThenBy(static position => position.X).ToList(),
                 skillCastInfo),
             command.Messages);
@@ -160,48 +159,18 @@ public sealed partial class BattleEngine
 
         var unit = state.GetUnit(unitId);
         var target = state.TryGetUnit(targetUnitId);
-        if (target is null || !target.IsAlive)
+        if (target is null)
+            return BattleCommandResult<BattleActionResult>.Failed(
+                BattleCommandFailureReason.InvalidItemTarget, command.Messages);
+        if (BattleItemTargeting.Check(state, unit, target) is { } rejection)
         {
             return BattleCommandResult<BattleActionResult>.Failed(
-                BattleCommandFailureReason.InvalidItemTarget,
-                command.Messages);
-        }
-
-        if (target.Id != unit.Id)
-        {
-            if (state.AreEnemies(unit, target))
-            {
-                return BattleCommandResult<BattleActionResult>.Failed(
-                    BattleCommandFailureReason.ItemCannotTargetEnemy,
-                    command.Messages);
-            }
-
-            if (!unit.HasTrait(TraitId.CanUseItemOnAlly))
-            {
-                return BattleCommandResult<BattleActionResult>.Failed(
-                    BattleCommandFailureReason.ItemCannotTargetAlly,
-                    command.Messages);
-            }
-
-            if (unit.Position.ManhattanDistanceTo(target.Position) > 2)
-            {
-                return BattleCommandResult<BattleActionResult>.Failed(
-                    BattleCommandFailureReason.AllyItemTargetOutOfRange,
-                    command.Messages);
-            }
-        }
-        var useItemCooldown = IsItemCooldownEnabled(state.RuleSettings);
-        if (useItemCooldown && target.ItemCooldown > 0 && !unit.HasTrait(TraitId.IgnoreItemCooldown))
-        {
-            return BattleCommandResult<BattleActionResult>.Failed(
-                BattleCommandFailureReason.ItemOnCooldown,
-                command.Messages,
-                remainingTurns: target.ItemCooldown);
+                rejection.Reason, command.Messages, rejection.RemainingTurns);
         }
 
         TriggerHooks(state, HookTiming.BeforeItemUse, unit);
         ApplyItemEffects(state, unit, target, item.UseEffects);
-        if (useItemCooldown)
+        if (BattleItemTargeting.UsesCooldown(state.RuleSettings))
         {
             target.AddItemCooldown(item.Cooldown);
         }
@@ -214,10 +183,6 @@ public sealed partial class BattleEngine
         return BattleCommandResult<BattleActionResult>.Succeeded(
             new BattleActionResult([target.Id], []), command.Messages);
     }
-
-    private static bool IsItemCooldownEnabled(BattleRuleSettings ruleSettings) =>
-        !ruleSettings.EnableDifficultyItemCooldownRules ||
-        ruleSettings.Difficulty != GameDifficulty.Normal;
 
     public BattleCommandResult<BattleActionResult> Rest(BattleState state, string unitId)
     {

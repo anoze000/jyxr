@@ -13,7 +13,10 @@ public sealed partial class BattleEngine
         }
 
         unit.Position = destination;
-        AddMessage(state, new BattleFact(BattleFactKind.Moved, unit.Id, detail: $"{destination.X},{destination.Y}"));
+        if (state.CurrentAction is { } action && action.ActingUnitId == unit.Id)
+            action.CurrentPosition = destination;
+        AddMessage(state, new BattleFact(BattleFactKind.Moved, unit.Id,
+            detail: $"{destination.X},{destination.Y}", effectDestination: destination));
         return true;
     }
 

@@ -63,12 +63,14 @@ public sealed record ModManifest(
         EnsureRequired(Name, nameof(Name));
         EnsureRequired(Version, nameof(Version));
         EnsureDate(Date, nameof(Date));
+        if (!Enum.IsDefined(Type))
+            throw new InvalidOperationException($"Mod '{Id}' has invalid type '{Type}'.");
         if (!Enum.IsDefined(SaveImpact))
         {
             throw new InvalidOperationException($"Mod manifest field '{nameof(SaveImpact)}' is invalid: {SaveImpact}.");
         }
 
-        if (Dependencies is null)
+        if (Dependencies is null || Dependencies.Any(string.IsNullOrWhiteSpace))
         {
             throw new InvalidOperationException($"Mod manifest field '{nameof(Dependencies)}' is required.");
         }

@@ -26,7 +26,7 @@
 
 本体使用“导出所有资源”并以 `assets/animation/*,assets/art/*` 排除共用资源。PCK 使用“导出所选资源”（不逐项勾选），以相同通配符加入资源。Godot 的 `*` 匹配完整路径，包含子目录，不需要 `**`。PCK 排除 `.uid` 辅助文件，导入资源仍由 Godot 正常处理。新增这两个目录内的资源会自动纳入 PCK。字体、启动器图片、shader、theme 和 video 随本体导出。
 
-基础 MOD 的 `battle_bg`、`head`、`icon`、`item`、`map` 图片位于 `mods/jyxr-base/assets/art`，音频位于 `mods/jyxr-base/assets/audio`，发布时随 MOD 目录分发。Godot 工程的 `assets/art` 保留图集、UI 等资源及 `editor_samples` 下的三张编辑器样板图，继续纳入共享 PCK。外部图片支持 PNG、JPG、JPEG、WebP，音频支持 OGG Vorbis、MP3、WAV，可直接由游戏运行期加载。
+基础 MOD 的 `battle_bg`、`head`、`icon`、`item`、`map` 图片位于 `mods/<modId>/assets/art`，音频位于 `mods/<modId>/assets/audio`，发布时随 MOD 目录分发。Godot 工程的 `assets/art` 保留图集、UI 等资源及 `editor_samples` 下的三张编辑器样板图，继续纳入共享 PCK。外部图片支持 PNG、JPG、JPEG、WebP，音频支持 OGG Vorbis、MP3、WAV，可直接由游戏运行期加载。
 
 PCK 预设借用 Windows 导出平台，保留现有纹理配置与 `extra_pck` 特性；编辑器中使用 **Export PCK/ZIP**，不要使用 **Export Project**。命令行使用上面的 `-Target Shared`，脚本会自动创建输出目录并调用 `--export-pack`。
 

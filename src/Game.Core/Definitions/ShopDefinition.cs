@@ -10,6 +10,8 @@ public sealed record ShopDefinition
 
     public string? Background { get; init; }
 
+    public bool EnableBuyback { get; init; }
+
     public IReadOnlyList<ShopProductDefinition> Products { get; init; } = [];
 }
 
@@ -20,6 +22,10 @@ public sealed record ShopProductDefinition
     public required RewardDefinition Reward { get; init; }
 
     public int? MaxClaims { get; init; }
+
+    public int? RefreshDays { get; init; }
+
+    public string? RequiredStoryId { get; init; }
 
     public int? Price { get; init; }
 

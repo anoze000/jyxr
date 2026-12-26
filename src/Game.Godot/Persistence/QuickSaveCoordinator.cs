@@ -71,7 +71,8 @@ public partial class QuickSaveCoordinator : Node
 				return;
 			}
 
-			if (!await SaveLoadWarningCoordinator.ConfirmAsync(envelope))
+			var owner = Game.CaptureOwner();
+			if (!await SaveLoadWarningCoordinator.ConfirmAsync(envelope) || !owner.IsAlive(this) || !CanUseQuickSaveOrLoad())
 			{
 				return;
 			}

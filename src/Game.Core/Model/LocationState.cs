@@ -27,7 +27,7 @@ public sealed class LocationState
         return location;
     }
 
-    // TODO 加参数？
+    // 位置按大地图分别记忆；入口与移动规则由 MapService 决定。
     public void ChangeMap(string mapId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(mapId);

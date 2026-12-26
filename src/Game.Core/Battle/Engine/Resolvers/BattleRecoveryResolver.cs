@@ -9,6 +9,30 @@ internal sealed record BattleRecoveryResult(
 
 internal sealed class BattleRecoveryResolver(BattleHookTrigger triggerHooks)
 {
+    public int ApplyAndReport(
+        BattleState state,
+        BattleUnit source,
+        BattleUnit target,
+        BattleRecoveryKind kind,
+        int amount,
+        HookTiming timing,
+        string? abilityId = null)
+    {
+        var actual = Apply(state, source, target, kind, amount).ActualAmount;
+        if (actual > 0)
+        {
+            var hp = kind == BattleRecoveryKind.Hp;
+            state.AddMessage(new BattleFact(
+                hp ? BattleFactKind.Healed : BattleFactKind.MpRecovered,
+                target.Id,
+                timing,
+                detail: actual.ToString(),
+                resource: new BattleResourceChange(actual, hp ? target.Hp : target.Mp, abilityId)));
+        }
+
+        return actual;
+    }
+
     public BattleRecoveryResult Apply(
         BattleState state,
         BattleUnit source,

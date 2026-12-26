@@ -66,7 +66,10 @@ public sealed record GenderItemRequirementDefinition(
 [JsonDerivedType(typeof(SetGenderItemUseEffectDefinition), "set_gender")]
 [JsonDerivedType(typeof(ReduceMaxResourceRatioItemUseEffectDefinition), "reduce_max_resource_ratio")]
 [JsonDerivedType(typeof(RunStoryItemUseEffectDefinition), "run_story")]
+[JsonDerivedType(typeof(ForgetSkillItemUseEffectDefinition), "forget_skill")]
 public abstract record ItemUseEffectDefinition;
+
+public sealed record ForgetSkillItemUseEffectDefinition : ItemUseEffectDefinition;
 
 public sealed record AddBuffItemUseEffectDefinition(
     string BuffId,

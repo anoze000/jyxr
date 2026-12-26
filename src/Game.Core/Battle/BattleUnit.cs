@@ -2,6 +2,7 @@ using Game.Core;
 using Game.Core.Affix;
 using Game.Core.Model;
 using Game.Core.Model.Character;
+using Game.Core.Model.Skills;
 
 namespace Game.Core.Battle;
 
@@ -10,6 +11,7 @@ public sealed class BattleUnit
     public const int MaxRage = CharacterInstance.MaxBattleRage;
 
     private readonly List<BattleBuffInstance> _buffs = [];
+    private IReadOnlyList<BattleBuffInstance>? _activeBuffs;
     private readonly HashSet<string> _disabledSkillIds = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _abilityUsageCounts = new(StringComparer.Ordinal);
     private BattleEffectProjectionResolver? _projectionResolver;
@@ -79,7 +81,10 @@ public sealed class BattleUnit
 
     public IReadOnlyList<BattleBuffInstance> Buffs => _buffs;
 
-    public IEnumerable<BattleBuffInstance> ActiveBuffs => _buffs.Where(static buff => !buff.IsExpired);
+    // Hooks may replace or remove a buff while a timeline tick is iterating this snapshot.
+    public IReadOnlyList<BattleBuffInstance> ActiveBuffs => _activeBuffs ??= _buffs.Count == 0
+        ? Array.Empty<BattleBuffInstance>()
+        : Array.AsReadOnly(_buffs.Where(static buff => !buff.IsExpired).ToArray());
 
     public IReadOnlySet<string> DisabledSkillIds => _disabledSkillIds;
 
@@ -155,7 +160,7 @@ public sealed class BattleUnit
     {
         ArgumentOutOfRangeException.ThrowIfNegative(amount);
         var before = Hp;
-        Hp = Math.Min(MaxHp, Hp + amount);
+        Hp = (int)Math.Min(MaxHp, (long)Hp + amount);
         return Hp - before;
     }
 
@@ -163,7 +168,7 @@ public sealed class BattleUnit
     {
         ArgumentOutOfRangeException.ThrowIfNegative(amount);
         var before = Mp;
-        Mp = Math.Min(MaxMp, Mp + amount);
+        Mp = (int)Math.Min(MaxMp, (long)Mp + amount);
         return Mp - before;
     }
 
@@ -178,7 +183,7 @@ public sealed class BattleUnit
     public void AddRage(int amount)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(amount);
-        Rage = Math.Min(MaxRage, Rage + amount);
+        Rage = (int)Math.Min(MaxRage, (long)Rage + amount);
     }
 
     public void SetRage(int value)
@@ -196,7 +201,7 @@ public sealed class BattleUnit
     public void AddItemCooldown(int cooldown)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(cooldown);
-        ItemCooldown = checked(ItemCooldown + cooldown);
+        ItemCooldown = (int)Math.Min(int.MaxValue, (long)ItemCooldown + cooldown);
     }
 
     public void RecoverItemCooldown()
@@ -241,7 +246,7 @@ public sealed class BattleUnit
         }
 
         _buffs.Add(buff);
-        _localProjection = null;
+        InvalidateLocalBattleProjection();
         ClampResourcesToLimits();
         return true;
     }
@@ -256,7 +261,7 @@ public sealed class BattleUnit
         _buffs.RemoveAll(buff => removed.Contains(buff));
         if (removed.Count > 0)
         {
-            _localProjection = null;
+            InvalidateLocalBattleProjection();
         }
         ClampResourcesToLimits();
         return removed
@@ -272,7 +277,7 @@ public sealed class BattleUnit
             return false;
         }
 
-        _localProjection = null;
+        InvalidateLocalBattleProjection();
         ClampResourcesToLimits();
         return true;
     }
@@ -287,13 +292,9 @@ public sealed class BattleUnit
             ? GetBucket(DetachedProjection.WeaponModifierBuckets, weaponType).Evaluate(baseValue)
             : Resolver.GetWeaponBonus(this, weaponType, baseValue);
 
-    public int GetSkillTargetingValue(string sourceSkillId, SkillTargetingField field, int baseValue) =>
-        _projectionResolver is null
-            ? (int)Math.Round(
-                GetBucket(DetachedProjection.TargetingModifierBuckets, new SkillTargetingModifierKey(null, field))
-                    .Combine(GetBucket(DetachedProjection.TargetingModifierBuckets, new SkillTargetingModifierKey(sourceSkillId, field)))
-                    .Evaluate(baseValue))
-            : Resolver.GetSkillTargeting(this, sourceSkillId, field, baseValue);
+    public int GetSkillTargetingValue(SkillInstance skill, SkillTargetingField field, int baseValue) =>
+        (_projectionResolver?.GetEffectiveProjection(this) ?? DetachedProjection)
+            .ResolveTargeting(skill, field, baseValue);
 
     public double GetActionSpeed()
     {
@@ -359,25 +360,31 @@ public sealed class BattleUnit
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(buffId);
 
-        return _buffs.FirstOrDefault(buff =>
-            !buff.IsExpired &&
-            string.Equals(buff.Definition.Id, buffId, StringComparison.Ordinal));
+        var buffs = ActiveBuffs;
+        for (var i = 0; i < buffs.Count; i++)
+        {
+            if (string.Equals(buffs[i].Definition.Id, buffId, StringComparison.Ordinal))
+                return buffs[i];
+        }
+        return null;
     }
 
     internal IReadOnlyList<BattleBuffInstance> RemoveExpiredBuffs()
     {
-        var expired = _buffs.Where(static buff => buff.IsExpired).ToList();
-        _buffs.RemoveAll(static buff => buff.IsExpired);
-        if (expired.Count > 0)
+        if (!_buffs.Exists(static buff => buff.IsExpired))
         {
-            _localProjection = null;
+            ClampResourcesToLimits();
+            return [];
         }
+        var expired = _buffs.FindAll(static buff => buff.IsExpired);
+        _buffs.RemoveAll(static buff => buff.IsExpired);
+        InvalidateLocalBattleProjection();
         ClampResourcesToLimits();
         return expired;
     }
 
     internal AffixProjection GetLocalBattleProjection() => _localProjection ??= AffixProjectionBuilder.Build(
-        _buffs.Where(static buff => !buff.IsExpired).SelectMany(buff =>
+        ActiveBuffs.SelectMany(buff =>
             buff.Definition.Affixes.Select((affix, order) => new ActiveAffixEntry(
                 affix,
                 new BuffAffixOrigin(buff.Definition.Id, buff.AppliedAtActionSerial),
@@ -386,13 +393,19 @@ public sealed class BattleUnit
                 AffixOrder: order,
                 SourceSequence: buff.AppliedAtActionSerial))));
 
-    internal void InvalidateLocalBattleProjection() => _localProjection = null;
+    internal void InvalidateLocalBattleProjection()
+    {
+        _activeBuffs = null;
+        _localProjection = null;
+    }
 
     private BattleEffectProjectionResolver Resolver => _projectionResolver ??
         throw new InvalidOperationException($"Battle unit '{Id}' is not attached to a battle state.");
 
     private AffixProjection DetachedProjection =>
-        AffixProjectionCombiner.Combine(Character.Projection.Affixes, GetLocalBattleProjection());
+        ActiveBuffs.Count == 0
+            ? Character.Projection.Affixes
+            : AffixProjectionCombiner.Combine(Character.Projection.Affixes, GetLocalBattleProjection());
 
     private static ModifierBucket GetBucket<TKey>(IReadOnlyDictionary<TKey, ModifierBucket> buckets, TKey key)
         where TKey : notnull => buckets.TryGetValue(key, out var bucket) ? bucket : ModifierBucket.Empty;

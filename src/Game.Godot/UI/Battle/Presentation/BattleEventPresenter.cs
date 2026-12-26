@@ -47,7 +47,7 @@ internal sealed class BattleEventPresenter(
                 break;
             case BattleFactKind.SkillCooldownsReset:
                 board.PlayFloatText(fact.UnitId, "冷却重置", BattleFloatTextStyle.Beneficial);
-                AppendLog($"{unitName} 的天赋【{ResolveTalentName(fact.Detail)}】发动，所有技能冷却重置。");
+                AppendLog($"【{ResolveTalentName(fact.Detail)}】使 {unitName} 的全部技能结束冷却。");
                 break;
             case BattleFactKind.Damaged:
                 PresentDamage(fact, unitName);
@@ -121,7 +121,7 @@ internal sealed class BattleEventPresenter(
                     BattleFloatTextStyle.Recovery);
                 break;
             case BattleFactKind.CharacterLeveledUp when fact.CharacterExperience is not null:
-                board.PlayFloatText(fact.UnitId, "角色等级提升", BattleFloatTextStyle.Recovery);
+                board.PlayFloatText(fact.UnitId, "角色升级", BattleFloatTextStyle.Recovery);
                 break;
             case BattleFactKind.DefeatPrevented:
                 AppendLog($"{unitName} 的天赋【{ResolveTalentName(fact.Detail)}】发动，避免了被击败。");
@@ -152,11 +152,11 @@ internal sealed class BattleEventPresenter(
             board.PlayHit(fact.UnitId);
         board.PlayFloatText(
             fact.UnitId,
-            damage <= 0 ? "MISS" : extraStrike ? $"多重攻击-{damage}" : critical ? $"暴击 -{damage}" : $"-{damage}",
+            damage <= 0 ? "MISS" : extraStrike ? $"追击 -{damage}" : critical ? $"暴击 -{damage}" : $"-{damage}",
             critical ? BattleFloatTextStyle.Critical : BattleFloatTextStyle.Normal);
         AppendLog(extraStrike
-            ? $"多重攻击！！{unitName} 受到 {damage} 点伤害。"
-            : critical ? $"暴击！！{unitName} 受到 {damage} 点伤害。" : $"{unitName} 受到 {damage} 点伤害。");
+            ? $"{unitName} 遭到追击，受到 {damage} 点伤害。"
+            : critical ? $"{unitName} 遭到暴击，受到 {damage} 点伤害。" : $"{unitName} 受到 {damage} 点伤害。");
     }
 
     private void PresentRest(BattleFact fact, string unitName)
@@ -167,12 +167,12 @@ internal sealed class BattleEventPresenter(
         if (hp > 0)
         {
             board.PlayFloatText(fact.UnitId, $"+{hp}", BattleFloatTextStyle.Recovery);
-            AppendLog($"{unitName}回复生命值{hp}");
+            AppendLog($"{unitName} 恢复了 {hp} 点生命。");
         }
         if (mp > 0)
         {
             board.PlayFloatText(fact.UnitId, $"+{mp}", BattleFloatTextStyle.Mana);
-            AppendLog($"{unitName}回复内力{mp}");
+            AppendLog($"{unitName} 恢复了 {mp} 点内力。");
         }
         if (hp > 0 || mp > 0) AudioManager.Instance.PlaySfx(RestSfxId);
     }

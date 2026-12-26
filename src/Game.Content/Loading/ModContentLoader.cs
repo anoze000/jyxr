@@ -46,12 +46,19 @@ internal static class ModContentLoader
         }
 
         var config = DeserializeRequired<GameConfig>(catalog.GameConfig, "gameConfig");
-        ValidateConfig(config);
+        ValidateConfig(config, catalog.GameConfig!);
         var package = BuildPackage(catalog);
         var repository = new JsonContentLoader().LoadFromPackage(package, stories.BuildScripts());
+        var partyIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var id in config.InitialPartyCharacterIds)
+        {
+            JsonContentLoader.Ensure(partyIds.Add(id) && repository.TryGetCharacter(id, out _),
+                $"Game config initialPartyCharacterIds contains duplicate or missing character '{id}'.");
+        }
         JsonContentLoader.Ensure(repository.TryGetStorySegment(config.InitialStorySegmentId, out _),
             $"Game config initialStorySegmentId '{config.InitialStorySegmentId}' references a missing story segment.");
         JsonContentLoader.ValidateGameConfigMediaReferences(config, repository);
+        ValidateTrainingAndSoldiers(config, repository);
         return new LoadedModContent(config, repository, new ContentLoadReport(catalog.Warnings.ToArray()));
     }
 
@@ -705,20 +712,57 @@ internal static class ModContentLoader
         }
     }
 
-    private static void ValidateConfig(GameConfig config)
+    private static void ValidateTrainingAndSoldiers(GameConfig config, InMemoryContentRepository repository)
+    {
+        JsonContentLoader.Ensure(config.RandomSoldierTemplateIds is not null,
+            "Game config randomSoldierTemplateIds must be an array.");
+        foreach (var id in config.RandomSoldierTemplateIds)
+            JsonContentLoader.Ensure(!string.IsNullOrWhiteSpace(id) && repository.TryGetCharacter(id, out _),
+                $"Game config randomSoldierTemplateIds references missing character '{id}'.");
+
+        JsonContentLoader.Ensure(config.LightnessTrainingRewards is not null &&
+            config.StrengthTrainingItemIds is not null && config.UniqueTrainingRewardIds is not null,
+            "Game config training reward lists must be arrays.");
+        JsonContentLoader.Ensure(!string.IsNullOrWhiteSpace(config.LightnessTrainer) &&
+            !string.IsNullOrWhiteSpace(config.StrengthTrainer), "Game config training speaker cannot be blank.");
+        var lastSecond = -1;
+        foreach (var tier in config.LightnessTrainingRewards)
+        {
+            JsonContentLoader.Ensure(tier is not null && tier.MinSeconds > lastSecond &&
+                (tier.MaxSeconds is null || tier.MaxSeconds >= tier.MinSeconds) &&
+                tier.ItemIds is { Count: > 0 } && !string.IsNullOrWhiteSpace(tier.Dialogue),
+                "Game config lightnessTrainingRewards requires ordered, non-overlapping tiers with items and dialogue.");
+            lastSecond = tier.MaxSeconds ?? int.MaxValue;
+        }
+
+        var items = config.LightnessTrainingRewards.SelectMany(tier => tier.ItemIds)
+            .Concat(config.StrengthTrainingItemIds).ToHashSet(StringComparer.Ordinal);
+        foreach (var id in items)
+            JsonContentLoader.Ensure(!string.IsNullOrWhiteSpace(id) && repository.TryGetItem(id, out _),
+                $"Game config training reward references missing item '{id}'.");
+        foreach (var id in config.UniqueTrainingRewardIds)
+            JsonContentLoader.Ensure(items.Contains(id),
+                $"Game config uniqueTrainingRewardIds references unused reward '{id}'.");
+    }
+
+    private static void ValidateConfig(GameConfig config, JsonObject fields)
     {
         JsonContentLoader.Ensure(!string.IsNullOrWhiteSpace(config.InitialStorySegmentId),
             "Game config is missing initialStorySegmentId.");
-        JsonContentLoader.Ensure(config.InitialPartyCharacterIds.Count > 0,
+        ValidateIds(config.LegendFemaleVoiceSfxIds, "legendFemaleVoiceSfxIds");
+        ValidateIds(config.LegendMaleVoiceSfxIds, "legendMaleVoiceSfxIds");
+        ValidateIds(config.LegendEffectSfxIds, "legendEffectSfxIds");
+        JsonContentLoader.Ensure(config.InitialPartyCharacterIds is { Count: > 0 } && !config.InitialPartyCharacterIds.Any(string.IsNullOrWhiteSpace),
             "Game config is missing initialPartyCharacterIds.");
-        JsonContentLoader.Ensure(config.SelectablePortraitIds.Count > 0,
+        JsonContentLoader.Ensure(config.SelectablePortraitIds is { Count: > 0 } && !config.SelectablePortraitIds.Any(string.IsNullOrWhiteSpace),
             "Game config is missing selectablePortraitIds.");
-        JsonContentLoader.Ensure(config.EquipmentRandomAffixCountWeights.Count > 0,
+        JsonContentLoader.Ensure(config.EquipmentRandomAffixCountWeights is { Count: > 0 },
             "Game config is missing equipmentRandomAffixCountWeights.");
         var counts = new HashSet<int>();
         var totalWeight = 0;
         foreach (var entry in config.EquipmentRandomAffixCountWeights)
         {
+            JsonContentLoader.Ensure(entry is not null, "Equipment random affix count entry is null.");
             JsonContentLoader.Ensure(entry.Count > 0,
                 "Equipment random affix count must be positive.");
             JsonContentLoader.Ensure(entry.Weight > 0,
@@ -726,6 +770,14 @@ internal static class ModContentLoader
             JsonContentLoader.Ensure(counts.Add(entry.Count),
                 $"Equipment random affix count '{entry.Count}' is duplicated.");
             totalWeight = checked(totalWeight + entry.Weight);
+        }
+
+        // An omitted sound group is silent. An explicitly configured group must be usable.
+        void ValidateIds(IReadOnlyList<string>? ids, string field)
+        {
+            if (fields.ContainsKey(field))
+                JsonContentLoader.Ensure(ids is { Count: > 0 } && !ids.Any(string.IsNullOrWhiteSpace),
+                    $"Game config {field} must contain at least one sound and no blank entries.");
         }
     }
 

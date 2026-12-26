@@ -28,6 +28,8 @@
 
 本地路径由 [ModStoragePaths](../src/Game.Application/Mods/ModStoragePaths.cs) 统一生成。无悔规则独立于战斗难度，只允许自动存档，且不受普通自动存档开关限制。
 
+`LocalSaveEnvelope` v3 可带 `Metadata`，含正文版本、队长、时间、地图、人数和可选的手动槽备注。列表跳过正文反序列化，无摘要旧档才回退完整读取，筛选只查询内存中的摘要。读档始终复核正文与 MOD。`LocalProfileStore` 在主档案损坏或版本过高时停止启动，保存时保留 `profile.json.bak`。
+
 [SessionExecutionService](../src/Game.Application/SessionExecutionService.cs) 管理执行范围、终局结果与可恢复检查点。运行状态由当前外层执行范围及 `StoryOutcome` 共同决定；没有执行中流程且没有终局结果时允许手动、快速保存。进入地图交互前先捕获检查点，再移动、推进时间与执行命令。独立剧情、全局事件、限时剧情和物品剧情也建立外层执行范围，嵌套剧情共享入口检查点。存在当前地图时，入口检查点请求自动落盘；自动存档开关和无悔规则由宿主统一执行。执行中、战败、通关和主菜单阶段禁止创建当前状态存档。
 
 `StoryService.ExecuteAsync` 返回 `StoryOutcome`，事件流以 `StoryEndedEvent` 给出结果。战败、通关与返回主菜单先由应用层设置终止阶段，再调用宿主展示界面；结果终止调用链。正常完成的外层交互提交一次性事件标记、恢复队伍资源，再保存结束检查点。战败或通关保留入口自动档，读档可重新挑战整段流程。剧情内部的段完成标记仍即时参与条件求值。
@@ -42,9 +44,11 @@
 
 ## 角色、队伍与物品
 
-`Party` 是全局伙伴名册，`Members`、`Followers`、`Reserves` 三个池子中的实例互斥。入队和跟随优先移动既有实例；离队移入后备池，保留成长、装备与技能。存档角色记录覆盖整个名册。
+`Party` 是全局伙伴名册，`Members`、`Followers`、`Reserves` 三个池子中的实例互斥。入队和跟随优先移动既有实例；离队时装备退回背包，再将角色移入后备池，保留成长与技能。存档角色记录覆盖整个名册。
 
-`Inventory` 使用有序条目表示堆叠物品和独立装备；带实例差异的装备独立保存。`ChestState` 复用 Inventory，存取规则由 `ChestService` 执行。装备实例序列属于 GameState，由 `EquipmentInstanceFactory` 统一分配。
+`Inventory` 使用有序条目表示堆叠物品和独立装备；带实例差异的装备独立保存。`ChestState` 复用 Inventory，存取规则由 `ChestService` 执行。装备实例序列属于 GameState，由 `EquipmentInstanceFactory` 统一分配。商店出售、储物箱、使用物品与装备洗练通过 `ContainsEntry` 验证当前条目引用。交易预先核算余额、奖励数量、库存与购买记录上限。
+
+`ShopService.BeginVisit` 创建一次访问，负责本次卖出、回购和关店。`Open` 只读取可见目录。`ShopState` 以商店 ID 和商品 ID 记录限购数量，周期刷新商品另存最近购买周期的起始日。当前访问与回购列表不写入存档。
 
 背包、储物箱与洗练选装共用 `ItemTagBar`，标签来自当前候选物品的 definition。`ItemCatalogFilter` 在 Presentation 中管理分类、标签与匹配规则；数据刷新保留仍有效的标签，切换分类或标签消失时回到全部。洗练选装只展示装备标签，包含白装堆叠与独立装备。
 
@@ -52,9 +56,11 @@
 
 背包选人界面支持选择使用数量。`ItemUseService` 对可消耗的场外堆叠物品逐件校验、应用效果和扣除库存，返回实际使用数量；条件不再满足或出现未经确认的失效效果时停止，已完成的使用保留。装备、不消耗的物品及剧情效果仅允许单次使用，战斗内物品仍遵循战斗行动规则。
 
+功能道具可声明唯一效果 `"useEffects": [{"type":"forget_skill"}]`。背包选人后每次选一项已学特技、外功或未装备内功；确认所属状态、背包条目、角色与技能实例仍有效后才提交。取消、失效或未指定技能不消耗。人物详情的主动遗忘与此入口共用 `CharacterService` 的条件，剧情强制移除独立处理。
+
 角色派生属性通过 `CharacterInstance.RebuildSnapshot()` 收集装备、天赋和满足条件的技能 affix，再由 resolver 展开。外功激活状态不决定其被动 affix 是否生效；内功 affix 是否要求装备由 `requiresEquippedInternalSkill` 明确表达。新增 affix 来源时要同时检查内容引用解析与角色快照收集。
 
-新游戏与下一周目由 `SessionFlowService` 和 [NewGameStateFactory](../src/Game.Application/NewGameStateFactory.cs) 装配。下一周目保留银两和储物箱、重建初始队伍；全局元宝保留在 GameProfile。
+新游戏与下一周目由 `SessionFlowService` 和 [NewGameStateFactory](../src/Game.Application/NewGameStateFactory.cs) 装配。下一周目重建初始队伍，银两重置为 100，保留储物箱与游玩时长，发放初始装备前先延续实例序号。全局元宝保留在 GameProfile。旧档若计数器落后于已装备、背包或储物箱内的编号，恢复时只前移下次编号；已重复的实例会拒绝加载并报出冲突 ID。
 
 ## UI 宿主与展示协调
 
@@ -92,15 +98,15 @@ Godot 工程位于 `src/Game.Godot`，入口是 `res://scenes/ui/mod_launcher/mo
 
 [GameRuntimeBootstrap](../src/Game.Godot/Bootstrap/GameRuntimeBootstrap.cs) 接收 ModLoadout：
 
-1. 按有效顺序加载 MOD 声明的 PCK，建立外部静态图片与音频索引并重建媒体资源上下文，在运行时场景实例化之前完成资源准备。
-2. 确保 `World`、`UIRoot`、`AudioManager` 存在于 `/root/__GameRuntime`。
-3. 按主 MOD、依赖 addon、用户排序 addon 的顺序装配 loose data 与 patch。
-4. 读取主 MOD 独立的设置、全局档案，构造 GameSession 并初始化宿主入口。
+1. 核对全部启用包的最低客户端版本。按主 MOD、依赖 addon、用户排序 addon 的顺序装配数据与 patch。
+2. 读取主 MOD 独立的设置和全局档案，构造 GameSession。已有档案无法解析或版本不支持时保留原文件并中止启动。
+3. 按有效顺序加载 PCK，建立外部静态图片与音频索引。PCK 挂载后不支持原地回滚。
+4. 确保 `World`、`UIRoot`、`AudioManager` 存在于 `/root/__GameRuntime`，初始化宿主入口。
 5. 绑定 UI、世界事件、限时剧情、自动存档和游玩计时。
 
 `autoload` 是场景存放目录，不是 Godot autoload 注册。重复初始化会更换 session 和资源上下文，但不会完整销毁旧地图、面板、音乐与运行时节点；它不等于进程内 MOD 热切换。正式 reset/reload 仍需明确清理流程，并先 flush 宿主待保存档案。
 
-[JsonContentLoader](../src/Game.Content/Loading/JsonContentLoader.cs) 负责定义索引、引用解析、affix 解析与仓储校验。正式内容不从 SampleData 读取；故事加载保持同步，避免 Godot 主线程 sync-over-async。当前定义依赖按有向无环图装配；若引入循环引用，需明确设计注册与 resolve 两阶段。
+[JsonContentLoader](../src/Game.Content/Loading/JsonContentLoader.Build.cs) 先在 `RegisterDefinitions` 注册运行时定义，再由 `ResolveReferences` 绑定引用，最后校验仓库。词条来源集中在 [AffixReferenceResolver](../src/Game.Content/Loading/AffixReferenceResolver.cs)。解析只查已注册定义，不递归执行依赖；互相引用不代表可以循环触发。每次加载独立反序列化，不在多个仓库之间复用一份可变定义对象。正式内容不从 SampleData 读取；故事加载保持同步。
 
 剧情输入统一为 `data/stories/**/*.story`。[StorySourceReader](../src/Game.Content/Loading/StorySourceReader.cs) 在每次内容加载时调用独立的 `Game.StoryDsl` 编译器，直接构建包含已解析表达式的 `StoryScript` 和各类 Step。[StoryContentCatalog](../src/Game.Content/Loading/StoryContentCatalog.cs) 按加载顺序装配剧情段，同一 MOD 内重复段名报错，跨 MOD 同名段由后加载者整体替换，并向加载报告写入双方来源。最终运行目录只包含生效段，随后统一校验跨文件引用和内容引用。正式发布携带 `.story` 源码，语法、诊断和编译归一化规则见 [剧情源码编写指南](story-authoring.md)。
 
@@ -108,9 +114,9 @@ Godot 工程位于 `src/Game.Godot`，入口是 `res://scenes/ui/mod_launcher/mo
 
 新增定义、修改已有定义、地图与剧情目录规则统一见 [MOD 数据补丁](mod-data-patching.md)。[AssetResolver](../src/Game.Godot/Resources/AssetResolver.cs) 通过 [ExternalMediaCatalog](../src/Game.Content/Loading/ExternalMediaCatalog.cs) 查询有效 MOD 的 `assets/art` 图片与 `assets/audio` 音频，再查询 Godot 已挂载资源。外部资源按 MOD 顺序后者优先，同一 MOD 内按扩展名候选顺序匹配。视频、动画库以及场景直接引用的资源通过 Godot 资源系统加载。
 
-外部音频通过 Godot 原生 OGG Vorbis、MP3、WAV 加载器创建音频流，并按实际文件路径注册到 Godot 原生资源缓存。重复请求复用仍由播放器或调用方持有的资源，释放时机跟随引擎引用计数与 C# GC。`AudioManager` 控制音乐循环、播放列表和音效多音轨。基础音频随 `mods/jyxr-base/assets/audio` 分发。
+外部音频通过 Godot 原生 OGG Vorbis、MP3、WAV 加载器创建音频流，并按实际文件路径注册到 Godot 原生资源缓存。重复请求复用仍由播放器或调用方持有的资源，释放时机跟随引擎引用计数与 C# GC。`AudioManager` 控制音乐循环、播放列表和音效多音轨。基础音频随 `mods/<modId>/assets/audio` 分发。
 
-基础内容的 `battle_bg`、`head`、`icon`、`item`、`map` 图片随 `mods/jyxr-base/assets/art` 分发。这些内容图片的场景预览统一引用 `assets/art/editor_samples` 下的头像、图标、背景三张样板图。节点就绪时清空样板纹理或绑定真实资源，头像与图标缺失时清空对应显示，复用界面时也会覆盖旧纹理。系统面板使用 `地图.竹林`，宝箱面板使用 `场景.商店`，两个训练小游戏使用 `地图.客栈`。
+基础内容的 `battle_bg`、`head`、`icon`、`item`、`map` 图片随 `mods/<modId>/assets/art` 分发。这些内容图片的场景预览统一引用 `assets/art/editor_samples` 下的头像、图标、背景三张样板图。节点就绪时清空样板纹理或绑定真实资源，头像与图标缺失时清空对应显示，复用界面时也会覆盖旧纹理。系统面板使用 `地图.竹林`，宝箱面板使用 `场景.商店`，两个训练小游戏使用 `地图.客栈`。
 
 图片解析索引保存引用到实际来源的映射。[TextureCache](../src/Game.Godot/Resources/TextureCache.cs) 按底层纹理实例维护字节预算和 LRU，桌面默认 `256 MiB`，移动端默认 `128 MiB`。命中任何资源别名或图集帧都会刷新其底图的最近访问顺序。容量按基础层尺寸与格式估算，常见三分量格式按 GPU 四分量对齐保守计费，同一底图仅计一次。估算过程只查询元数据。超出预算时移除最久未访问底图及其关联视图的缓存强引用。单张底图超过预算时保留弱引用，交由实际使用者持有。
 
@@ -133,6 +139,8 @@ Godot 调试器自定义监控 `assets/texture_cache/*` 提供预算、保留字
 大地图分别记忆当前位置；首次进入使用 defaultLocation，显式入口可指定已有地点。移动耗时与坐标协议见 MOD 数据文档。命令在异步等待前后都校验所属 GameState，旧交互不继续派发或给新状态标记完成、请求存档。
 
 地图交互结果持有执行范围，调用方使用 `using` 覆盖赶路演出与命令执行。正常完成会结束该范围；赶路失败、取消或未执行命令即释放时恢复入口检查点。
+
+地图显示、预览与点击传递同一个 `MapObjectState`。它绑定生成时的 `LocationState` 和已命中的事件，读档或回滚使旧标记失效，不为点击重抽随机条件。直接遇战的胜负路由由应用层处理，见[剧情指令](game-dsl-v3.md)。
 
 `World.RefreshCurrentMap()` 原地更新展示，不重新进入地图，也不重新选播 BGM。成功结束整段地图交互、全局事件、限时剧情或独立调试剧情时，通过 `ReturnToMap` 恢复血量、内力、怒气和技能冷却；连续战斗中途不执行此操作。宿主响应 `MapReturnedEvent` 刷新地图和 HUD，恢复地图音乐（没有地图音乐则停止 BGM，相同播放列表保持播放）。自动存档发生在资源恢复之后。读档使用 `World.RestoreCurrentMap()` 重建视图，保留存档中的战斗资源，避免继承旧交互的忙碌状态。
 
@@ -158,9 +166,9 @@ Godot 调试器自定义监控 `assets/texture_cache/*` 提供预算、保留字
 
 剧情运行时位于 Core，应用入口是 StoryService。命令经 [StoryCommandDispatcher](../src/Game.Application/StoryCommandDispatcher.cs) 的调用注册表分派；应用层负责状态用例，GodotStoryRuntimeHost 负责对话、选项、场景与演出。
 
-剧情当前使用 DSL v3，地图和世界触发使用 `action` 与可选 `when`；命令清单统一查 [DSL v3 参考](game-dsl-v3.md)。对白对应 `DialogueStep`；选项宿主回传 ChoiceOptionView.Index，不能把过滤后的数组位置当作原选项标识。
+剧情当前使用 DSL v3，地图和世界触发使用 `action` 与可选 `when`；命令清单统一查 [DSL v3 参考](game-dsl-v3.md)。剧情、地图、世界触发共用内容命令注册表，调试命令仅在控制台显式注册。对白对应 `DialogueStep`；选项宿主回传 ChoiceOptionView.Index，不能把过滤后的数组位置当作原选项标识。
 
-`StoryTextInterpolator` 在进入宿主前处理主角与女主名字占位符，查找覆盖整个 Party 名册。限时剧情由 [StoryTimeKeyExpirationService](../src/Game.Application/StoryTimeKeyExpirationService.cs) 检查严格超过期限的 key。非空目标的到期 key 继续保存在 StoryState 中，作为持久化待办；空目标直接移除。WorldEventCoordinator 按到期顺序执行待办。执行范围在消费 key 前建立，正常完成后提交消费结果，异常或取消恢复 key；保存、退出与读档后可重新发现待办，旧状态的任务不能进入新状态执行。
+`StoryTextInterpolator` 在进入宿主前处理主角与女主名字（查找覆盖整个 Party 名册）、珍珑关数和[当前表达式环境中的变量](story-authoring.md#对白与展示)。限时剧情由 [StoryTimeKeyExpirationService](../src/Game.Application/StoryTimeKeyExpirationService.cs) 检查严格超过期限的 key。非空目标的到期 key 继续保存在 StoryState 中，作为持久化待办；空目标直接移除。WorldEventCoordinator 按到期顺序执行待办。执行范围在消费 key 前建立，正常完成后提交消费结果，异常或取消恢复 key；保存、退出与读档后可重新发现待办，旧状态的任务不能进入新状态执行。
 
 [SessionEvents](../src/Game.Application/SessionEvents/SessionEvents.cs) 用于应用结果到 UI、持久化与协调器的通知。增加事件时明确发布方、订阅方，以及读档后的刷新或取消语义。事件类型与完整服务列表直接查看源码，避免在多份文档中复制。
 
@@ -168,4 +176,4 @@ Godot 调试器自定义监控 `assets/texture_cache/*` 提供预算、保留字
 
 普通 .NET 测试覆盖规则、内容装配、状态替换、失败重试和完成记录。Godot 实测覆盖赶路动画后的事件派发、地图节点生命周期、对白期间读档取消，以及刷新时的 BGM 行为；临时诊断使用独立数据目录。
 
-局部取消和状态校验不代表所有宿主 UI 都已具备统一读档中断机制。未解决的确认框、选择面板等异步流程问题，以及其他后续设计集中在 [TODO](../TODO.md)。设计草案与现行实现分开阅读。
+宿主在进入等待前用 `Game.CaptureOwner()` 捕获发起时的会话和状态，确认框、装备、物品、存档及战斗在提交之前复核身份与节点存活。新周目开场使用自己的取消范围。具体核验和实机边界见[阶段三审计](audit-runtime.md)。

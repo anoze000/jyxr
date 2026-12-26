@@ -1,0 +1,75 @@
+# 外部内容审查 · 首批迁入
+
+审查日：2026-12-26。先查 [上游快照 dcec8ee](https://github.com/jyx-remake/jyxr/tree/dcec8eee44bc4fc778b9f70e07f3ca28e9fddb10)，再查本地首批 `ed52022..12793e6` 的 220 个变更文件。下列行号按各自**迁入前**的快照；首批编号只用于追溯本地资料。此处不复制样本正文。
+
+## 口径与范围
+
+- 上游 `git ls-tree -r dcec8ee` 共 899 项：根目录 8、src 802、tests 67、tools 8、docs 12，共 897 个普通文件；另有 2 个子模块指针。没有检查更早的 435 个提交快照。修改当前版本不会删除上游历史。
+- 对照本地 1.1.0.6 的 23 份 XML、10 份 Lua 和 197 份参考 C#。按行筛选含相同连续 5 个及以上汉字的片段，命中 **57 个文件、202 行**，其中连续 8 字及以上 36 行。另查短喊话、插值、成组数据、测试依赖、场景和工程配置。重复字串包含常用语、规则和 ID；行数不是侵权数量，未命中也不代表已获授权。
+- 判据：项目本体遵循 [GPLv3](../LICENSE)。对无法确认可再分发的成段文字、成组外部数据和实机存档，替换或外置。保留协议字段名、必要的事件及资源标识、数值分析、原作者署名和许可。第三方库按各自条款处理。
+
+## 上游清理清单
+
+| 编号 | 快照中的位置与证据 | 处理 |
+| --- | --- | --- |
+| U1 | `src/Game.Core/Model/GameConfig.cs:41–93` 12 组列表与本地配置逐项相同，合计 145 个条目（头像 24、配乐 10、天赋 70、音效 18、装备 23）。见原版 main.lua、rollrole.lua。 | 由主包提供，去掉内容默认值；处理空音效列表。 |
+| U2 | `Game.Application/MiniGameService.cs:13–74,123–321` 的训练对白、21 个唯一奖励、10 个臂力候选、6 档轻功候选；`Battle/Factories/ProceduralBattleCharacterFactory.cs:13–17` 的 14 个随机模板。对照 DodgeUI.cs:70,246、WhacAMole.cs:15、RoleSelectMenu.cs:338。 | 表归主包；训练提示重新撰写；测试使用自造候选。保持抽取顺序、阈值、成长和去重规则。 |
+| U3 | `Game.Application/Battle/Special/SpecialBattleService.cs:75–111,383–384` 的挑战、奖励和退出对白。对照 SceneSelectUI.cs:147,186。另有 `FlyingSkywardBattleEffect.cs:31` 的喊话（AttackLogic.cs:33）、`EquipmentRefinementService.cs:106` 的短提示。 | 改写显示文字，保留选项顺序、失败后果和结算条件。 |
+| U4 | `Game.Godot/UI` 的 GameOverScreen:43、ShopPanel:144、ChestPanel:122、BattlePresenter:133 及其 4 个场景预览；对照 GameOverUI.cs、ShopUI.cs、BattleField.cs:1996。另查训练、技能、人物、地图的预览值。 | 同步改写运行时与场景文字，替换外部角色及招式示例。 |
+| U5 | `tests/Game.Tests` 中 AffixFormatterTests:20,98,201、CharacterTests:350、ContentAndReplayTests:745,1119,1154,1166,1296、ItemDescriptionFormatterTests:143、SkillDescriptionFormatterTests:111,115、Battle/BattleEngineTests:2509,3587。对照 resource.xml、internal_skills.xml、special_skills.xml、aoyis.xml、AttackLogic.cs。 | 替换说明、音画键和战斗喊话等样本及对应断言；不删断言。其他独立角色和事件示例一并换名。 |
+| U6 | `docs/story-authoring.md:53–56` 的两种冒号示例引用旧喊话（AttackLogic.cs:1565）；另见 game-dsl-v3、mod-data-patching、legacy-mod-migration-guide 中的示例。 | 改用自拟对白及人物，保留命令签名和历史问题的证据位置。 |
+| U7 | EquipmentRandomAffixGeneratorTests:30 和 MediaReferenceResolverTests:114 硬读仓库外基础包，涉及 4 组词缀参数和 1 个媒体用例。 | 公开回归用自有输入，真实包另在隔离目录核对。 |
+| U8 | `mod_launcher_panel.tscn:148` 将本体描述成禁止商用，与项目 GPLv3 声明不符。 | 说明引擎及外部内容分别授权，保留上游署名。 |
+
+## 可保留的引用
+
+- 52 个场景和 2 个字体资源共 **177 次、111 个不同外部路径**。按 `res://assets/` 下的 art、launcher_art、font、animation 统计，分别为 104、4、2、1 个不同路径。文件均未随该上游快照提交。测试里的虚构路径不计。源码审查不等于二进制许可审查：导出时另核实际包含的资源、字体和共享包。
+- 仓库内 3 个 SVG 为几何图形，20 份 SampleData JSON 为独立测试数据或空表。未发现随树提交的原版音频、位图、字体、客户端 DLL 或剧情包。
+- `jyx-legacy-data` 与 `jyx-legacy-dll` 仅为 Git 指针和地址，普通克隆及公开测试无需初始化。Godot.NET.Sdk 与 Parlot、Microsoft.NET.Test.Sdk、xunit、xunit.runner.visualstudio、coverlet.collector 为构建或包依赖，不代表已取得其他游戏内容的授权。
+
+## 首批增量
+
+按相同方法只查首批新增行，连续 5 字及以上命中 9 个文件、15 行；其中 8 字及以上的两行在实机存档和商店提示。存档为单行 JSON，一行可含多条文本。增量与上游有重合，不能相加。
+
+| 编号 | 本地 12793e6 的位置 | 处理 |
+| --- | --- | --- |
+| L1 | `tests/Game.Tests/Fixtures/jyx-original/save-slot-2.json` 含 7 条日志、36 项剧情进度及队伍等数据；`OriginalGameTests.cs:120` 断言含一条原文。对应 storys.xml:38,8274,8965 与 newbie.xml:2,10,35,43。 | 存档、真实路线断言和装配入口留在本地隔离回归，公开工程不复制存档。 |
+| L2 | `docs/game-dsl-v3.md:394–395`、`docs/audit-story-world.md:35` 的名单示例及 `docs/audit-runtime.md` 的私有输入说明。 | 替换示例，标出历史回归与公开回归的区别。 |
+| L3 | `ShopPanel.cs:162` 重排时仍含原购买提示；上游 ZIP 导入和启动器已有后续修改。 | 在合并后的分支上复核，保留上游多层 ZIP、Android 权限和 XML 并发写入修复。 |
+
+## 清理结果
+
+U1–U8、L1–L3 均已按表处理。首批 220 个文件中合入 216 个；未引入 L1 的存档、`OriginalGame.cs`、`OriginalGameTests.cs` 及 `Game.Tests.csproj` 的存档复制改动。另改动 41 个路径，包含本清单、忽略规则和上游遗留样例。当前树未加入旧仓库的提交历史。
+
+| 同一组参考资料，按文件、行去重 | 连续 ≥5 个汉字 | 其中连续 ≥8 个汉字 |
+| --- | ---: | ---: |
+| 上游 897 个普通文件 | 57 文件 / 202 行 | 15 文件 / 36 行 |
+| 合入并清理后 909 个普通文件 | 36 文件 / 83 行 | 2 文件 / 2 行 |
+
+两处较长匹配是同一剧情跳转 ID：[运行时的目标段](../src/Game.Application/Battle/Special/SpecialBattleService.cs#L15)和[检查点测试的段名](../tests/Game.Tests/SessionCheckpointTests.cs#L220)。为与既有包兼容而保留。其余匹配包括项目名、技能名、资源键、界面用语和规则描述。审查针对已识别的内容和当前版本，不为外部素材或上游历史作授权判断。
+
+公开树仅用仓库输入，Game.Tests 1,131 项、Game.Expressions.Tests 42 项通过，宿主编译和 Godot C# UID 配对通过。另在本地隔离副本换回真实包的词缀、媒体用例及 3 项原版回归，Game.Tests 1,134 项通过。两组有重叠。未进行图形界面或导出包验证。
+
+## 内容包迁移
+
+将有权使用的游戏内容放在 `mods/<modId>/`，使用[清单与补丁协议](mod-data-patching.md)。场景文件引用的外部资源按路径放在 `src/Game.Godot/assets/` 下。测试用 SampleData 只覆盖规则与装配，不能作为完整游戏启动。
+
+主包 `data/game-config.json` 需提供 `mainMenuMusic`、`mainMenuBackground`、`initialStorySegmentId`、`selectablePortraitIds` 和 `equipmentRandomAffixCountWeights`，并指定游戏使用的首发队员（默认 ID 为 `主角`）。以前依赖引擎内置列表的包需自行补齐相应字段。以下为增量示例，ID 应换成包里已有的角色和物品：
+
+```json
+{
+  "randomSoldierTemplateIds": ["guard", "scout"],
+  "lightnessTrainer": "引路人",
+  "strengthTrainer": "铁匠",
+  "uniqueTrainingRewardIds": ["pin"],
+  "strengthTrainingItemIds": ["tea", "pin"],
+  "lightnessTrainingRewards": [
+    {"minSeconds": 5, "maxSeconds": 9, "itemIds": ["tea"], "dialogue": "先歇口气。"},
+    {"minSeconds": 10, "maxSeconds": null, "itemIds": ["pin", "tea"], "dialogue": "这一趟走得稳！"}
+  ]
+}
+```
+
+- 随机小兵需配置角色模板；臂力训练需要可选物品。轻功奖励按秒数闭区间排列，不能交叠，末档上限可为 `null`。未配置的区间只累计练习。唯一奖励由两种训练共享领取记录。
+- `randomBattleMusics`、`enemyRandomTalentIds` 及其三组高难度列表、珍珑装备池按玩法提供。珍珑敌方装备需要武器、防具和饰品三个池。具体键名见 [GameConfig](../src/Game.Core/Model/GameConfig.cs)，JSON 首字母小写。
+- 奥义女声、男声、效果音列表可分别省略。显式设置时仍须包含有效的非空条目。缺省列表不播放该声部。

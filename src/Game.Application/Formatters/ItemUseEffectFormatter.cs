@@ -37,6 +37,7 @@ public static class ItemUseEffectFormatter
             ReduceMaxResourceRatioItemUseEffectDefinition reduction =>
                 $"{FormatterTextCn.GetStatNameCn(reduction.StatId)}减少 {FormatterTextCn.FormatPercent(reduction.Ratio)}",
             RunStoryItemUseEffectDefinition => "触发剧情效果",
+            ForgetSkillItemUseEffectDefinition => "选择遗忘一项外功、未装备内功或特技",
             _ => throw new NotSupportedException($"Unsupported item use effect type '{useEffect.GetType().Name}'.")
         };
     }

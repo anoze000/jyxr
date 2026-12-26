@@ -48,16 +48,18 @@ public partial class ConsolePanel : JyPanel
 			return;
 		}
 
+		var owner = Game.CaptureOwner();
 		try
 		{
 			await Game.StoryService.CommandLine.ExecuteAsync(commandLine);
+			if (!owner.IsAlive(this)) return;
 			_consoleInput.Clear();
 			AppendConsoleLine("控制台", $"已执行剧本指令：{commandLine}");
 		}
 		catch (Exception exception)
 		{
 			Game.Logger.Error($"Console command failed: {commandLine}", exception);
-			AppendConsoleLine("错误", exception.Message);
+			if (owner.IsAlive(this)) AppendConsoleLine("错误", exception.Message);
 		}
 	}
 

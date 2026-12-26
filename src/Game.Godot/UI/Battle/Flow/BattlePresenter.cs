@@ -130,11 +130,11 @@ public sealed class BattlePresenter
 				"确定");
 		}
 
-		var detail = $"获得金钱：{settlement.Silver}           获得经验：{settlement.ExperiencePerMember}/每人";
+		var detail = $"银两：{settlement.Silver}　　每人经验：{settlement.ExperiencePerMember}";
 		var yuanbao = settlement.Rewards.OfType<YuanbaoRewardGrant>().Sum(static reward => reward.Quantity);
 		if (yuanbao > 0)
 		{
-			detail += $"           获得元宝：{yuanbao}";
+			detail += $"　　元宝：{yuanbao}";
 		}
 
 		return new BattleSettlementView(

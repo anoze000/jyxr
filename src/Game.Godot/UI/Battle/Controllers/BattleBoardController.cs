@@ -1,6 +1,5 @@
 using Game.Core.Battle;
 using Game.Presentation.Battle;
-using Game.Core.Affix;
 using Game.Core.Model;
 using Game.Core.Model.Skills;
 using Game.Godot.Resources;
@@ -103,21 +102,17 @@ internal sealed class BattleBoardController(
             skill.CanCastAtSelf,
             state.Grid);
         var possible = targets.SelectMany(target => BattleEngine.GetImpactPositions(
-                unit.Position, target, skill.ImpactType, impactSize).Where(state.Grid.Contains))
+                unit.Position, target, skill.ImpactType, impactSize, unit.Facing, state.Grid))
             .ToHashSet();
         var actual = hoveredPosition is { } hovered && targets.Contains(hovered)
-            ? BattleEngine.GetImpactPositions(unit.Position, hovered, skill.ImpactType, impactSize)
-                .Where(state.Grid.Contains).ToHashSet()
-            : [];
+            ? BattleEngine.GetImpactPositions(unit.Position, hovered, skill.ImpactType, impactSize, unit.Facing, state.Grid)
+            : new HashSet<GridPosition>();
         return new Highlights(skill: targets, possible: possible, actual: actual);
     }
 
     private static IReadOnlySet<GridPosition> ResolveItemTargets(BattleState state, BattleUnit unit) =>
-        !unit.HasTrait(TraitId.CanUseItemOnAlly)
-            ? new HashSet<GridPosition> { unit.Position }
-            : state.Units.Where(candidate => candidate.IsAlive && candidate.Team == unit.Team &&
-                    candidate.Position.ManhattanDistanceTo(unit.Position) <= 2)
-                .Select(static candidate => candidate.Position).ToHashSet();
+        state.Units.Where(candidate => BattleItemTargeting.Check(state, unit, candidate) is null)
+            .Select(static candidate => candidate.Position).ToHashSet();
 
     private static bool CanClick(GridPosition position, Highlights value) =>
         value.Move.Contains(position) || value.Skill.Contains(position) || value.Items.Contains(position);

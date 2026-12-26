@@ -16,7 +16,7 @@ theme_override_colors/default_color = Color(0, 0, 0, 1)
 theme_override_constants/line_separation = 0
 theme_override_font_sizes/normal_font_size = 30
 bbcode_enabled = true
-text = "草头百姓"
+text = "轻舟快步"
 fit_content = true
 scroll_active = false
 

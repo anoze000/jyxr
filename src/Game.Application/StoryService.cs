@@ -12,8 +12,8 @@ public sealed class StoryService
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
         Host = host ?? throw new ArgumentNullException(nameof(host));
-        CommandDispatcher = new StoryCommandDispatcher(session, host);
-        CommandLine = new StoryCommandLineService(CommandDispatcher);
+        CommandDispatcher = new StoryCommandDispatcher(session, host, includeDebugCommands: false);
+        CommandLine = new StoryCommandLineService(new StoryCommandDispatcher(session, host, includeDebugCommands: true));
         _expressions = new GameExpressionEnvironment(session);
     }
 
@@ -44,14 +44,17 @@ public sealed class StoryService
         var executionState = _session.State;
         var entry = _session.ContentRepository.GetStorySegment(storyId);
         var executionContext = context ?? StoryExecutionContext.Empty;
-        var runtimeDispatcher = new StoryCommandDispatcher(_session, Host, executionContext, includeDebugCommands: false);
+        var runtimeDispatcher = executionContext == StoryExecutionContext.Empty
+            ? CommandDispatcher
+            : new StoryCommandDispatcher(_session, Host, executionContext, includeDebugCommands: false);
+        var environment = _expressions.Create(executionContext);
         var runtimeHost = new ApplicationStoryRuntimeHost(
             _session,
             executionState,
             Host,
             runtimeDispatcher,
-            new StoryTextInterpolator(_session),
-            _expressions.Create(executionContext));
+            new StoryTextInterpolator(_session, environment.Variables),
+            environment);
 
         await foreach (var storyEvent in _runtime.RunAsync(entry.Script, runtimeHost, entry.Segment.Name, execution.Token))
         {

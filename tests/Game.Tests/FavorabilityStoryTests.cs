@@ -17,12 +17,12 @@ public sealed class FavorabilityStoryTests
 
         await dispatcher.ExecuteCommandAsync(
             "change_favorability",
-            [ExpressionValue.FromString("李文秀"), ExpressionValue.FromNumber(5)],
+            [ExpressionValue.FromString("沈南笙"), ExpressionValue.FromNumber(5)],
             default);
 
         Assert.Equal(50, session.State.Adventure.GetFavorability());
-        Assert.Equal(55, session.State.Adventure.GetFavorability("李文秀"));
-        Assert.Equal(50, session.State.Adventure.GetFavorability("长安一梦阿玉"));
+        Assert.Equal(55, session.State.Adventure.GetFavorability("沈南笙"));
+        Assert.Equal(50, session.State.Adventure.GetFavorability("林晚潮"));
     }
 
     [Fact]
@@ -30,9 +30,9 @@ public sealed class FavorabilityStoryTests
     {
         var session = new GameSession(new GameState(), TestContentFactory.CreateRepository());
 
-        await session.StoryService.CommandLine.ExecuteAsync("haogan '李文秀' 5");
+        await session.StoryService.CommandLine.ExecuteAsync("haogan '沈南笙' 5");
 
-        Assert.Equal(55, session.State.Adventure.GetFavorability("李文秀"));
+        Assert.Equal(55, session.State.Adventure.GetFavorability("沈南笙"));
     }
 
     [Fact]
@@ -40,11 +40,11 @@ public sealed class FavorabilityStoryTests
     {
         var session = new GameSession(new GameState(), TestContentFactory.CreateRepository());
         session.State.Adventure.ChangeFavorability(10);
-        session.State.Adventure.ChangeFavorability("李文秀", 5);
+        session.State.Adventure.ChangeFavorability("沈南笙", 5);
         var evaluator = new ExpressionEvaluator();
         var environment = new GameExpressionEnvironment(session).Create();
 
-        Assert.True(evaluator.Evaluate(new ExpressionParser().ParseExpression("favorability('李文秀') == 55"), environment).AsBoolean("test"));
+        Assert.True(evaluator.Evaluate(new ExpressionParser().ParseExpression("favorability('沈南笙') == 55"), environment).AsBoolean("test"));
         Assert.True(evaluator.Evaluate(new ExpressionParser().ParseExpression("favorability('未记录角色') == 50"), environment).AsBoolean("test"));
         Assert.True(evaluator.Evaluate(new ExpressionParser().ParseExpression("favorability() == 60"), environment).AsBoolean("test"));
         Assert.True(evaluator.Evaluate(new ExpressionParser().ParseExpression("haogan() == 60"), environment).AsBoolean("test"));
@@ -55,7 +55,7 @@ public sealed class FavorabilityStoryTests
     {
         var adventure = new AdventureState();
         adventure.ChangeFavorability(-4);
-        adventure.ChangeFavorability("李文秀", 7);
+        adventure.ChangeFavorability("沈南笙", 7);
         var saveGame = SaveGame.Create(
             adventure,
             new Party(),
@@ -74,7 +74,7 @@ public sealed class FavorabilityStoryTests
         Assert.NotNull(roundTripped);
         var restored = roundTripped.RestoreAdventureState();
         Assert.Equal(46, restored.GetFavorability());
-        Assert.Equal(57, restored.GetFavorability("李文秀"));
+        Assert.Equal(57, restored.GetFavorability("沈南笙"));
         Assert.Equal(50, restored.GetFavorability("未记录角色"));
     }
 

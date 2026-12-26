@@ -1,3 +1,4 @@
+using Game.Application;
 using Game.Core.Definitions;
 using Game.Godot.Resources;
 using Godot;
@@ -53,7 +54,7 @@ internal static class MapEntityPresentation
 	}
 
 	public static string BuildTooltipText(
-		(string MapId, MapLocationDefinition Location, MapEventDefinition? Event) location)
+		MapObjectState location)
 	{
 		var description = !string.IsNullOrWhiteSpace(location.Event?.Description)
 			? location.Event.Description

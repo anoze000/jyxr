@@ -12,6 +12,8 @@ public enum SkillKind
     Legend,
 }
 
+public enum SkillSourceKind { External, Internal, Special }
+
 public abstract class SkillInstance(CharacterInstance owner)
 {
     private int _level = 1;
@@ -22,6 +24,7 @@ public abstract class SkillInstance(CharacterInstance owner)
     public virtual double Bonus => Owner.GetSkillBonusValue(Id);
     public abstract string Id { get; }
     public virtual string SourceSkillId => Id;
+    public virtual double LifestealRate => 0d;
     public abstract string Name { get; }
     public virtual string Description => string.Empty;
     public virtual string Icon => string.Empty;
@@ -50,6 +53,15 @@ public abstract class SkillInstance(CharacterInstance owner)
     public virtual string CooldownKey => Id;
     public abstract int CurrentCooldown { get; set; }
     public abstract SkillKind SkillKind { get; }
+    public SkillSourceKind SourceKind => this switch
+    {
+        FormSkillInstance form => form.Parent.SourceKind,
+        LegendSkillInstance legend => legend.Parent.SourceKind,
+        ExternalSkillInstance => SkillSourceKind.External,
+        InternalSkillInstance => SkillSourceKind.Internal,
+        SpecialSkillInstance => SkillSourceKind.Special,
+        _ => throw new NotSupportedException($"Unknown skill source: {GetType().Name}."),
+    };
     public abstract WeaponType WeaponType { get; }
     public abstract double Power { get; }
     public abstract int MpCost { get; }

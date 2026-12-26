@@ -8,6 +8,10 @@ internal sealed partial class StoryRuntimeSession(
     string? startSegment,
     CancellationToken cancellationToken)
 {
+    private const int MaxStepNesting = 32;
+    private const int MaxAutomaticSteps = 8192;
+    private int _nesting;
+    private int _automaticSteps;
     private readonly ExpressionEvaluator _expressionEvaluator = new();
 
     private readonly IReadOnlyDictionary<string, Segment> _segments =
@@ -136,18 +140,36 @@ internal sealed partial class StoryRuntimeSession(
         IReadOnlyList<Step> steps,
         [EnumeratorCancellation] CancellationToken ct)
     {
-        foreach (var step in steps)
+        if (_nesting >= MaxStepNesting)
         {
-            ct.ThrowIfCancellationRequested();
-
-            await foreach (var result in ExecuteStepAsync(step, ct))
+            throw new StoryRuntimeException($"剧情「{_currentSegmentName}」调用或分支嵌套过深，请检查递归。");
+        }
+        _nesting++;
+        try
+        {
+            foreach (var step in steps)
             {
-                yield return result;
-                if (result.IsControl)
+                if (!host.IsExecutionActive) yield break;
+                ct.ThrowIfCancellationRequested();
+                if (step is DialogueStep or ChoiceStep or BattleStep)
                 {
-                    yield break;
+                    _automaticSteps = 0;
+                }
+                else if (++_automaticSteps > MaxAutomaticSteps)
+                {
+                    throw new StoryRuntimeException($"剧情「{_currentSegmentName}」连续执行超过 {MaxAutomaticSteps} 步，请检查循环跳转。");
+                }
+
+                await foreach (var result in ExecuteStepAsync(step, ct))
+                {
+                    yield return result;
+                    if (result.IsControl) yield break;
                 }
             }
+        }
+        finally
+        {
+            _nesting--;
         }
     }
 

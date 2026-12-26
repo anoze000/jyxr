@@ -61,7 +61,10 @@ public sealed class SaveGameService
 	internal void RestoreState(SaveGame saveGame)
 	{
 		ArgumentNullException.ThrowIfNull(saveGame);
-		_session.PlayTimeService.Stop();
+		if (saveGame.Version is < SaveGame.MinSupportedVersion or > SaveGame.CurrentVersion)
+		{
+			throw new InvalidDataException($"无法读取存档版本 {saveGame.Version}。");
+		}
 
 		var adventure = saveGame.RestoreAdventureState();
 		var characters = saveGame.RestoreCharacters(ContentRepository, _session.Config);
@@ -96,8 +99,7 @@ public sealed class SaveGameService
 		state.SetSpecialBattle(specialBattle);
 		state.SetMiniGame(miniGame);
 		state.SetPlayTimeSeconds(saveGame.PlayTimeSeconds);
-		_session.ReplaceState(state);
-		_session.PlayTimeService.ResetInterval();
+		_session.ReplaceState(state, stopPlayTime: true);
 		_session.ProfileService.RecordRoundReached(adventure.Round);
 	}
 }

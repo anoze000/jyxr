@@ -88,6 +88,11 @@ public abstract class InteractiveBattleFlowState : BattleFlowState
 				await machine.TransitionAsync(new SelectingSkillTargetState(skill));
 				break;
 			case BattleUiIntent.OpenItems:
+				if (BattleItemTargeting.CheckAny(context.State, actingUnit) is { } failure)
+				{
+					context.ShowCommandFailure(failure);
+					return;
+				}
 				await machine.TransitionAsync(new SelectingItemState(this));
 				break;
 			case BattleUiIntent.OpenStatus:
@@ -320,6 +325,7 @@ public sealed class PresentingActionState(
 		BattleFlowStateKind.SelectingMove,
 		BattleFlowStateKind.UnitActing,
 		BattleFlowStateKind.SelectingSkillTarget,
+		BattleFlowStateKind.SelectingItemTarget,
 		BattleFlowStateKind.AutomatedTurn,
 		BattleFlowStateKind.BattleEnded);
 

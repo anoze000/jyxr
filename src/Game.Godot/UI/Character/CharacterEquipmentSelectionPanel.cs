@@ -103,9 +103,11 @@ public partial class CharacterEquipmentSelectionPanel : JyPanel
 
 	private async Task EquipEntryAsync(InventoryEntry entry, Control? detailPanel)
 	{
+		var owner = Game.CaptureOwner();
 		try
 		{
 			var result = await Game.ItemUseService.UseAsync(entry, _characterId);
+			if (!owner.IsAlive(this)) return;
 			if (!result.Success)
 			{
 				UIRoot.Instance.ShowSuggestion(result.Message);
@@ -124,7 +126,7 @@ public partial class CharacterEquipmentSelectionPanel : JyPanel
 		catch (Exception exception)
 		{
 			Game.Logger.Error("Equipping character equipment failed.", exception);
-			UIRoot.Instance.ShowSuggestion(exception.Message);
+			if (owner.IsAlive(this)) UIRoot.Instance.ShowSuggestion(exception.Message);
 		}
 	}
 

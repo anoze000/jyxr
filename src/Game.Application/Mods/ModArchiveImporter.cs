@@ -24,7 +24,7 @@ public sealed class ModArchiveImporter(ProjectDataRoot projectDataRoot)
             var moves = new Stack<(string Source, string Destination)>();
             void Move(string sourcePath, string destinationPath)
             {
-                Directory.Move(sourcePath, destinationPath);
+                MoveDirectory(sourcePath, destinationPath);
                 moves.Push((destinationPath, sourcePath));
             }
 
@@ -48,7 +48,7 @@ public sealed class ModArchiveImporter(ProjectDataRoot projectDataRoot)
                 // Preserve backups if rollback itself fails, so installed content remains recoverable.
                 cleanWorkspace = false;
                 foreach (var (sourcePath, destinationPath) in moves)
-                    Directory.Move(sourcePath, destinationPath);
+                    MoveDirectory(sourcePath, destinationPath);
                 cleanWorkspace = true;
                 throw;
             }
@@ -59,6 +59,25 @@ public sealed class ModArchiveImporter(ProjectDataRoot projectDataRoot)
         {
             if (cleanWorkspace)
                 Directory.Delete(workspace, recursive: true);
+        }
+    }
+
+    private static void MoveDirectory(string source, string destination)
+    {
+        // Windows may still have a handle open on a newly extracted directory.
+        // Retry the same rename only; permanent errors must reach the rollback path.
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                Directory.Move(source, destination);
+                return;
+            }
+            catch (IOException error) when (OperatingSystem.IsWindows() && attempt < 3 &&
+                (error.HResult & 0xffff) is 5 or 32 or 33)
+            {
+                Thread.Sleep(20 << attempt);
+            }
         }
     }
 

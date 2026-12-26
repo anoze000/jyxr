@@ -705,13 +705,13 @@ public sealed class ContentLoadingTests
               "buffs": [],
               "talents": [
                 {
-                  "id": "caotou",
-                  "name": "草头百姓",
+                  "id": "river_guide",
+                  "name": "引渡人",
                   "affixes": []
                 },
                 {
-                  "id": "yishiren",
-                  "name": "异世人",
+                  "id": "traveler",
+                  "name": "远游客",
                   "affixes": [
                     {
                       "type": "hook",
@@ -729,7 +729,7 @@ public sealed class ContentLoadingTests
                         {
                           "type": "context_unit_effective_talent",
                           "talentIds": [
-                            "caotou"
+                            "river_guide"
                           ]
                         },
                         {
@@ -742,7 +742,7 @@ public sealed class ContentLoadingTests
                       "speech": {
                         "speaker": "source",
                         "lines": [
-                          "无招胜有招!"
+                          "接我这一剑！"
                         ],
                         "chance": 0.1
                       }
@@ -754,7 +754,7 @@ public sealed class ContentLoadingTests
             """;
 
         var repository = LoadRepositoryFromJson(json);
-        var talent = repository.GetTalent("yishiren");
+        var talent = repository.GetTalent("traveler");
         var hook = Assert.IsType<HookAffix>(Assert.Single(talent.Affixes));
 
         Assert.Collection(
@@ -769,7 +769,7 @@ public sealed class ContentLoadingTests
             condition =>
             {
                 var effectiveTalent = Assert.IsType<ContextUnitEffectiveTalentBattleHookConditionDefinition>(condition);
-                Assert.Equal(["caotou"], effectiveTalent.TalentIds);
+                Assert.Equal(["river_guide"], effectiveTalent.TalentIds);
             },
             condition =>
             {
@@ -909,8 +909,8 @@ public sealed class ContentLoadingTests
               "characters": [],
               "externalSkills": [
                 {
-                  "id": "songfeng",
-                  "name": "松风剑法",
+                  "id": "reed_blade",
+                  "name": "苇岸剑法",
                   "affixes": []
                 }
               ],
@@ -951,7 +951,7 @@ public sealed class ContentLoadingTests
                     },
                     {
                       "type": "external_skill",
-                      "skillId": "songfeng",
+                      "skillId": "reed_blade",
                       "level": 1
                     }
                   ]
@@ -988,7 +988,7 @@ public sealed class ContentLoadingTests
         Assert.Equal(100, addStats.Values[StatType.MaxHp]);
         Assert.Equal(5, addStats.Values[StatType.Bili]);
         Assert.Equal("bloodlust", grantTalent.TalentId);
-        Assert.Equal("songfeng", grantSkill.SkillId);
+        Assert.Equal("reed_blade", grantSkill.SkillId);
         Assert.Equal(1, grantSkill.Level);
     }
 
@@ -1114,9 +1114,9 @@ public sealed class ContentLoadingTests
                     {
                       "effect": {
                         "type": "grant_model",
-                        "modelId": "guoxiang",
+                        "modelId": "reed_scout",
                         "priority": 0,
-                        "description": "化身为天山童姥"
+                        "description": "换上巡河人的装束"
                       }
                     }
                   ]
@@ -1136,8 +1136,8 @@ public sealed class ContentLoadingTests
         var affix = Assert.IsType<GrantModelAffix>(Assert.Single(skill.Affixes).Effect);
 
         Assert.Equal("hero_knight_model", character.Model);
-        Assert.Equal("guoxiang", affix.ModelId);
-        Assert.Equal("化身为天山童姥", affix.Description);
+        Assert.Equal("reed_scout", affix.ModelId);
+        Assert.Equal("换上巡河人的装束", affix.Description);
     }
 
     [Fact]
@@ -1149,10 +1149,10 @@ public sealed class ContentLoadingTests
               "externalSkills": [],
               "internalSkills": [
                 {
-                  "id": "huagong",
-                  "name": "化功大法",
-                  "description": "星宿老仙丁春秋为武林所不齿的内功绝技",
-                  "icon": "icon/icon_neigong_011",
+                  "id": "hollow_wave",
+                  "name": "空澜诀",
+                  "description": "渡船颠簸时用来调整呼吸的心法。",
+                  "icon": "icon/hollow_wave",
                   "yin": 50,
                   "yang": 0,
                   "attackScale": 0.2,
@@ -1161,10 +1161,10 @@ public sealed class ContentLoadingTests
                   "hard": 4,
                   "formSkills": [
                     {
-                      "id": "huagong_fushi_du",
-                      "name": "化功大法.腐尸毒",
-                      "description": "用自身带毒的内力散去敌方内功",
-                      "icon": "icon/icon-huagongdafa",
+                      "id": "hollow_wave_eddy",
+                      "name": "空澜诀.回流",
+                      "description": "将对手的劲力引向一旁。",
+                      "icon": "icon/ripple-eddy",
                       "unlockLevel": 5,
                       "cooldown": 4,
                       "cost": {
@@ -1178,8 +1178,8 @@ public sealed class ContentLoadingTests
                         "impactSize": 3
                       },
                       "powerExtra": 4,
-                      "animation": "ball_purple",
-                      "audio": "audio/Atk12",
+                      "animation": "eddy_pulse",
+                      "audio": "audio/Eddy12",
                       "buffs": []
                     }
                   ],
@@ -1201,10 +1201,10 @@ public sealed class ContentLoadingTests
             """;
 
         var repository = LoadRepositoryFromJson(json);
-        var internalSkill = repository.GetInternalSkill("huagong");
+        var internalSkill = repository.GetInternalSkill("hollow_wave");
 
-        Assert.Equal("星宿老仙丁春秋为武林所不齿的内功绝技", internalSkill.Description);
-        Assert.Equal("icon/icon_neigong_011", internalSkill.Icon);
+        Assert.Equal("渡船颠簸时用来调整呼吸的心法。", internalSkill.Description);
+        Assert.Equal("icon/hollow_wave", internalSkill.Icon);
         Assert.Equal(50, internalSkill.Yin);
         Assert.Equal(0, internalSkill.Yang);
         Assert.Equal(0.2d, internalSkill.AttackScale, 6);
@@ -1214,14 +1214,14 @@ public sealed class ContentLoadingTests
         Assert.Single(internalSkill.FormSkills);
 
         var form = internalSkill.FormSkills[0];
-        Assert.Equal("用自身带毒的内力散去敌方内功", form.Description);
-        Assert.Equal("icon/icon-huagongdafa", form.Icon);
+        Assert.Equal("将对手的劲力引向一旁。", form.Description);
+        Assert.Equal("icon/ripple-eddy", form.Icon);
         Assert.Equal(SkillImpactType.Fan, form.Targeting!.ImpactType);
         Assert.Equal(3, form.Targeting.ImpactSize);
         Assert.Equal(1, form.Targeting.CastSize);
         Assert.Equal(4d, form.PowerExtra, 6);
-        Assert.Equal("ball_purple", form.Animation);
-        Assert.Equal("audio/Atk12", form.Audio);
+        Assert.Equal("eddy_pulse", form.Animation);
+        Assert.Equal("audio/Eddy12", form.Audio);
         Assert.Equal(2, form.Cost.Rage);
         Assert.Equal(5, form.UnlockLevel);
     }
@@ -1234,10 +1234,10 @@ public sealed class ContentLoadingTests
               "characters": [],
               "externalSkills": [
                 {
-                  "id": "songfeng",
-                  "name": "松风剑法",
-                  "description": "入门剑法",
-                  "icon": "icon/icon_waigong_003",
+                  "id": "reed_blade",
+                  "name": "苇岸剑法",
+                  "description": "剑尖斜指岸边的芦花。",
+                  "icon": "icon/reed_blade",
                   "type": "jianfa",
                   "isHarmony": false,
                   "affinity": 0,
@@ -1255,8 +1255,8 @@ public sealed class ContentLoadingTests
                   },
                   "powerBase": 3,
                   "powerStep": 0.55,
-                  "audio": "audio/sword",
-                  "animation": "baozha_cheng",
+                  "audio": "audio/reed_swing",
+                  "animation": "reed_flash",
                   "buffs": [],
                   "levelOverrides": [
                     {
@@ -1273,28 +1273,28 @@ public sealed class ContentLoadingTests
               "internalSkills": [],
               "legendSkills": [
                 {
-                  "id": "songfeng_legend",
-                  "name": "松风奥义",
-                  "startSkill": "songfeng",
+                  "id": "reed_blade_legend",
+                  "name": "苇岸奥义",
+                  "startSkill": "reed_blade",
                   "probability": 0.3,
                   "conditions": [
                     {
                       "type": "special_skill",
-                      "targetId": "huatuo"
+                      "targetId": "herb_wrap"
                     }
                   ],
                   "buffs": [],
                   "powerExtra": 6,
                   "requiredLevel": 8,
-                  "animation": "aoyi_jian"
+                  "animation": "reed_arc"
                 }
               ],
               "specialSkills": [
                 {
-                  "id": "huatuo",
-                  "name": "华佗再世",
-                  "description": "治疗一个角色",
-                  "icon": "icon/icon_teji_001",
+                  "id": "herb_wrap",
+                  "name": "敷药",
+                  "description": "给一名同伴包扎伤口。",
+                  "icon": "icon/herb_wrap",
                   "cooldown": 1,
                   "cost": {
                     "mp": 200,
@@ -1308,8 +1308,8 @@ public sealed class ContentLoadingTests
                     "impactType": "single",
                     "impactSize": 1
                   },
-                  "animation": "guanghuan_yellow3",
-                  "audio": "audio/a_recover2",
+                  "animation": "herb_glow",
+                  "audio": "audio/bandage2",
                   "buffs": [
                     { "id": "regeneration", "level": 2, "duration": 3, "chance": 100 }
                   ]
@@ -1329,42 +1329,42 @@ public sealed class ContentLoadingTests
             """;
 
         var repository = LoadRepositoryFromJson(json);
-        var externalSkill = repository.GetExternalSkill("songfeng");
+        var externalSkill = repository.GetExternalSkill("reed_blade");
         var legendSkill = Assert.Single(repository.GetLegendSkills());
-        var specialSkill = repository.GetSpecialSkill("huatuo");
+        var specialSkill = repository.GetSpecialSkill("herb_wrap");
 
-        Assert.Equal("入门剑法", externalSkill.Description);
+        Assert.Equal("剑尖斜指岸边的芦花。", externalSkill.Description);
         Assert.Equal(3d, externalSkill.PowerBase, 6);
         Assert.Equal(0.55d, externalSkill.PowerStep, 6);
-        Assert.Equal("icon/icon_waigong_003", externalSkill.Icon);
+        Assert.Equal("icon/reed_blade", externalSkill.Icon);
         Assert.Equal(WeaponType.Jianfa, externalSkill.Type);
         Assert.False(externalSkill.IsHarmony);
         Assert.Equal(1d, externalSkill.Hard, 6);
         Assert.Equal(SkillImpactType.Star, externalSkill.Targeting!.ImpactType);
         Assert.Equal(3, externalSkill.Targeting.ImpactSize);
         Assert.Equal(1, externalSkill.Targeting.CastSize);
-        Assert.Equal("audio/sword", externalSkill.Audio);
-        Assert.Equal("baozha_cheng", externalSkill.Animation);
+        Assert.Equal("audio/reed_swing", externalSkill.Audio);
+        Assert.Equal("reed_flash", externalSkill.Animation);
         Assert.NotNull(externalSkill.LevelOverrides);
         Assert.True(externalSkill.LevelOverrides!.TryGetValue(10, out var level));
         Assert.Equal(12d, level.PowerOverride!.Value, 6);
         Assert.Equal("storm_burst", level.Animation);
         Assert.Equal(2, level.Cooldown);
 
-        Assert.Equal("songfeng", legendSkill.StartSkill);
+        Assert.Equal("reed_blade", legendSkill.StartSkill);
         Assert.Equal(6d, legendSkill.PowerExtra, 6);
         Assert.Equal(8, legendSkill.RequiredLevel);
-        Assert.Equal("aoyi_jian", legendSkill.Animation);
+        Assert.Equal("reed_arc", legendSkill.Animation);
         var specialSkillCondition = Assert.IsType<RequiredSpecialSkillLegendConditionDefinition>(Assert.Single(legendSkill.Conditions));
-        Assert.Equal("huatuo", specialSkillCondition.TargetId);
+        Assert.Equal("herb_wrap", specialSkillCondition.TargetId);
 
-        Assert.Equal("治疗一个角色", specialSkill.Description);
-        Assert.Equal("icon/icon_teji_001", specialSkill.Icon);
+        Assert.Equal("给一名同伴包扎伤口。", specialSkill.Description);
+        Assert.Equal("icon/herb_wrap", specialSkill.Icon);
         Assert.Equal(10, specialSkill.Targeting!.CastSize);
         Assert.Equal(1, specialSkill.Targeting.ImpactSize);
-        Assert.Equal("audio/a_recover2", specialSkill.Audio);
+        Assert.Equal("audio/bandage2", specialSkill.Audio);
         Assert.Equal(SkillImpactType.Single, specialSkill.Targeting.ImpactType);
-        Assert.Equal("guanghuan_yellow3", specialSkill.Animation);
+        Assert.Equal("herb_glow", specialSkill.Animation);
         Assert.Equal(1, specialSkill.Cooldown);
         Assert.Equal(200, specialSkill.Cost.Mp);
         Assert.Equal(0, specialSkill.Cost.Rage);
@@ -1388,12 +1388,12 @@ public sealed class ContentLoadingTests
               ],
               "internalSkills": [
                 {
-                  "id": "longxiang",
-                  "name": "龙象般若功",
+                  "id": "tidal",
+                  "name": "听潮功",
                   "formSkills": [
                     {
-                      "id": "longxiang.form",
-                      "name": "龙象秘境",
+                      "id": "tidal.form",
+                      "name": "听潮秘境",
                       "description": "",
                       "icon": "",
                       "unlockLevel": 5,
@@ -1410,9 +1410,9 @@ public sealed class ContentLoadingTests
               ],
               "legendSkills": [
                 {
-                  "id": "longxiang.legend",
-                  "name": "龙象奥义",
-                  "startSkill": "longxiang.form",
+                  "id": "tidal.legend",
+                  "name": "听潮奥义",
+                  "startSkill": "tidal.form",
                   "probability": 0.3,
                   "requiredLevel": 1,
               "conditions": [
@@ -1422,7 +1422,7 @@ public sealed class ContentLoadingTests
                 },
                 {
                   "type": "internal_skill",
-                  "targetId": "longxiang"
+                  "targetId": "tidal"
                 }
               ],
                   "buffs": []
@@ -1444,7 +1444,7 @@ public sealed class ContentLoadingTests
 
         var repository = LoadRepositoryFromJson(json);
 
-        Assert.Equal("longxiang.form", Assert.Single(repository.GetLegendSkills()).StartSkill);
+        Assert.Equal("tidal.form", Assert.Single(repository.GetLegendSkills()).StartSkill);
     }
 
     [Fact]
@@ -1875,8 +1875,8 @@ public sealed class ContentLoadingTests
                 """
                 [
                   {
-                    "id": "左右互搏",
-                    "name": "左右互搏",
+                    "id": "双桨齐摇",
+                    "name": "双桨齐摇",
                     "isDebuff": false,
                     "affixes": [
                       {

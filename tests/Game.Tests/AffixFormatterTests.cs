@@ -16,14 +16,14 @@ public sealed class AffixFormatterTests
         var talent = new TalentDefinition
         {
             Id = "talent_001",
-            Name = "孤独求败",
-            Description = "站在武林巅峰，几乎洞悉一切敌人的弱点。",
+            Name = "观隙",
+            Description = "留心敌人的步法，发现防守的空隙。",
         };
         var externalSkill = TestContentFactory.CreateExternalSkill("skill_001");
-        externalSkill = externalSkill with { Name = "松风剑法" };
+        externalSkill = externalSkill with { Name = "苇岸剑法" };
         var specialSkill = new SpecialSkillDefinition(
             "special_001",
-            "凌波微步",
+            "掠汀步",
             "",
             SpecialSkillIntent.Support,
             "",
@@ -36,7 +36,7 @@ public sealed class AffixFormatterTests
             []);
         var legendSkill = new LegendSkillDefinition(
             "legend_001",
-            "无招胜有招",
+            "一苇分潮",
             "skill_001",
             0.15d,
             [],
@@ -65,22 +65,22 @@ public sealed class AffixFormatterTests
         Assert.Equal("集气速度提高5%", AffixFormatter.FormatCn(
             new StatModifierAffix(StatType.Speed, ModifierValue.Increase(0.05)),
             repository));
-        Assert.Equal("天赋「孤独求败」\n站在武林巅峰，几乎洞悉一切敌人的弱点。", AffixFormatter.FormatCn(
+        Assert.Equal("天赋「观隙」\n留心敌人的步法，发现防守的空隙。", AffixFormatter.FormatCn(
             new GrantTalentAffix("talent_001"),
             repository));
-        Assert.Equal("时装「独孤求败」", AffixFormatter.FormatCn(
-            new GrantModelAffix("qiuchuji", 0, "独孤求败"),
+        Assert.Equal("时装「行舟客」", AffixFormatter.FormatCn(
+            new GrantModelAffix("boatman", 0, "行舟客"),
             repository));
-        Assert.Equal("技能「松风剑法」威力 +8%", AffixFormatter.FormatCn(
+        Assert.Equal("技能「苇岸剑法」威力 +8%", AffixFormatter.FormatCn(
             new SkillBonusModifierAffix("skill_001", ModifierValue.Add(0.08)),
             repository));
         Assert.Equal("奇门系技能加成 +3%", AffixFormatter.FormatCn(
             new WeaponBonusModifierAffix(WeaponType.Qimen, ModifierValue.Add(0.03)),
             repository));
-        Assert.Equal("奥义「无招胜有招」触发率提高12.5%", AffixFormatter.FormatCn(
+        Assert.Equal("奥义「一苇分潮」触发率提高12.5%", AffixFormatter.FormatCn(
             new LegendSkillChanceModifierAffix("legend_001", ModifierValue.Increase(0.125)),
             repository));
-        Assert.Equal("技能「凌波微步」威力 +6%", AffixFormatter.FormatCn(
+        Assert.Equal("技能「掠汀步」威力 +6%", AffixFormatter.FormatCn(
             new SkillBonusModifierAffix("special_001", ModifierValue.Add(0.06)),
             repository));
     }
@@ -94,13 +94,13 @@ public sealed class AffixFormatterTests
                 new TalentDefinition
                 {
                     Id = "talent_001",
-                    Name = "北冥神功",
-                    Description = "攻击带有吸取大量内力效果。",
+                    Name = "潮息诀",
+                    Description = "命中时汲取对手的内力。",
                 }
             ]);
 
         Assert.Equal(
-            "天赋「北冥神功」\n攻击带有吸取大量内力效果。",
+            "天赋「潮息诀」\n命中时汲取对手的内力。",
             AffixFormatter.FormatCn(
                 new SkillAffixDefinition(new GrantTalentAffix("talent_001")),
                 repository));
@@ -110,7 +110,7 @@ public sealed class AffixFormatterTests
                 new SkillAffixDefinition(new StatModifierAffix(StatType.Attack, ModifierValue.Add(8)), 10),
                 repository));
         Assert.Equal(
-            "10级解锁，装备生效：天赋「北冥神功」\n攻击带有吸取大量内力效果。",
+            "10级解锁，装备生效：天赋「潮息诀」\n命中时汲取对手的内力。",
             AffixFormatter.FormatCn(
                 new SkillAffixDefinition(new GrantTalentAffix("talent_001"), 10, true),
                 repository));
@@ -147,7 +147,7 @@ public sealed class AffixFormatterTests
     {
         var legendSkill = new LegendSkillDefinition(
             "legend_001",
-            "无招胜有招",
+            "一苇分潮",
             "skill_001",
             0.15d,
             [],
@@ -170,7 +170,7 @@ public sealed class AffixFormatterTests
             [
                 "攻击力 +10，暴击率 +2%",
                 "防御力 +12，抗暴击率 +3%",
-                "奥义「无招胜有招」威力 +15%，触发率 +5%",
+                "奥义「一苇分潮」威力 +15%，触发率 +5%",
             ],
             lines);
     }
@@ -198,10 +198,10 @@ public sealed class AffixFormatterTests
         var repository = TestContentFactory.CreateRepository();
 
         var text = AffixFormatter.FormatCn(
-            new SkillBonusModifierAffix("草头百姓的逆袭.这下子逆天了", ModifierValue.Add(0.15)),
+            new SkillBonusModifierAffix("河畔拳.破浪一击", ModifierValue.Add(0.15)),
             repository);
 
-        Assert.Equal("技能「草头百姓的逆袭.这下子逆天了」威力 +15%", text);
+        Assert.Equal("技能「河畔拳.破浪一击」威力 +15%", text);
     }
 
     [Fact]

@@ -18,7 +18,8 @@ internal static class BattleResourceResolver
             BattleFactKind.RageChanged,
             target.Id,
             timing,
-            detail: detailSource is null ? actual.ToString() : $"{detailSource}:{actual}"));
+            detail: detailSource is null ? actual.ToString() : $"{detailSource}:{actual}",
+            resource: new BattleResourceChange(actual, target.Rage)));
         return actual;
     }
 
@@ -36,8 +37,23 @@ internal static class BattleResourceResolver
             BattleFactKind.RageChanged,
             target.Id,
             timing,
-            detail: detailSource is null ? actual.ToString() : $"{detailSource}:{actual}"));
+            detail: detailSource is null ? actual.ToString() : $"{detailSource}:{actual}",
+            resource: new BattleResourceChange(actual, target.Rage, detailSource)));
         return actual;
+    }
+
+    public static void SpendMp(BattleState state, BattleUnit target, int amount, HookTiming timing, string abilityId)
+    {
+        target.SpendMp(amount);
+        state.AddMessage(new BattleFact(BattleFactKind.MpSpent, target.Id, timing,
+            detail: abilityId, resource: new BattleResourceChange(-amount, target.Mp, abilityId)));
+    }
+
+    public static void RecordAbilityUsage(BattleState state, BattleUnit target, HookTiming timing, string abilityId)
+    {
+        var count = target.RecordAbilityUsage(abilityId);
+        state.AddMessage(new BattleFact(BattleFactKind.AbilityUsed, target.Id, timing,
+            detail: abilityId, abilityUsage: new BattleAbilityUsage(abilityId, count)));
     }
 
     public static double AddActionGauge(
@@ -62,7 +78,8 @@ internal static class BattleResourceResolver
     public static int DamageMp(BattleState state, BattleUnit target, int value, HookTiming? timing = null, string? detail = null)
     {
         var actual = target.DamageMp(value);
-        state.AddMessage(new BattleFact(BattleFactKind.MpDamaged, target.Id, timing, detail: detail ?? actual.ToString()));
+        state.AddMessage(new BattleFact(BattleFactKind.MpDamaged, target.Id, timing, detail: detail ?? actual.ToString(),
+            resource: new BattleResourceChange(-actual, target.Mp)));
         return actual;
     }
 }

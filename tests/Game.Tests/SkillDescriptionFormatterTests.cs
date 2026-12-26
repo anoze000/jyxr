@@ -27,12 +27,12 @@ public sealed class SkillDescriptionFormatterTests
             Description = "越战越勇。",
         };
         var skill = TestContentFactory.CreateExternalSkill(
-            "songfeng",
+            "reed_blade",
             mpCost: 12,
             cooldown: 2,
             powerBase: 3,
             powerStep: 0.5,
-            description: "入门剑法",
+            description: "剑尖斜指岸边的芦花。",
             type: WeaponType.Jianfa,
             affinity: 0.2,
             impactType: SkillImpactType.Line,
@@ -63,7 +63,7 @@ public sealed class SkillDescriptionFormatterTests
 
         var text = SkillDescriptionFormatter.FormatBbCodeCn(instance, repository, policy);
 
-        Assert.Contains("入门剑法", text, StringComparison.Ordinal);
+        Assert.Contains("剑尖斜指岸边的芦花。", text, StringComparison.Ordinal);
         Assert.Contains("[color=red]威力 4.5[/color]", text, StringComparison.Ordinal);
         Assert.Contains("覆盖类型 直线攻击", text, StringComparison.Ordinal);
         Assert.Contains("[color=cyan]消耗内力 12[/color]", text, StringComparison.Ordinal);
@@ -106,13 +106,13 @@ public sealed class SkillDescriptionFormatterTests
     {
         var talent = new TalentDefinition
         {
-            Id = "beiming",
-            Name = "北冥神功",
-            Description = "攻击带有吸取大量内力效果。",
+            Id = "tidal_breath",
+            Name = "潮息诀",
+            Description = "命中时汲取对手的内力。",
         };
         var skill = TestContentFactory.CreateInternalSkill(
-            "beiming_internal",
-            description: "逍遥派心法宝典",
+            "tidal_breath_internal",
+            description: "随潮起落调匀呼吸。",
             yin: 50,
             yang: 40,
             attackScale: 0.5,
@@ -120,7 +120,7 @@ public sealed class SkillDescriptionFormatterTests
             defenceScale: 0.3,
             affixes:
             [
-                new SkillAffixDefinition(new GrantTalentAffix("beiming"), 10, true)
+                new SkillAffixDefinition(new GrantTalentAffix("tidal_breath"), 10, true)
             ]);
         var repository = TestContentFactory.CreateRepository(
             internalSkills: [skill],
@@ -137,13 +137,13 @@ public sealed class SkillDescriptionFormatterTests
 
         var text = SkillDescriptionFormatter.FormatBbCodeCn(instance, repository, policy);
 
-        Assert.Contains("逍遥派心法宝典", text, StringComparison.Ordinal);
+        Assert.Contains("随潮起落调匀呼吸。", text, StringComparison.Ordinal);
         Assert.Contains("[color=red]+攻击 60%[/color]", text, StringComparison.Ordinal);
         Assert.Contains("[color=green]+防御 36%[/color]", text, StringComparison.Ordinal);
         Assert.Contains("[color=yellow]+爆发 20%[/color]", text, StringComparison.Ordinal);
         Assert.Contains("[color=cyan]阴适性 60[/color]", text, StringComparison.Ordinal);
         Assert.Contains("[color=yellow]阳适性 48[/color]", text, StringComparison.Ordinal);
-        Assert.Contains("[color=green](√)(10级解锁)装备生效：天赋「北冥神功」\n攻击带有吸取大量内力效果。[/color]", text, StringComparison.Ordinal);
+        Assert.Contains("[color=green](√)(10级解锁)装备生效：天赋「潮息诀」\n命中时汲取对手的内力。[/color]", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -162,7 +162,7 @@ public sealed class SkillDescriptionFormatterTests
         var internalSkill = TestContentFactory.CreateInternalSkill("required_internal");
         var specialSkill = new SpecialSkillDefinition(
             "required_special",
-            "凌波微步",
+            "掠汀步",
             "",
             SpecialSkillIntent.Support,
             "",
@@ -176,7 +176,7 @@ public sealed class SkillDescriptionFormatterTests
         var talent = new TalentDefinition
         {
             Id = "legend_talent",
-            Name = "左右互搏",
+            Name = "双桨齐摇",
         };
         var buff = new BuffDefinition
         {
@@ -186,7 +186,7 @@ public sealed class SkillDescriptionFormatterTests
         };
         var legend = new LegendSkillDefinition(
             "legend_skill",
-            "无招胜有招",
+            "一苇分潮",
             "start_skill",
             0.15d,
             [
@@ -226,8 +226,8 @@ public sealed class SkillDescriptionFormatterTests
         Assert.Contains("[color=yellow]消耗怒气 4[/color]", text, StringComparison.Ordinal);
         Assert.Contains("[color=black]需要外功「required_skill」达到8级[/color]", text, StringComparison.Ordinal);
         Assert.Contains("[color=black]需要内功「required_internal」达到6级[/color]", text, StringComparison.Ordinal);
-        Assert.Contains("[color=black]需要特殊技能「凌波微步」[/color]", text, StringComparison.Ordinal);
-        Assert.Contains("[color=black]需要天赋「左右互搏」[/color]", text, StringComparison.Ordinal);
+        Assert.Contains("[color=black]需要特殊技能「掠汀步」[/color]", text, StringComparison.Ordinal);
+        Assert.Contains("[color=black]需要天赋「双桨齐摇」[/color]", text, StringComparison.Ordinal);
         Assert.Contains("[color=yellow]特效：晕眩(1)[/color] [color=yellow]持续2回合[/color] [color=cyan]机缘命中[/color]", text, StringComparison.Ordinal);
     }
 
@@ -235,9 +235,9 @@ public sealed class SkillDescriptionFormatterTests
     public void SkillDescriptionFormatter_FormatsFormSkillBbCode()
     {
         var form = new FormSkillDefinition(
-            "songfeng_form",
-            "风卷残云",
-            "松风剑法变招。",
+            "reed_blade_form",
+            "借风过汀",
+            "苇岸剑法变招。",
             "",
             5,
             1,
@@ -248,7 +248,7 @@ public sealed class SkillDescriptionFormatterTests
             "",
             []);
         var external = TestContentFactory.CreateExternalSkill(
-            "songfeng",
+            "reed_blade",
             mpCost: 12,
             powerBase: 3,
             powerStep: 0.5,
@@ -269,9 +269,9 @@ public sealed class SkillDescriptionFormatterTests
 
         var text = SkillDescriptionFormatter.FormatBbCodeCn(instance, repository);
 
-        Assert.Contains("[color=white]所属武学[/color] [color=red]songfeng[/color]", text, StringComparison.Ordinal);
+        Assert.Contains("[color=white]所属武学[/color] [color=red]reed_blade[/color]", text, StringComparison.Ordinal);
         Assert.Contains("[color=white]招式解锁等级[/color] [color=red]5[/color]", text, StringComparison.Ordinal);
-        Assert.Contains("松风剑法变招。", text, StringComparison.Ordinal);
+        Assert.Contains("苇岸剑法变招。", text, StringComparison.Ordinal);
         Assert.Contains("[color=red]威力 7[/color]", text, StringComparison.Ordinal);
         Assert.Contains("覆盖类型 米字攻击", text, StringComparison.Ordinal);
         Assert.Contains("[color=yellow]消耗怒气 2[/color]", text, StringComparison.Ordinal);

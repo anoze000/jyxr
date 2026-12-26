@@ -99,6 +99,37 @@ public sealed class BattleFlowStateMachineTests
 	}
 
 	[Fact]
+	public async Task ItemCooldownKeepsCurrentSelectionWithoutOpeningPanel()
+	{
+		var context = CreateInteractiveContext();
+		context.ActingUnit!.AddItemCooldown(2);
+		var origin = new SelectingMoveState();
+		var machine = new BattleFlowStateMachine(context);
+		await machine.StartAsync(origin);
+		await machine.DispatchAsync(new BattleUiIntent.OpenItems());
+
+		Assert.Same(origin, machine.Current);
+		Assert.Equal(1, context.CommitCount);
+		Assert.Equal(new BattleCommandFailure(BattleCommandFailureReason.ItemOnCooldown, 2), context.LastFailure);
+	}
+
+	[Fact]
+	public async Task FailedRollbackFromItemTargetRestoresItsSelection()
+	{
+		var context = CreateInteractiveContext();
+		var item = new StackInventoryEntry(1, new Game.Core.Definitions.NormalItemDefinition
+		{
+			Id = "item", Name = "item", ConsumeOnUse = true,
+		}, 1);
+		var selection = new SelectingItemTargetState(item, new SelectingMoveState());
+		var machine = new BattleFlowStateMachine(context);
+		await machine.StartAsync(selection);
+		await machine.TransitionAsync(PresentingActionState.RollbackMove(
+			context.ActingUnit!, selection, new SelectingMoveState()));
+		Assert.Same(selection, machine.Current);
+	}
+
+	[Fact]
 	public async Task CancellingItemPanelRestoresTheOriginatingState()
 	{
 		var context = new FakeContext { ItemSelection = Task.FromResult<InventoryEntry?>(null) };
@@ -319,6 +350,8 @@ public sealed class BattleFlowStateMachineTests
 			Task.FromResult(Engine.MoveTo(State, actingUnit.Id, destination).Success);
 		public Task<bool> ExecuteSkillAsync(BattleUnit actingUnit, SkillInstance skill, GridPosition target) => throw new NotSupportedException();
 		public bool ExecuteItem(BattleUnit actingUnit, InventoryEntry item, string targetUnitId) => throw new NotSupportedException();
+		public BattleCommandFailure? LastFailure { get; private set; }
+		public void ShowCommandFailure(BattleCommandFailure failure) => LastFailure = failure;
 		public Task<bool> ExecuteRestAsync(BattleUnit actingUnit) => throw new NotSupportedException();
 		public bool ExecuteEndAction(BattleUnit actingUnit) => throw new NotSupportedException();
 		public Task<bool> RollbackMoveAsync(BattleUnit actingUnit)

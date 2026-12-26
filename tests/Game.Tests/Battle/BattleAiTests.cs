@@ -12,8 +12,112 @@ using Game.Core.Serialization;
 
 namespace Game.Tests;
 
-public sealed class BattleAiTests
+public sealed class BattleAiTests(Xunit.Abstractions.ITestOutputHelper output)
 {
+    [Theory]
+    [InlineData(1, 1, 2)]
+    [InlineData(6, 2, 3)]
+    [InlineData(16, 4, 5)]
+    public void DecisionProfile_ComparesStreamingAndBufferedSelection(int enemies, int skills, int radius)
+    {
+        var entries = Enumerable.Range(0, skills).Select(index =>
+            new InitialExternalSkillEntryDefinition(TestContentFactory.CreateExternalSkill(
+                $"skill{index}", powerBase: 2 + index, castSize: radius, impactType: SkillImpactType.Plus,
+                impactSize: 1), 1)).ToArray();
+        var actor = CreateUnit("actor", 2, new GridPosition(4, 4), externalSkills: entries);
+        var units = Enumerable.Range(0, enemies).Select(index =>
+            CreateUnit($"enemy{index}", 1, new GridPosition(6 + index / 4, 4 + index % 4)));
+        var state = new BattleState(new BattleGrid(12, 10), [actor, .. units]);
+        var engine = new BattleEngine(random: new MinimumRandomService());
+        actor.ActionGauge = 100;
+        Assert.True(engine.BeginAction(state, actor.Id).Success);
+        var generator = new BattleTurnCandidateGenerator(engine);
+        var streamed = CreateAgent(engine);
+        var buffered = new BasicEnemyBattleAgent(generator, new BufferedSelection());
+        var expected = buffered.Decide(state, actor.Id);
+        Assert.Equal(BattleMainActionKind.CastSkill, expected.MainAction.Kind);
+        Assert.Equal(expected, streamed.Decide(state, actor.Id));
+
+        long Measure(IBattleAgent agent)
+        {
+            var start = GC.GetAllocatedBytesForCurrentThread();
+            var plan = agent.Decide(state, actor.Id);
+            var bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+            Assert.Equal(expected, plan);
+            return bytes;
+        }
+
+        // Observe allocations without a machine-dependent pass/fail threshold.
+        output.WriteLine($"BattleAI enemies={enemies} skills={skills} radius={radius} " +
+            $"candidates={generator.Generate(state, actor.Id).Count()} " +
+            $"buffered={Measure(buffered)} streamed={Measure(streamed)} bytes/decision");
+    }
+
+    private sealed class BufferedSelection : IBattleAiPolicyResolver, IBattleAiPolicy
+    {
+        public IBattleAiPolicy Resolve(BattleAiType aiType) => this;
+        public IEnumerable<BattleTurnCandidate> GenerateCandidates(
+            BattleState state, BattleUnit unit, BattleTurnCandidateGenerator generator) =>
+            generator.Generate(state, unit.Id).ToList();
+    }
+
+    [Fact]
+    public void Decide_ProjectsSelfCastEnemyEffectsAndRollsAttackRageOnceForAllTargets()
+    {
+        var skill = new SpecialSkillDefinition(
+            "slow", "slow", "", SpecialSkillIntent.Offensive, "", 0, new SkillCostDefinition(),
+            new SkillTargetingDefinition(CanCastAtSelf: true, CastSize: 0), "", "", null, [],
+            [new SetActionGaugeBattleEffectDefinition(new AllEnemiesBattleUnitSelectorDefinition(), 0),
+             new SetRageBattleEffectDefinition(new AllEnemiesBattleUnitSelectorDefinition(), 0)]);
+        var source = CreateUnit("source", 2, new GridPosition(2, 2), specialSkills: [skill]);
+        var first = CreateUnit("first", 1, new GridPosition(0, 0));
+        var second = CreateUnit("second", 1, new GridPosition(4, 4));
+        var state = new BattleState(new BattleGrid(5, 5), [source, first, second]);
+        var engine = new BattleEngine(random: new MinimumRandomService());
+        source.ActionGauge = 100;
+        first.ActionGauge = second.ActionGauge = 80;
+        first.SetRage(2);
+        Assert.True(engine.BeginAction(state, source.Id).Success);
+
+        var plan = CreateAgent(engine).Decide(state, source.Id);
+
+        Assert.Equal("slow", plan.MainAction.SkillId);
+        Assert.Equal(plan.MoveDestination, plan.MainAction.TargetPosition);
+        Assert.Equal(80, first.ActionGauge);
+        Assert.Equal(2, first.Rage);
+        Assert.Equal(0, source.Rage);
+        var result = engine.CastSkill(state, source.Id, source.Character.GetSpecialSkills().Single(), source.Position);
+        Assert.True(result.Success);
+        Assert.Equal(new[] { first.Id, second.Id }, result.Value!.AffectedUnitIds);
+        Assert.Equal(0, first.ActionGauge);
+        Assert.Equal(0, second.ActionGauge);
+        Assert.Equal(0, first.Rage);
+        Assert.Equal(1, source.Rage);
+    }
+
+    [Fact]
+    public void SupportSkill_UsesMissingHpAndSkipsFullyHealedUnits()
+    {
+        var skill = new SpecialSkillDefinition(
+            "heal", "heal", "", SpecialSkillIntent.Support, "", 0, new SkillCostDefinition(),
+            new SkillTargetingDefinition(CanCastAtSelf: true, CanImpactSelf: true, CastSize: 2), "", "", null, [],
+            [new AddHpBattleEffectDefinition(new TargetBattleUnitSelectorDefinition(), 100)]);
+        var source = CreateUnit("source", 2, new GridPosition(2, 2), specialSkills: [skill]);
+        var ally = CreateUnit("ally", 2, new GridPosition(3, 2), hp: 20);
+        var enemy = CreateUnit("enemy", 1, new GridPosition(2, 3), hp: 1);
+        var state = new BattleState(new BattleGrid(5, 5), [source, ally, enemy]);
+        var engine = new BattleEngine(random: new MinimumRandomService());
+        source.ActionGauge = 100;
+        Assert.True(engine.BeginAction(state, source.Id).Success);
+        var generator = new BattleTurnCandidateGenerator(engine);
+
+        var plan = generator.CreateRandomSupportSpecialSkillPlan(state, source.Id, source.Position);
+        Assert.Equal(ally.Position, plan?.MainAction.TargetPosition);
+        Assert.Equal(20, ally.Hp);
+        ally.RestoreHp(100);
+        Assert.Null(generator.CreateRandomSupportSpecialSkillPlan(state, source.Id, source.Position));
+    }
+
     [Fact]
     public void BattleUnit_CopiesAiTypeFromCharacter()
     {

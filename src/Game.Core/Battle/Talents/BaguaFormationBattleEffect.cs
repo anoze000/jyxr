@@ -5,7 +5,8 @@ namespace Game.Core.Battle.Talents;
 public sealed record BaguaFormationBattleEffectParameters(
     [property: NonNegative] int Radius = 5,
     [property: Probability] double TransferFactor = 0.8d,
-    string? Speech = null);
+    string? Speech = null,
+    bool IncludeTransferredDamage = false);
 
 internal sealed class BaguaFormationBattleEffectHandler
     : CustomBattleEffectHandler<BaguaFormationBattleEffectParameters, IDamageApplicationRuntimeContext>
@@ -17,7 +18,7 @@ internal sealed class BaguaFormationBattleEffectHandler
         IDamageApplicationRuntimeContext context,
         BaguaFormationBattleEffectParameters parameters)
     {
-        if (context.DamageAmount <= 0)
+        if (!context.DamageSpec.Allows(BattleDamageResponse.Transfer) || context.DamageAmount <= 0)
         {
             return;
         }
@@ -36,7 +37,7 @@ internal sealed class BaguaFormationBattleEffectHandler
         var transferredDamage = (int)(context.DamageAmount * parameters.TransferFactor);
         var retainedDamage = (int)(context.DamageAmount * (1d - parameters.TransferFactor));
 
-        context.ApplyDirectDamage(defender, transferredDamage, "八卦阵");
+        context.TransferDamage(defender, transferredDamage, "八卦阵", parameters.IncludeTransferredDamage);
         context.CapDamage(retainedDamage);
         if (!string.IsNullOrWhiteSpace(parameters.Speech))
         {

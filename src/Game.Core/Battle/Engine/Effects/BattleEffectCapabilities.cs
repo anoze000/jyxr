@@ -1,3 +1,4 @@
+using Game.Core.Definitions;
 using Game.Core.Abstractions;
 using Game.Core.Affix;
 using Game.Core.Model;
@@ -32,9 +33,9 @@ public interface IBattleAbilityEffectContext
 
     bool IsCellAvailable(GridPosition position, BattleUnit movingUnit);
     bool TryRelocate(BattleUnit target, GridPosition destination);
-    bool ApplyBuff(BattleUnit target, string buffId, int level, int duration);
+    bool ApplyBuff(BattleUnit target, BuffDefinition buff, int level, int duration);
     int ApplyHpRecovery(BattleUnit target, int amount);
-    int ApplyDirectDamage(BattleUnit target, int amount, string? detail = null);
+    int ApplyDamage(BattleUnit target, int amount, BattleDamageSpec spec);
 }
 
 public interface IDamageCalculationEffectContext : IBattleEffectContext
@@ -52,17 +53,20 @@ public interface IHitResultEffectContext : IBattleEffectContext
 
 public interface IHitConfirmedEffectContext : IBattleEffectContext
 {
+    int ApplyMpDamage(BattleUnit target, int amount);
+    int RecoverSourceMp(int amount);
     bool IsCellAvailable(GridPosition position, BattleUnit movingUnit);
     bool TryRelocate(BattleUnit target, GridPosition destination);
     bool ApplyBuff(
         BattleUnit target,
-        string buffId,
+        BuffDefinition buff,
         int level,
         int duration);
 }
 
 public interface IDamageApplicationEffectContext : IBattleEffectContext
 {
+    BattleDamageSpec DamageSpec { get; }
     int DamageAmount { get; }
     void CapDamage(int maximum);
     void CancelDamage(bool suppressHitEffects);
@@ -71,7 +75,9 @@ public interface IDamageApplicationEffectContext : IBattleEffectContext
 
 internal interface IDamageApplicationRuntimeContext : IDamageApplicationEffectContext
 {
-    int ApplyDirectDamage(BattleUnit target, int amount, string? detail = null);
+    void ReflectDamage(BattleUnit target, int amount, string detail);
+    void TransferDamage(BattleUnit target, int amount, string detail, bool includeInAttack);
+    void ShareDamage(BattleUnit target, int amount, string detail);
     int ApplyHpRecovery(BattleUnit target, int amount, string? detail = null);
     int ApplyMpDamage(BattleUnit target, int amount, string? detail = null);
 }
@@ -95,8 +101,16 @@ public interface IDefeatPreventionEffectContext : IBattleEffectContext
     int ActualDamageAmount { get; }
     bool IsCritical { get; }
     bool IsDefeatPrevented { get; }
-    void PreventDefeat(string abilityId);
+    int GetAbilityUsageCount(string abilityId);
+    bool TryPreventDefeat(string abilityId, DefeatRecovery recovery);
 }
+
+public readonly record struct DefeatRecovery(
+    int Hp,
+    int MpCost = 0,
+    int Mp = 0,
+    int? Rage = null,
+    bool RecordUsage = false);
 
 public interface IDefeatedEffectContext : IBattleEffectContext;
 
@@ -120,6 +134,7 @@ public interface IBuffApplicationEffectContext : IBattleEffectContext
 public interface IActionStartEffectContext : IBattleEffectContext
 {
     void SkipCurrentAction(string? reason = null);
+    int ApplyMpDamage(BattleUnit target, int amount);
     int SetRage(int value, string? detail = null);
     int ApplyHpRecovery(BattleUnit target, int amount, string? detail = null);
 }

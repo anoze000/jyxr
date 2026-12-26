@@ -45,7 +45,7 @@ public sealed partial class JsonContentLoader
         return repository;
     }
 
-    internal static void Ensure(bool condition, string message)
+    internal static void Ensure([System.Diagnostics.CodeAnalysis.DoesNotReturnIf(false)] bool condition, string message)
     {
         if (!condition)
         {

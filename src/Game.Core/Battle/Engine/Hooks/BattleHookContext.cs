@@ -1,3 +1,4 @@
+using Game.Core.Definitions;
 using Game.Core.Abstractions;
 using Game.Core.Affix;
 using Game.Core.Model;
@@ -80,6 +81,10 @@ public sealed class BattleHookContext :
     public int? MpCost { get; internal set; }
 
     public int? DamageAmount { get; internal set; }
+
+    public BattleDamageSpec DamageSpec { get; internal set; }
+
+    internal int TransferredAmount { get; private set; }
 
     public int? IncomingDamageAmount { get; internal set; }
 
@@ -272,7 +277,10 @@ public sealed class BattleHookContext :
             detail: detail));
     }
 
-    public void PreventDefeat(string abilityId)
+    int IDefeatPreventionEffectContext.GetAbilityUsageCount(string abilityId) =>
+        Unit.GetAbilityUsageCount(abilityId);
+
+    bool IDefeatPreventionEffectContext.TryPreventDefeat(string abilityId, DefeatRecovery recovery)
     {
         if (Timing != HookTiming.BeforeDefeated)
         {
@@ -281,42 +289,56 @@ public sealed class BattleHookContext :
         }
 
         ArgumentException.ThrowIfNullOrWhiteSpace(abilityId);
-        if (!Unit.IsAlive)
-        {
-            throw new InvalidOperationException(
-                $"Unit '{Unit.Id}' must be alive before defeat can be prevented.");
-        }
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(recovery.Hp);
+        ArgumentOutOfRangeException.ThrowIfNegative(recovery.MpCost);
+        ArgumentOutOfRangeException.ThrowIfNegative(recovery.Mp);
+        if (IsDefeatPrevented || Unit.IsAlive || Unit.Mp < recovery.MpCost)
+            return false;
 
-        if (IsDefeatPrevented)
-        {
-            throw new InvalidOperationException(
-                $"Defeat has already been prevented for unit '{Unit.Id}'.");
-        }
+        // A recovery modifier may reduce the requested revival to zero. Leave the
+        // cost and usage untouched so the next eligible hook can still attempt it.
+        Engine.RecoveryResolver.ApplyAndReport(
+            State, Unit, Unit, BattleRecoveryKind.Hp, recovery.Hp, Timing, abilityId);
+        if (!Unit.IsAlive)
+            return false;
 
         IsDefeatPrevented = true;
+        if (recovery.MpCost > 0)
+            BattleResourceResolver.SpendMp(State, Unit, recovery.MpCost, Timing, abilityId);
+        if (recovery.Mp > 0)
+            Engine.RecoveryResolver.ApplyAndReport(
+                State, Unit, Unit, BattleRecoveryKind.Mp, recovery.Mp, Timing, abilityId);
+        if (recovery.Rage is { } rage)
+            BattleResourceResolver.SetRage(State, Unit, rage, Timing, abilityId);
+        if (recovery.RecordUsage)
+            BattleResourceResolver.RecordAbilityUsage(State, Unit, Timing, abilityId);
         State.AddMessage(new BattleFact(
             BattleFactKind.DefeatPrevented,
             Unit.Id,
             Timing,
             detail: abilityId));
+        return true;
     }
 
     private InvalidOperationException MissingCapability(string capability) =>
         new($"Timing '{Timing}' did not provide required capability '{capability}'.");
 
-    public int Damage(BattleUnit target, int amount, string? detail = null)
-    {
-        ArgumentNullException.ThrowIfNull(target);
-        ArgumentOutOfRangeException.ThrowIfNegative(amount);
+    void IDamageApplicationRuntimeContext.ReflectDamage(BattleUnit target, int amount, string detail) =>
+        Engine.ApplyDamage(State, Unit, target, BattleDamageSpec.Secondary(BattleDamageOrigin.Reflection),
+            amount: amount, eventTiming: Timing, detail: detail);
 
-        return Engine.ApplyDirectDamage(
-            State,
-            Source ?? Unit,
-            target,
-            amount,
-            Timing,
-            detail);
+    void IDamageApplicationRuntimeContext.TransferDamage(
+        BattleUnit target, int amount, string detail, bool includeInAttack)
+    {
+        var result = Engine.ApplyDamage(State, Source ?? Unit, target,
+            BattleDamageSpec.Secondary(BattleDamageOrigin.Transfer), Skill, amount, IsCritical, Timing, detail);
+        if (includeInAttack)
+            TransferredAmount = (int)Math.Min(int.MaxValue, (long)TransferredAmount + result.ActualAmount);
     }
+
+    void IDamageApplicationRuntimeContext.ShareDamage(BattleUnit target, int amount, string detail) =>
+        Engine.ApplyDamage(State, Source ?? Unit, target, BattleDamageSpec.Secondary(BattleDamageOrigin.Share),
+            Skill, amount, IsCritical, Timing, detail);
 
     public int RestoreHp(BattleUnit target, int amount, string? detail = null)
     {
@@ -345,11 +367,6 @@ public sealed class BattleHookContext :
 
         return BattleResourceResolver.DamageMp(State, target, amount, Timing, detail);
     }
-
-    int IDamageApplicationRuntimeContext.ApplyDirectDamage(
-        BattleUnit target,
-        int amount,
-        string? detail) => Damage(target, amount, detail);
 
     int IDamageApplicationRuntimeContext.ApplyHpRecovery(
         BattleUnit target,
@@ -386,7 +403,7 @@ public sealed class BattleHookContext :
 
     bool IHitConfirmedEffectContext.ApplyBuff(
         BattleUnit target,
-        string buffId,
+        BuffDefinition buff,
         int level,
         int duration)
     {
@@ -401,11 +418,23 @@ public sealed class BattleHookContext :
             State,
             source,
             target,
-            buffId,
+            buff,
             level,
             duration,
             Timing);
     }
+
+    int IHitConfirmedEffectContext.ApplyMpDamage(BattleUnit target, int amount) =>
+        DamageMp(target, amount);
+
+    int IHitConfirmedEffectContext.RecoverSourceMp(int amount)
+    {
+        var source = Source ?? throw MissingCapability(nameof(IHitConfirmedEffectContext));
+        return Engine.RecoveryResolver.ApplyAndReport(State, source, source, BattleRecoveryKind.Mp, amount, Timing);
+    }
+
+    int IActionStartEffectContext.ApplyMpDamage(BattleUnit target, int amount) =>
+        DamageMp(target, amount);
 
     int IDamageApplicationRuntimeContext.ApplyMpDamage(
         BattleUnit target,

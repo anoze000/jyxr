@@ -52,7 +52,7 @@ offset_right = 1580.0
 offset_bottom = 128.0
 theme_override_colors/font_color = Color(1, 0, 0, 1)
 theme_override_font_sizes/font_size = 80
-text = "胜败乃兵家常事，大侠请重新来过！"
+text = "此行已尽，江湖再会"
 
 [node name="DateLabel" type="Label" parent="ContentRoot" unique_id=429813897]
 unique_name_in_owner = true
@@ -75,7 +75,7 @@ offset_right = 1830.0
 offset_bottom = 431.0
 theme_override_colors/font_color = Color(1, 0, 0, 1)
 theme_override_font_sizes/font_size = 60
-text = "在地球的某处，当地的失踪人口又多了一笔..."
+text = "茶楼的说书人，又添了一段旧事。"
 autowrap_mode = 3
 
 [node name="DeathInfoLabel" type="Label" parent="ContentRoot" unique_id=995307596]
@@ -87,7 +87,7 @@ offset_right = 1837.0
 offset_bottom = 610.0
 theme_override_colors/font_color = Color(1, 1, 0, 1)
 theme_override_font_sizes/font_size = 60
-text = "您在这个世界已经累计死亡了1次"
+text = "累计身亡：1 次"
 autowrap_mode = 3
 
 [node name="HBoxContainer" type="HBoxContainer" parent="ContentRoot" unique_id=2133816440]
@@ -163,6 +163,6 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_font_sizes/font_size = 60
-text = "离开睡觉去"
+text = "退出游戏"
 horizontal_alignment = 1
 vertical_alignment = 1

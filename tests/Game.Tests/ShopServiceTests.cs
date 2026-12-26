@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Game.Application;
+using Game.Core.Affix;
 using Game.Core.Definitions;
 using Game.Core.Definitions.Skills;
 using Game.Core.Model;
@@ -10,6 +11,139 @@ namespace Game.Tests;
 
 public sealed class ShopServiceTests
 {
+    [Fact]
+    public void PeriodicStock_RefreshesOnCalendarBoundaryAndSurvivesReload()
+    {
+        var herb = CreateItem("herb", price: 5);
+        var product = new ShopProductDefinition
+        {
+            Id = "herb", Reward = new ItemRewardDefinition { ItemId = herb.Id },
+            MaxClaims = 2, RefreshDays = 3, RequiredStoryId = "intro",
+        };
+        var shop = CreateShop("village", product);
+        var session = CreateSession([herb], [shop], silver: 20);
+        var service = session.ShopService;
+        int? Remaining() => Assert.Single(service.Open(shop.Id).Products).RemainingClaims;
+        Assert.Empty(service.Open(shop.Id).Products);
+        Assert.False(service.Buy(shop.Id, product.Id).Success);
+        Assert.Equal(20, session.State.Currency.Silver);
+        session.State.Story.MarkCompleted("intro");
+        session.State.Clock.AdvanceDays(2);
+        Assert.True(service.Buy(shop.Id, product.Id, 2).Success);
+        Assert.Equal(0, Remaining());
+        session.State.Clock.AdvanceTimeSlots(8); // Initial 辰 to 子 on the next day.
+        Assert.Equal(2, Remaining());
+        Assert.True(service.Buy(shop.Id, product.Id).Success);
+        var json = JsonSerializer.Serialize(session.SaveGameService.CreateSave(), GameJson.Default);
+        session.SaveGameService.LoadSave(JsonSerializer.Deserialize<SaveGame>(json, GameJson.Default)!);
+        Assert.Equal(1, Remaining());
+        Assert.False(service.Buy(shop.Id, product.Id, 2).Success);
+        Assert.Equal(5, session.State.Currency.Silver);
+        session.State.Clock.AdvanceDays(6);
+        Assert.True(service.Buy(shop.Id, product.Id).Success);
+        Assert.Equal(1, Remaining());
+        Assert.Single(session.State.Shop.ToRecord().Purchases!);
+    }
+
+    [Fact]
+    public void FragmentStock_LimitsWholeClaimsAgainstCurrentProfile()
+    {
+        var skill = TestContentFactory.CreateExternalSkill("dragon");
+        var shop = CreateShop("master", new ShopProductDefinition
+        {
+            Id = "fragment", PremiumPrice = 1, MaxClaims = 9,
+            Reward = new SkillMaxLevelRewardDefinition
+            {
+                SkillId = skill.Id, SkillKind = SkillFragmentKind.External, Quantity = 3,
+            },
+        });
+        var session = CreateSession([], [shop], silver: 0, yuanbao: 10, externalSkills: [skill]);
+        var service = session.ShopService;
+        Assert.Equal(3, Assert.Single(service.Open(shop.Id).Products).RemainingClaims);
+        Assert.True(service.Buy(shop.Id, "fragment", 3).Success);
+        Assert.Equal(0, Assert.Single(service.Open(shop.Id).Products).RemainingClaims);
+        Assert.False(service.Buy(shop.Id, "fragment").Success);
+        Assert.Equal(7, session.Profile.Yuanbao);
+    }
+
+    [Fact]
+    public void Buyback_PreservesEquipmentAndRejectsReplayedOrForeignSales()
+    {
+        var sword = TestContentFactory.CreateEquipment("sword") with { Price = 31 };
+        var shop = CreateShop("village") with { EnableBuyback = true };
+        var session = CreateSession([sword], [shop], silver: 0);
+        var visit = session.ShopService.BeginVisit(shop.Id);
+        var item = session.State.EquipmentInstanceFactory.Create(sword,
+            [new StatModifierAffix(StatType.Bili, ModifierValue.Add(3))]);
+        var entry = session.State.Inventory.AddEquipmentInstance(item);
+        Assert.False(visit.BuyBack(entry).Success);
+        Assert.True(visit.Sell(entry).Success);
+        Assert.Equal(15, session.State.Currency.Silver);
+        Assert.False(visit.BuyBack(entry, 2).Success);
+        Assert.True(visit.BuyBack(Assert.Single(visit.BuybackEntries)).Success);
+        Assert.Same(item, session.State.Inventory.GetEquipmentInstanceEntry(item.Id).Equipment);
+        Assert.Empty(visit.BuybackEntries);
+        Assert.False(visit.BuyBack(entry).Success);
+        Assert.Equal(0, session.State.Currency.Silver);
+    }
+
+    [Fact]
+    public void Buyback_OnlyWithinOneEnabledVisitAndOneState()
+    {
+        var herb = CreateItem("herb", price: 30);
+        var plain = CreateShop("plain");
+        var shop = CreateShop("market") with { EnableBuyback = true };
+        var session = CreateSession([herb], [plain, shop], silver: 0);
+        var stack = session.State.Inventory.AddItem(herb, 5);
+        var first = session.ShopService.BeginVisit(plain.Id);
+        Assert.True(first.Sell(stack).Success);
+        Assert.Empty(first.BuybackEntries);
+        var visit = session.ShopService.BeginVisit(shop.Id);
+        Assert.False(first.Sell(stack).Success);
+        Assert.True(visit.Sell(stack, 2).Success);
+        var sale = Assert.Single(visit.BuybackEntries);
+        Assert.False(visit.BuyBack(stack).Success);
+        Assert.True(visit.BuyBack(sale).Success);
+        Assert.Equal(1, Assert.IsType<StackInventoryEntry>(sale).Quantity);
+        visit.Dispose();
+        Assert.False(visit.BuyBack(sale).Success);
+        var reopened = session.ShopService.BeginVisit(shop.Id);
+        Assert.False(reopened.BuyBack(sale).Success);
+        Assert.True(reopened.Sell(stack).Success);
+        var pending = Assert.Single(reopened.BuybackEntries);
+        session.SaveGameService.LoadSave(session.SaveGameService.CreateSave());
+        Assert.Empty(reopened.BuybackEntries);
+        Assert.False(reopened.BuyBack(pending).Success);
+        Assert.False(reopened.Sell(session.State.Inventory.GetStack(herb)).Success);
+        Assert.Equal(2, session.State.Inventory.GetStack(herb).Quantity);
+        Assert.Equal(45, session.State.Currency.Silver);
+    }
+
+    [Fact]
+    public void TradeAndStorageRejectForeignEntriesAndOverflowWithoutChangingBalances()
+    {
+        var herb = CreateItem("herb", price: 30);
+        var shop = CreateShop("village", new ShopProductDefinition
+        {
+            Id = "herb", Reward = new ItemRewardDefinition { ItemId = herb.Id }, Price = 1,
+        });
+        var session = CreateSession([herb], [shop], silver: int.MaxValue);
+        var stale = new Inventory().AddItem(herb);
+        var stack = session.State.Inventory.AddItem(herb, int.MaxValue);
+        var stored = session.State.Chest.Inventory.AddItem(herb);
+
+        Assert.False(session.ShopService.Sell(stale).Success);
+        Assert.False(session.ShopService.Sell(stack).Success);
+        Assert.False(session.ShopService.Buy(shop.Id, herb.Id).Success);
+        Assert.False(session.ChestService.Deposit(stale).Success);
+        Assert.False(session.ChestService.Withdraw(stored).Success);
+        Assert.Throws<OverflowException>(() => stack.AddQuantity(1));
+        Assert.Equal(int.MaxValue, stack.Quantity);
+        Assert.Equal(1, stored.Quantity);
+        Assert.Equal(int.MaxValue, session.State.Currency.Silver);
+        Assert.Empty(session.State.Shop.PurchasedQuantities);
+    }
+
     [Fact]
     public void Buy_SpendsSilverAddsItemAndTracksMaxClaims()
     {
@@ -271,6 +405,7 @@ public sealed class ShopServiceTests
 
         var saveGame = session.SaveGameService.CreateSave();
         var json = JsonSerializer.Serialize(saveGame, GameJson.Default);
+        Assert.DoesNotContain("PeriodStartDay", json);
         var roundTripped = JsonSerializer.Deserialize<SaveGame>(json, GameJson.Default);
 
         Assert.NotNull(roundTripped);

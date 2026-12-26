@@ -9,6 +9,18 @@ namespace Game.Tests;
 public sealed class MiniGameServiceTests
 {
     [Fact]
+    public async Task LoadingDuringMiniGameDialogueDoesNotGrantRewardsToTheNewState()
+    {
+        var session = CreateSession(heroShenfa: 30);
+        var replacement = CreateSession(heroShenfa: 30).State;
+        var host = new LightnessTrainingHost(5) { OnDialogue = () => session.ReplaceState(replacement) };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            async () => await session.MiniGameService.RunAsync(host, "qinggong"));
+        Assert.Same(replacement, session.State);
+        Assert.Empty(replacement.Inventory.Entries);
+    }
+
+    [Fact]
     public async Task UnknownMiniGamePublishesErrorToast()
     {
         var session = CreateSession(heroShenfa: 30);
@@ -41,9 +53,9 @@ public sealed class MiniGameServiceTests
 
         Assert.Equal(1, host.RunCount);
         Assert.Contains(session.State.Inventory.Entries.OfType<StackInventoryEntry>(), entry =>
-            entry.Definition.Id == "特制鸡腿" &&
+            entry.Definition.Id == "bun" &&
             entry.Quantity == 1);
-        Assert.Contains(host.Dialogues, dialogue => dialogue.Text == "你坚持了5秒！");
+        Assert.Contains(host.Dialogues, dialogue => dialogue.Text == "这次你撑了 5 秒。");
     }
 
     [Fact]
@@ -95,7 +107,7 @@ public sealed class MiniGameServiceTests
     public async Task LightnessTraining_SkipsClaimedUniqueRewards()
     {
         var session = CreateSession(heroShenfa: 80);
-        foreach (var itemId in new[] { "凌波微步图谱", "天下轻功总诀" })
+        foreach (var itemId in new[] { "book-a", "book-b" })
         {
             session.State.MiniGame.MarkUniqueRewardClaimed(itemId);
         }
@@ -107,7 +119,7 @@ public sealed class MiniGameServiceTests
         }
 
         Assert.DoesNotContain(session.State.Inventory.Entries.OfType<StackInventoryEntry>(), entry =>
-            entry.Definition.Id is "凌波微步图谱" or "天下轻功总诀");
+            entry.Definition.Id is "book-a" or "book-b");
     }
 
     [Fact]
@@ -119,8 +131,8 @@ public sealed class MiniGameServiceTests
             StrengthScore = 6,
             StrengthItemCounts = new Dictionary<string, int>
             {
-                ["大还丹"] = 2,
-                ["柳叶刀"] = 1,
+                ["tea"] = 2,
+                ["pin"] = 1,
             },
         };
         var dispatcher = new StoryCommandDispatcher(session, host);
@@ -128,14 +140,14 @@ public sealed class MiniGameServiceTests
         await dispatcher.ExecuteCommandAsync("minigame", [ExpressionValue.FromString("dianxue")], default);
 
         Assert.Equal(1, host.StrengthRunCount);
-        Assert.Contains("大还丹", host.StrengthItemCandidates);
+        Assert.Contains("tea", host.StrengthItemCandidates);
         Assert.Contains(session.State.Inventory.Entries.OfType<StackInventoryEntry>(), entry =>
-            entry.Definition.Id == "大还丹" &&
+            entry.Definition.Id == "tea" &&
             entry.Quantity == 2);
         Assert.Contains(session.State.Inventory.Entries.OfType<StackInventoryEntry>(), entry =>
-            entry.Definition.Id == "柳叶刀" &&
+            entry.Definition.Id == "pin" &&
             entry.Quantity == 1);
-        Assert.True(session.State.MiniGame.IsUniqueRewardClaimed("柳叶刀"));
+        Assert.True(session.State.MiniGame.IsUniqueRewardClaimed("pin"));
     }
 
     [Fact]
@@ -199,20 +211,20 @@ public sealed class MiniGameServiceTests
     public async Task StrengthTraining_SkipsClaimedUniqueItemCandidates()
     {
         var session = CreateSession(heroShenfa: 30, heroBili: 20);
-        session.State.MiniGame.MarkUniqueRewardClaimed("柳叶刀");
-        session.State.MiniGame.MarkUniqueRewardClaimed("金丝道袍");
-        session.State.MiniGame.MarkUniqueRewardClaimed("黄金项链");
-        session.State.MiniGame.MarkUniqueRewardClaimed("乌蚕衣");
+        session.State.MiniGame.MarkUniqueRewardClaimed("pin");
+        session.State.MiniGame.MarkUniqueRewardClaimed("belt");
+        session.State.MiniGame.MarkUniqueRewardClaimed("ring");
+        session.State.MiniGame.MarkUniqueRewardClaimed("coat");
         var host = new LightnessTrainingHost(0);
         var dispatcher = new StoryCommandDispatcher(session, host);
 
         await dispatcher.ExecuteCommandAsync("minigame", [ExpressionValue.FromString("dianxue")], default);
 
-        Assert.DoesNotContain("柳叶刀", host.StrengthItemCandidates);
-        Assert.DoesNotContain("金丝道袍", host.StrengthItemCandidates);
-        Assert.DoesNotContain("黄金项链", host.StrengthItemCandidates);
-        Assert.DoesNotContain("乌蚕衣", host.StrengthItemCandidates);
-        Assert.Contains("大还丹", host.StrengthItemCandidates);
+        Assert.DoesNotContain("pin", host.StrengthItemCandidates);
+        Assert.DoesNotContain("belt", host.StrengthItemCandidates);
+        Assert.DoesNotContain("ring", host.StrengthItemCandidates);
+        Assert.DoesNotContain("coat", host.StrengthItemCandidates);
+        Assert.Contains("tea", host.StrengthItemCandidates);
     }
 
     private static GameSession CreateSession(int heroShenfa)
@@ -232,59 +244,31 @@ public sealed class MiniGameServiceTests
         party.AddMember(hero);
         var state = new GameState();
         state.SetParty(party);
-        var repository = TestContentFactory.CreateRepository(
-            characters: [heroDefinition],
-            items: CreateRewardItems());
-        return new GameSession(
-            state,
-            repository,
-            config: new GameConfig { MiniGameMaxAttribute = 70 });
-    }
-
-    private static IReadOnlyList<NormalItemDefinition> CreateRewardItems()
-    {
-        var itemIds = new[]
+        var config = new GameConfig
         {
-            "特制鸡腿",
-            "冬虫夏草",
-            "金丝道袍",
-            "阔剑",
-            "精钢拳套",
-            "金刚杵",
-            "柳叶刀",
-            "罗汉拳谱",
-            "天山掌法谱",
-            "松风剑法秘籍",
-            "华山剑法秘籍",
-            "三分剑术",
-            "雷震剑法秘籍",
-            "南山刀法谱",
-            "袖箭秘诀",
-            "拂尘秘诀",
-            "蛇鹤八打",
-            "生生造化丹",
-            "黑玉断续膏",
-            "君子剑",
-            "淑女剑",
-            "天王保命丹",
-            "乌蚕衣",
-            "凌波微步图谱",
-            "天下轻功总诀",
-            "大还丹",
-            "大蟠桃",
-            "九转熊蛇丸",
-            "黄金项链",
-            "血刀",
+            MiniGameMaxAttribute = 70,
+            UniqueTrainingRewardIds = ["pin", "belt", "ring", "coat", "book-a", "book-b"],
+            StrengthTrainingItemIds = ["tea", "pin", "belt", "ring", "coat"],
+            LightnessTrainingRewards =
+            [
+                new(5, 9, ["bun"], "初试过关。"),
+                new(10, 22, ["tea", "belt"], "步子很稳。"),
+                new(23, null, ["tea", "book-a", "book-b"], "好身手！"),
+            ],
         };
-        return itemIds
-            .Select(static itemId => new NormalItemDefinition
+        var items = config.LightnessTrainingRewards.SelectMany(tier => tier.ItemIds)
+            .Concat(config.StrengthTrainingItemIds)
+            .Distinct(StringComparer.Ordinal)
+            .Select(static id => new NormalItemDefinition
             {
-                Id = itemId,
-                Name = itemId,
+                Id = id,
+                Name = id,
                 Type = ItemType.Consumable,
                 ConsumeOnUse = true,
             })
             .ToArray();
+        var repository = TestContentFactory.CreateRepository(characters: [heroDefinition], items: items);
+        return new GameSession(state, repository, config: config);
     }
 
     private sealed class LightnessTrainingHost : IRuntimeHost, IMiniGameRuntimeHost
@@ -308,6 +292,7 @@ public sealed class MiniGameServiceTests
         public IReadOnlyList<string> StrengthItemCandidates { get; private set; } = [];
 
         public List<DialogueContext> Dialogues { get; } = [];
+        public Action? OnDialogue { get; init; }
 
         public ValueTask<int> RunLightnessTrainingAsync(CancellationToken cancellationToken)
         {
@@ -327,6 +312,7 @@ public sealed class MiniGameServiceTests
         public ValueTask DialogueAsync(DialogueContext dialogue, CancellationToken cancellationToken)
         {
             Dialogues.Add(dialogue);
+            OnDialogue?.Invoke();
             return ValueTask.CompletedTask;
         }
 

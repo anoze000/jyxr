@@ -66,9 +66,16 @@ public sealed class InventoryService
         ArgumentNullException.ThrowIfNull(character);
         ArgumentNullException.ThrowIfNull(equipmentDefinition);
 
+        if (!Inventory.ContainsStack(equipmentDefinition))
+            throw new InvalidOperationException($"背包中没有【{equipmentDefinition.Name}】。");
+        var equipped = character.GetEquipment(equipmentDefinition.SlotType);
+        if (equipped is { HasInstanceLevelDifferences: false } && equipped.Definition.Id == equipmentDefinition.Id)
+            return;
+        if (equipped is not null) Inventory.EnsureCanReceiveEquipment([equipped]);
+        var incoming = EquipmentInstanceFactory.Create(equipmentDefinition);
         Inventory.RemoveItem(equipmentDefinition);
-        ReplaceEquippedItem(character, equipmentDefinition.SlotType);
-        character.AddEquipmentInstance(EquipmentInstanceFactory.Create(equipmentDefinition));
+        if (equipped is not null) ReturnEquipmentToInventory(character, equipmentDefinition.SlotType);
+        character.AddEquipmentInstance(incoming);
         character.RebuildSnapshot();
         _session.Events.Publish(new InventoryChangedEvent());
         _session.Events.Publish(new CharacterChangedEvent(character.Id));
@@ -82,10 +89,13 @@ public sealed class InventoryService
         ArgumentNullException.ThrowIfNull(character);
         ArgumentException.ThrowIfNullOrWhiteSpace(equipmentInstanceId);
 
-        var entry = Inventory.GetEquipmentInstanceEntry(equipmentInstanceId);
-
+        var slot = Inventory.GetEquipmentInstanceEntry(equipmentInstanceId).Equipment.Definition.SlotType;
+        if (character.GetEquipment(slot) is { } equipped)
+        {
+            Inventory.EnsureCanReceiveEquipment([equipped]);
+            ReturnEquipmentToInventory(character, slot);
+        }
         var equipment = Inventory.RemoveEquipmentInstance(equipmentInstanceId);
-        ReplaceEquippedItem(character, equipment.Definition.SlotType);
         character.AddEquipmentInstance(equipment);
         character.RebuildSnapshot();
         _session.Events.Publish(new InventoryChangedEvent());
@@ -99,9 +109,10 @@ public sealed class InventoryService
     {
         ArgumentNullException.ThrowIfNull(character);
 
-        var equipment = character.RemoveEquipment(slotType);
+        var equipment = character.GetEquipment(slotType)
+            ?? throw new InvalidOperationException($"Equipment slot '{slotType}' is empty.");
+        ReturnEquipmentToInventory(character, slotType);
         character.RebuildSnapshot();
-        Inventory.AddEquipmentInstance(equipment);
         _session.Events.Publish(new InventoryChangedEvent());
         _session.Events.Publish(new CharacterChangedEvent(character.Id));
         return equipment;
@@ -115,9 +126,10 @@ public sealed class InventoryService
             return;
         }
 
+        Inventory.EnsureCanReceiveEquipment(character.EquippedItems.Values);
         foreach (var slotType in character.EquippedItems.Keys.ToArray())
         {
-            Inventory.AddEquipmentInstance(character.RemoveEquipment(slotType));
+            ReturnEquipmentToInventory(character, slotType);
         }
 
         character.RebuildSnapshot();
@@ -125,13 +137,9 @@ public sealed class InventoryService
         _session.Events.Publish(new CharacterChangedEvent(character.Id));
     }
 
-    private void ReplaceEquippedItem(CharacterInstance character, EquipmentSlotType slotType)
+    private void ReturnEquipmentToInventory(CharacterInstance character, EquipmentSlotType slotType)
     {
-        if (character.GetEquipment(slotType) is null)
-        {
-            return;
-        }
-
-        Inventory.AddEquipmentInstance(character.RemoveEquipment(slotType));
+        Inventory.AddEquipmentInstance(character.EquippedItems[slotType]);
+        character.RemoveEquipment(slotType);
     }
 }

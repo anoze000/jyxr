@@ -5,7 +5,7 @@ namespace Game.Godot.UI;
 
 public partial class CharacterTalentBox : VBoxContainer
 {
-	private const string UnlockedFormatter = "[color=red]{0}[/color] [color=blue]【消耗武学常识:{1}】[/color]";
+	private const string UnlockedFormatter = "[color=red]{0}[/color] [color=blue]【武学常识用量：{1}】[/color]";
 	private const string EffectiveFormatter = "[color=yellow]{0}[/color] [color=blue]【装备/技能】[/color]";
 
 	private RichTextLabel _nameLabel = null!;

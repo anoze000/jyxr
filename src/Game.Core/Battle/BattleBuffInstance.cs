@@ -52,8 +52,8 @@ public sealed class BattleBuffInstance
             throw new ArgumentOutOfRangeException(nameof(turnDelta));
         }
 
-        Level = checked(Level + levelDelta);
-        RemainingTurns = checked(RemainingTurns + turnDelta);
+        Level = (int)Math.Min(int.MaxValue, (long)Level + levelDelta);
+        RemainingTurns = (int)Math.Min(int.MaxValue, (long)RemainingTurns + turnDelta);
     }
 
     internal void Reduce(int levelReduction, int turnReduction)

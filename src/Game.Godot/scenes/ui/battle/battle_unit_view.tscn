@@ -243,7 +243,7 @@ offset_left = 60.0
 offset_top = 9.8
 offset_right = 208.3
 offset_bottom = 69.8
-text = "绝不会倒下！"
+text = "接我一掌！"
 label_settings = SubResource("6_speech_label")
 autowrap_mode = 2
 
@@ -297,8 +297,8 @@ theme_override_constants/line_separation = 0
 theme_override_constants/outline_size = 3
 theme_override_font_sizes/normal_font_size = 16
 bbcode_enabled = true
-text = "[color=yellow]圣战[/color]
-[color=red]缓速[/color]"
+text = "[color=yellow]鼓舞[/color]
+[color=red]迟滞[/color]"
 fit_content = true
 scroll_active = false
 autowrap_mode = 0

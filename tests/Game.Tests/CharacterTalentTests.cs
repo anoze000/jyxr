@@ -74,8 +74,8 @@ public sealed class CharacterTalentTests
 
         var character = TestContentFactory.CreateCharacterInstance("char_001", definition);
 
-        Assert.True(character.HasEffectiveTalent("radiance"));
-        Assert.Contains(character.EffectiveTalents, talent => talent.Id == "radiance");
+        Assert.True(character.HasCandidateTalent("radiance"));
+        Assert.Contains(character.CandidateTalents, talent => talent.Id == "radiance");
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public sealed class CharacterTalentTests
 
         var character = TestContentFactory.CreateCharacterInstance("char_001", definition);
 
-        Assert.True(character.HasEffectiveTalent("battle_focus"));
+        Assert.True(character.HasCandidateTalent("battle_focus"));
         Assert.Equal(17, character.GetStat(StatType.Fuyuan));
     }
 
@@ -109,8 +109,8 @@ public sealed class CharacterTalentTests
     {
         var lower = new TalentDefinition
         {
-            Id = "qiankun_shift",
-            Name = "乾坤大挪移",
+            Id = "current_shift",
+            Name = "借势移步",
             Affixes =
             [
                 new StatModifierAffix(StatType.Fuyuan, ModifierValue.Add(7)),
@@ -118,9 +118,9 @@ public sealed class CharacterTalentTests
         };
         var upper = new TalentDefinition
         {
-            Id = "qiankun_shift_aoyi",
-            Name = "乾坤大挪移奥义",
-            ReplaceTalentIds = ["qiankun_shift"],
+            Id = "current_shift_aoyi",
+            Name = "借势移步奥义",
+            ReplaceTalentIds = ["current_shift"],
             Affixes =
             [
                 new StatModifierAffix(StatType.Dingli, ModifierValue.Add(4)),
@@ -137,8 +137,8 @@ public sealed class CharacterTalentTests
 
         var character = TestContentFactory.CreateCharacterInstance("char_001", definition);
 
-        Assert.True(character.HasEffectiveTalent("qiankun_shift"));
-        Assert.True(character.HasEffectiveTalent("qiankun_shift_aoyi"));
+        Assert.True(character.HasCandidateTalent("current_shift"));
+        Assert.True(character.HasCandidateTalent("current_shift_aoyi"));
         Assert.Equal(10, character.GetStat(StatType.Fuyuan));
         Assert.Equal(14, character.GetStat(StatType.Dingli));
     }
@@ -148,8 +148,8 @@ public sealed class CharacterTalentTests
     {
         var lower = new TalentDefinition
         {
-            Id = "qiankun_shift",
-            Name = "乾坤大挪移",
+            Id = "current_shift",
+            Name = "借势移步",
             Affixes =
             [
                 new StatModifierAffix(StatType.Fuyuan, ModifierValue.Add(7)),
@@ -157,16 +157,16 @@ public sealed class CharacterTalentTests
         };
         var upper = new TalentDefinition
         {
-            Id = "qiankun_shift_aoyi",
-            Name = "乾坤大挪移奥义",
-            ReplaceTalentIds = ["qiankun_shift"],
+            Id = "current_shift_aoyi",
+            Name = "借势移步奥义",
+            ReplaceTalentIds = ["current_shift"],
             Affixes =
             [
                 new StatModifierAffix(StatType.Dingli, ModifierValue.Add(4)),
             ],
         };
         var repository = TestContentFactory.CreateRepository(talents: [lower, upper]);
-        var grantLower = new GrantTalentAffix("qiankun_shift");
+        var grantLower = new GrantTalentAffix("current_shift");
         grantLower.Resolve(repository);
         var skill = TestContentFactory.CreateExternalSkill(
             "grant_lower",
@@ -186,8 +186,8 @@ public sealed class CharacterTalentTests
 
         var character = TestContentFactory.CreateCharacterInstance("char_001", definition);
 
-        Assert.True(character.HasEffectiveTalent("qiankun_shift"));
-        Assert.True(character.HasEffectiveTalent("qiankun_shift_aoyi"));
+        Assert.True(character.HasCandidateTalent("current_shift"));
+        Assert.True(character.HasCandidateTalent("current_shift_aoyi"));
         Assert.Equal(10, character.GetStat(StatType.Fuyuan));
         Assert.Equal(14, character.GetStat(StatType.Dingli));
     }
@@ -226,8 +226,8 @@ public sealed class CharacterTalentTests
 
         character.RebuildSnapshot();
 
-        Assert.Empty(character.EffectiveTalents);
-        Assert.False(character.HasEffectiveTalent("battle_focus"));
+        Assert.Empty(character.CandidateTalents);
+        Assert.False(character.HasCandidateTalent("battle_focus"));
         Assert.Equal(10, character.GetStat(StatType.Fuyuan));
     }
 }

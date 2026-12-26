@@ -16,8 +16,8 @@ internal sealed class FormlessHealingBattleEffectHandler
         IActionStartEffectContext context,
         FormlessHealingBattleEffectParameters parameters)
     {
-        var upperExclusive = checked(
-            parameters.BaseValue + parameters.ValuePerLevel * context.Unit.Character.Level);
+        var upperExclusive = Math.Min(int.MaxValue,
+            parameters.BaseValue + (long)parameters.ValuePerLevel * context.Unit.Character.Level);
         var recovery = upperExclusive == 0
             ? 0
             : (int)(context.Random.NextDouble() * upperExclusive);

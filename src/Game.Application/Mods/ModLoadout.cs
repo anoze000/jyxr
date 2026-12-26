@@ -34,6 +34,27 @@ public sealed record ModLoadout
     public IReadOnlyList<ModContext> ModsInLoadOrder { get; }
     public ModStoragePaths StoragePaths { get; }
 
+    public void ValidateClientVersion(string clientVersion)
+    {
+        foreach (var mod in ModsInLoadOrder)
+        {
+            if (mod.Manifest.MinClientVersion is not { } minimum) continue;
+            if (!TryParseVersion(minimum, out var required))
+                throw new InvalidOperationException($"MOD「{mod.ModId}」的 minClientVersion 无效：{minimum}。");
+            if (!TryParseVersion(clientVersion, out var current) || current < required)
+                throw new InvalidOperationException($"MOD「{mod.ModId}」需要客户端 {minimum} 或更高版本，当前为 {clientVersion}。");
+        }
+
+        // Version.CompareTo distinguishes absent components from zero. Normalize 1.1 and 1.1.0.
+        static bool TryParseVersion(string value, out Version version)
+        {
+            version = new Version();
+            if (!Version.TryParse(value, out var parsed)) return false;
+            version = new Version(parsed.Major, parsed.Minor, Math.Max(0, parsed.Build), Math.Max(0, parsed.Revision));
+            return true;
+        }
+    }
+
     public IReadOnlyList<ModVersionReference> CreateVersionReferences() =>
         ModsInLoadOrder
             .Select(static mod => new ModVersionReference(
@@ -71,6 +92,11 @@ public sealed record ModLoadout
                     savedMod.Version,
                     currentMod.Version,
                     Max(savedMod.SaveImpact, currentMod.SaveImpact));
+            }
+            else if (savedMod.SaveImpact != currentMod.SaveImpact)
+            {
+                AddDifference(currentMod.Id, ModLoadoutDifferenceKind.SaveImpactChanged,
+                    savedMod.Version, currentMod.Version, Max(savedMod.SaveImpact, currentMod.SaveImpact));
             }
         }
 
@@ -167,6 +193,7 @@ public enum ModLoadoutDifferenceKind
     Removed,
     VersionChanged,
     OrderChanged,
+    SaveImpactChanged,
 }
 
 public sealed record ModLoadoutDifference(
@@ -253,9 +280,9 @@ public sealed class ModLoadoutResolver
             .ToDictionary(StringComparer.Ordinal);
 
         return reordered.All(mod => mod.Manifest.ResolvedDependencies.All(dependencyId =>
-            !_mods.TryGetValue(dependencyId, out var dependency) ||
-            dependency.Manifest.Type == ModType.Game ||
-            positions[dependencyId] < positions[mod.ModId]));
+            _mods.TryGetValue(dependencyId, out var dependency) &&
+            (dependency.Manifest.Type == ModType.Game ||
+             positions.TryGetValue(dependencyId, out var index) && index < positions[mod.ModId])));
     }
 
     private void VisitAddon(

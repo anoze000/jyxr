@@ -31,7 +31,7 @@ public static class AffixProjectionBuilder
             .ThenByDescending(static item => item.index)
             .Select(static item => item.affix.ModelId)
             .FirstOrDefault();
-        return new CharacterProjection(Build(entries), resolved.EffectiveTalents, selectedModel);
+        return new CharacterProjection(Build(entries), resolved.CandidateTalents, selectedModel);
     }
 
     public static AffixProjection Build(IEnumerable<ActiveAffixEntry> sourceEntries)
@@ -41,7 +41,8 @@ public static class AffixProjectionBuilder
         var stat = new Dictionary<StatType, ModifierBucket>();
         var skill = new Dictionary<string, ModifierBucket>();
         var weapon = new Dictionary<WeaponType, ModifierBucket>();
-        var targeting = new Dictionary<SkillTargetingModifierKey, ModifierBucket>();
+        var targeting = new List<SkillTargetingModifierAffix>();
+        var legendChanceBonus = 0d;
         var legend = new Dictionary<string, ModifierBucket>();
         var traits = entries.Where(static entry => entry.Definition is TraitAffix)
             .Select(static entry => ((TraitAffix)entry.Definition).TraitId)
@@ -66,7 +67,10 @@ public static class AffixProjectionBuilder
                 case WeaponBonusModifierAffix value: Apply(weapon, value.WeaponType, value.Value); break;
                 case LegendSkillChanceModifierAffix value: Apply(legend, value.SkillId, value.Value); break;
                 case SkillTargetingModifierAffix value:
-                    Apply(targeting, new SkillTargetingModifierKey(value.SourceSkillId, value.Field), value.Value);
+                    targeting.Add(value);
+                    break;
+                case TraitAffix { TraitId: TraitId.BroadLearning } value:
+                    legendChanceBonus = Math.Max(legendChanceBonus, value.LegendChanceBonus ?? 0.5d);
                     break;
                 case HookAffix hook:
                     if (!hooks.TryGetValue(hook.Timing, out var list)) hooks[hook.Timing] = list = [];
@@ -83,8 +87,9 @@ public static class AffixProjectionBuilder
             new ReadOnlyDictionary<StatType, ModifierBucket>(stat),
             new ReadOnlyDictionary<string, ModifierBucket>(skill),
             new ReadOnlyDictionary<WeaponType, ModifierBucket>(weapon),
-            new ReadOnlyDictionary<SkillTargetingModifierKey, ModifierBucket>(targeting),
-            new ReadOnlyDictionary<string, ModifierBucket>(legend));
+            targeting.AsReadOnly(),
+            new ReadOnlyDictionary<string, ModifierBucket>(legend),
+            legendChanceBonus);
     }
 
     private static void Apply<TKey>(Dictionary<TKey, ModifierBucket> buckets, TKey key, ModifierValue value) where TKey : notnull =>

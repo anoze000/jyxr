@@ -94,10 +94,17 @@ public sealed class GameSession
     public StoryTimeKeyExpirationService StoryTimeKeyExpirationService { get; }
     public StoryService StoryService { get; }
 
-    public void ReplaceState(GameState state)
+    public void ReplaceState(GameState state) => ReplaceState(state, stopPlayTime: false);
+
+    internal void ReplaceState(GameState state, bool stopPlayTime)
     {
         ArgumentNullException.ThrowIfNull(state);
         GameExpressionSymbols.ValidateDynamicVariables(state, StoryExecutionContext.Empty);
+        if (stopPlayTime)
+        {
+            PlayTimeService.Stop();
+            PlayTimeService.ResetInterval();
+        }
         State = state;
         Execution.Reset();
     }

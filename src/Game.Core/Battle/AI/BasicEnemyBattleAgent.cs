@@ -25,30 +25,31 @@ public sealed class BasicEnemyBattleAgent : IBattleAgent
         var restRecovery = ResolveRestRecovery(unit);
         var policy = _policyResolver.Resolve(unit.AiType);
         var generatedCandidates = policy.GenerateCandidates(state, unit, _candidateGenerator);
-        if (unit.AiType != BattleAiType.RestOnly &&
-            generatedCandidates.All(candidate => candidate.Plan.MainAction.Kind != BattleMainActionKind.CastSkill) &&
-            _candidateGenerator.ShouldUseSupportSpecialSkill())
-        {
-            var supportPositionCandidate = SelectBestRestPosition(generatedCandidates, isLowHp);
-            if (supportPositionCandidate is not null &&
-                _candidateGenerator.CreateRandomSupportSpecialSkillPlan(
-                    state,
-                    unit.Id,
-                    supportPositionCandidate.Plan.MoveDestination) is { } supportPlan)
-            {
-                return supportPlan;
-            }
-        }
-
         BattleTurnCandidate? bestCandidate = null;
+        var hasAttack = false;
         var bestScore = double.NegativeInfinity;
         foreach (var candidate in generatedCandidates)
         {
+            hasAttack |= candidate.Plan.MainAction.Kind == BattleMainActionKind.CastSkill;
             var score = ScoreCandidate(candidate, isLowHp, restRecovery);
             if (bestCandidate is null || IsBetterCandidate(candidate, score, bestCandidate, bestScore, isLowHp))
             {
                 bestCandidate = candidate;
                 bestScore = score;
+            }
+        }
+
+        if (unit.AiType != BattleAiType.RestOnly &&
+            !hasAttack &&
+            _candidateGenerator.ShouldUseSupportSpecialSkill())
+        {
+            if (bestCandidate is not null &&
+                _candidateGenerator.CreateRandomSupportSpecialSkillPlan(
+                    state,
+                    unit.Id,
+                    bestCandidate.Plan.MoveDestination) is { } supportPlan)
+            {
+                return supportPlan;
             }
         }
 
@@ -58,7 +59,7 @@ public sealed class BasicEnemyBattleAgent : IBattleAgent
 
     private static double ScoreCandidate(BattleTurnCandidate candidate, bool isLowHp, int restRecovery)
     {
-        var score = (double)(candidate.EnemyDamage - candidate.AllyDamage);
+        var score = candidate.Score + candidate.EnemyDamage - candidate.AllyDamage;
         score += candidate.EnemyKills * 5000d;
         score -= candidate.AllyKills * 8000d;
         if (candidate.EnemyHitCount > 1)
@@ -161,48 +162,5 @@ public sealed class BasicEnemyBattleAgent : IBattleAgent
             candidatePlan.MainAction.SkillId ?? string.Empty,
             currentBestPlan.MainAction.SkillId ?? string.Empty,
             StringComparison.Ordinal) < 0;
-    }
-
-    private static BattleTurnCandidate? SelectBestRestPosition(
-        IReadOnlyList<BattleTurnCandidate> candidates,
-        bool isLowHp)
-    {
-        BattleTurnCandidate? bestCandidate = null;
-        foreach (var candidate in candidates)
-        {
-            if (candidate.Plan.MainAction.Kind != BattleMainActionKind.Rest ||
-                bestCandidate is not null && !IsBetterRestPosition(candidate, bestCandidate, isLowHp))
-            {
-                continue;
-            }
-
-            bestCandidate = candidate;
-        }
-
-        return bestCandidate;
-    }
-
-    private static bool IsBetterRestPosition(
-        BattleTurnCandidate candidate,
-        BattleTurnCandidate currentBest,
-        bool isLowHp)
-    {
-        if (candidate.DistanceToNearestEnemy != currentBest.DistanceToNearestEnemy)
-        {
-            return isLowHp
-                ? candidate.DistanceToNearestEnemy > currentBest.DistanceToNearestEnemy
-                : candidate.DistanceToNearestEnemy < currentBest.DistanceToNearestEnemy;
-        }
-
-        if (candidate.MoveCost != currentBest.MoveCost)
-        {
-            return candidate.MoveCost < currentBest.MoveCost;
-        }
-
-        var candidatePosition = candidate.Plan.MoveDestination;
-        var currentBestPosition = currentBest.Plan.MoveDestination;
-        return candidatePosition.Y != currentBestPosition.Y
-            ? candidatePosition.Y < currentBestPosition.Y
-            : candidatePosition.X < currentBestPosition.X;
     }
 }

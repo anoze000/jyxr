@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Game.Core.Battle;
 using Game.Core.Definitions;
 using Game.Core.Model;
+using Game.Core.Model.Skills;
 
 namespace Game.Core.Affix;
 
@@ -49,7 +50,7 @@ public sealed class AffixProjection
         new ReadOnlyDictionary<StatType, ModifierBucket>(new Dictionary<StatType, ModifierBucket>()),
         new ReadOnlyDictionary<string, ModifierBucket>(new Dictionary<string, ModifierBucket>()),
         new ReadOnlyDictionary<WeaponType, ModifierBucket>(new Dictionary<WeaponType, ModifierBucket>()),
-        new ReadOnlyDictionary<SkillTargetingModifierKey, ModifierBucket>(new Dictionary<SkillTargetingModifierKey, ModifierBucket>()),
+        [],
         new ReadOnlyDictionary<string, ModifierBucket>(new Dictionary<string, ModifierBucket>()));
 
     public AffixProjection(
@@ -58,15 +59,17 @@ public sealed class AffixProjection
         IReadOnlyDictionary<StatType, ModifierBucket> statModifierBuckets,
         IReadOnlyDictionary<string, ModifierBucket> skillModifierBuckets,
         IReadOnlyDictionary<WeaponType, ModifierBucket> weaponModifierBuckets,
-        IReadOnlyDictionary<SkillTargetingModifierKey, ModifierBucket> targetingModifierBuckets,
-        IReadOnlyDictionary<string, ModifierBucket> legendChanceModifierBuckets)
+        IReadOnlyList<SkillTargetingModifierAffix> targetingModifiers,
+        IReadOnlyDictionary<string, ModifierBucket> legendChanceModifierBuckets,
+        double legendChanceBonus = 0d)
     {
         Traits = traits;
         HooksByTiming = hooksByTiming;
         StatModifierBuckets = statModifierBuckets;
         SkillModifierBuckets = skillModifierBuckets;
         WeaponModifierBuckets = weaponModifierBuckets;
-        TargetingModifierBuckets = targetingModifierBuckets;
+        TargetingModifiers = targetingModifiers;
+        LegendChanceBonus = legendChanceBonus;
         LegendChanceModifierBuckets = legendChanceModifierBuckets;
     }
 
@@ -75,8 +78,20 @@ public sealed class AffixProjection
     public IReadOnlyDictionary<StatType, ModifierBucket> StatModifierBuckets { get; }
     public IReadOnlyDictionary<string, ModifierBucket> SkillModifierBuckets { get; }
     public IReadOnlyDictionary<WeaponType, ModifierBucket> WeaponModifierBuckets { get; }
-    public IReadOnlyDictionary<SkillTargetingModifierKey, ModifierBucket> TargetingModifierBuckets { get; }
+    public IReadOnlyList<SkillTargetingModifierAffix> TargetingModifiers { get; }
+    public double LegendChanceBonus { get; }
     public IReadOnlyDictionary<string, ModifierBucket> LegendChanceModifierBuckets { get; }
+
+    public int ResolveTargeting(SkillInstance skill, SkillTargetingField field, int baseValue)
+    {
+        double value = baseValue;
+        foreach (var modifier in TargetingModifiers)
+        {
+            if (modifier.Field != field || !modifier.Matches(skill)) continue;
+            value = ModifierBucket.Empty.Apply(modifier.Value).Evaluate(value);
+        }
+        return (int)Math.Clamp(Math.Round(value), 0d, int.MaxValue);
+    }
 }
 
 public sealed class CharacterProjection
@@ -88,15 +103,15 @@ public sealed class CharacterProjection
 
     public CharacterProjection(
         AffixProjection affixes,
-        IReadOnlySet<TalentDefinition> effectiveTalents,
+        IReadOnlySet<TalentDefinition> candidateTalents,
         string? resolvedModelId)
     {
         Affixes = affixes;
-        EffectiveTalents = effectiveTalents;
+        CandidateTalents = candidateTalents;
         ResolvedModelId = resolvedModelId;
     }
 
     public AffixProjection Affixes { get; }
-    public IReadOnlySet<TalentDefinition> EffectiveTalents { get; }
+    public IReadOnlySet<TalentDefinition> CandidateTalents { get; }
     public string? ResolvedModelId { get; }
 }

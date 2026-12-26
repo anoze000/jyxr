@@ -27,9 +27,7 @@ public sealed class SessionFlowService
 
     public void StartNewGame()
     {
-        _session.PlayTimeService.Stop();
-        ReplaceState(_newGameStateFactory.Create(Config.InitialPartyCharacterIds));
-        _session.PlayTimeService.ResetInterval();
+        ReplaceState(_newGameStateFactory.Create(Config.InitialPartyCharacterIds), stopPlayTime: true);
         _session.ProfileService.RecordRoundReached(State.Adventure.Round);
     }
 
@@ -81,7 +79,8 @@ public sealed class SessionFlowService
         var nextState = _newGameStateFactory.Create(
             Config.InitialPartyCharacterIds,
             round,
-            carriedChest);
+            carriedChest,
+            State.EquipmentInstanceFactory.NextNumber);
         nextState.Currency.AddSilver(NextRoundInitialSilver);
         nextState.SetPlayTimeSeconds(State.PlayTimeSeconds);
         nextState.Story.SetVariable("last_trial_count", ExpressionValue.FromNumber(lastTrialCount));
@@ -90,10 +89,10 @@ public sealed class SessionFlowService
         _session.ProfileService.RecordRoundReached(round);
     }
 
-    private void ReplaceState(GameState state)
+    private void ReplaceState(GameState state, bool stopPlayTime = false)
     {
         ArgumentNullException.ThrowIfNull(state);
-        _session.ReplaceState(state);
+        _session.ReplaceState(state, stopPlayTime);
         _session.Events.Publish(new SaveLoadedEvent());
     }
 }

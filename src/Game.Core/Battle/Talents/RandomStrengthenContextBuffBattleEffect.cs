@@ -21,6 +21,8 @@ internal sealed class RandomStrengthenContextBuffBattleEffectHandler
             throw new InvalidOperationException("Minimum buff level delta cannot exceed the maximum delta.");
         if (parameters.MinimumTurnDelta > parameters.MaximumTurnDelta)
             throw new InvalidOperationException("Minimum buff turn delta cannot exceed the maximum delta.");
+        if (parameters.MaximumLevelDelta == int.MaxValue || parameters.MaximumTurnDelta == int.MaxValue)
+            throw new InvalidOperationException("Maximum buff deltas must be lower than Int32.MaxValue.");
     }
 
     public override void Execute(

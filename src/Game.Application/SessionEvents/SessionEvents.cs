@@ -144,7 +144,8 @@ public sealed record PartyChangedEvent : ISessionEvent;
 
 public sealed record CharacterChangedEvent(string CharacterId) : ISessionEvent;
 
-public sealed record CharacterLeveledUpEvent(string CharacterId, int OldLevel, int NewLevel) : ISessionEvent;
+public sealed record CharacterLeveledUpEvent(
+    string CharacterId, int OldLevel, int NewLevel, bool PresentedInBattle = false) : ISessionEvent;
 
 public sealed record JournalChangedEvent : ISessionEvent;
 

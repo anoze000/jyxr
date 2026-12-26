@@ -13,6 +13,7 @@ public partial class SaveSlotCard : Button
 	public LocalSaveId SaveId { get; private set; } = LocalSaveId.Auto;
 
 	private Label _titleLabel = null!;
+	private Label _noteLabel = null!;
 	private Label _nameLabel = null!;
 	private Label _partyCountLabel = null!;
 	private Label _playTimeLabel = null!;
@@ -30,6 +31,7 @@ public partial class SaveSlotCard : Button
 	public override void _Ready()
 	{
 		_titleLabel = GetNode<Label>("%TitleLabel");
+		_noteLabel = GetNode<Label>("%NoteLabel");
 		_nameLabel = GetNode<Label>("%NameLabel");
 		_partyCountLabel = GetNode<Label>("%PartyCountLabel");
 		_playTimeLabel = GetNode<Label>("%PlayTimeLabel");
@@ -48,7 +50,8 @@ public partial class SaveSlotCard : Button
 	public void Configure(
 		LocalSaveSummary summary,
 		SaveSlotPanelMode mode,
-		bool isMostRecentNonAuto)
+		bool isMostRecentNonAuto,
+		string mapName)
 	{
 		SaveId = summary.SaveId;
 		Disabled = mode switch
@@ -62,6 +65,8 @@ public partial class SaveSlotCard : Button
 			? new Color(1f, 1f, 1f, 0.55f)
 			: Colors.White;
 		_titleLabel.Text = summary.SaveId.Title;
+		_noteLabel.Text = summary.CanLoad ? summary.Note ?? string.Empty : string.Empty;
+		TooltipText = _noteLabel.Text;
 		_latestBadge.Visible = summary.CanLoad && isMostRecentNonAuto;
 		_noRegretBadge.Visible = summary.CanLoad && summary.NoRegret;
 		_structuralRiskBadge.Visible = summary.CanLoad && summary.ModWarningImpact == SaveImpact.Structural;
@@ -102,7 +107,7 @@ public partial class SaveSlotCard : Button
 		_gameTimeLabel.Text = BuildGameTimeText(summary.Clock);
 		_difficultyLabel.Text = GameDifficultyFormatter.FormatNameCn(summary.Difficulty);
 		_roundLabel.Text = $"周目 {summary.Round}";
-		_locationLabel.Text = $"当前位置  {ResolveMapName(summary.CurrentMapId)}";
+		_locationLabel.Text = $"当前位置  {mapName}";
 		_savedAtLabel.Text = summary.SavedAtUtc is null
 			? string.Empty
 			: $"保存于 {summary.SavedAtUtc.Value.ToLocalTime():yyyy-MM-dd HH:mm}";
@@ -118,7 +123,7 @@ public partial class SaveSlotCard : Button
 		return ClockFormatter.FormatDateTimeCn(ClockState.Restore(clockRecord));
 	}
 
-	private static string ResolveMapName(string? mapId)
+	internal static string ResolveMapName(string? mapId)
 	{
 		if (string.IsNullOrWhiteSpace(mapId))
 		{

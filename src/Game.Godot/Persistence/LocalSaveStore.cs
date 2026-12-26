@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Game.Application;
 using Game.Application.Mods;
 using Game.Core.Model;
@@ -62,14 +64,17 @@ public sealed class LocalSaveStore
 		_storagePaths = storagePaths;
 	}
 
-	public string SaveCurrentSession(LocalSaveId saveId)
+	public string SaveCurrentSession(LocalSaveId saveId) => SaveCurrentSession(saveId, null);
+
+	public string SaveCurrentSession(LocalSaveId saveId, string? note)
 	{
 		if (!CanWriteCurrentSession(saveId))
 		{
 			throw new InvalidOperationException("无悔周目只允许自动存档。");
 		}
 
-		var absolutePath = SaveSnapshot(saveId, Game.SaveGameService.CreateSave());
+		var manualNote = saveId.Kind == LocalSaveKind.Manual ? SaveMetadata.NormalizeNote(note) : null;
+		var absolutePath = SaveSnapshot(saveId, Game.SaveGameService.CreateSave(), manualNote);
 		if (saveId.Kind is LocalSaveKind.Quick or LocalSaveKind.Manual)
 		{
 			Game.ProfileService.AddSaves();
@@ -90,13 +95,16 @@ public sealed class LocalSaveStore
 		return SaveSnapshot(LocalSaveId.Auto, request.Save);
 	}
 
-	private string SaveSnapshot(LocalSaveId saveId, SaveGame save)
+	private string SaveSnapshot(LocalSaveId saveId, SaveGame save, string? note = null)
 	{
+		var metadata = SaveMetadata.FromSave(save) with { Note = note };
+		metadata.Validate();
 		var envelope = new LocalSaveEnvelope(
 			LocalSaveEnvelope.CurrentVersion,
 			save,
 			DateTimeOffset.UtcNow,
-			Game.ActiveModLoadout.CreateVersionReferences());
+			Game.ActiveModLoadout.CreateVersionReferences(),
+			metadata);
 
 		var absolutePath = ResolveSavePath(saveId);
 		var directoryPath = Path.GetDirectoryName(absolutePath);
@@ -145,45 +153,49 @@ public sealed class LocalSaveStore
 
 	public LocalSaveSummary GetSummary(LocalSaveId saveId)
 	{
-		if (!Exists(saveId))
+		var path = ResolveSavePath(saveId);
+		if (!File.Exists(path)) return new LocalSaveSummary(saveId);
+		try
 		{
-			return new LocalSaveSummary(saveId);
+			// Skip the SaveGame subtree. Old envelopes have no metadata and need a full read.
+			using var stream = File.OpenRead(path);
+			var header = JsonSerializer.Deserialize<SaveHeader>(stream, GameJson.Default)
+				?? throw new InvalidDataException("存档为空。");
+			if (header.Version is < 1 or > LocalSaveEnvelope.CurrentVersion)
+				return Invalid(LocalSaveReadFailureReason.EnvelopeVersionMismatch);
+
+			var metadata = header.Metadata;
+			if (metadata is null)
+			{
+				stream.Position = 0;
+				var envelope = JsonSerializer.Deserialize<LocalSaveEnvelope>(stream, GameJson.Default)
+					?? throw new InvalidDataException("缺少存档正文。");
+				metadata = SaveMetadata.FromSave(envelope.SaveGame);
+			}
+			if (metadata.SaveVersion is < SaveGame.MinSupportedVersion or > SaveGame.CurrentVersion)
+				return Invalid(LocalSaveReadFailureReason.SaveVersionMismatch);
+
+			metadata.Validate();
+			var comparison = Game.ActiveModLoadout.Compare(header.Mods);
+			return new LocalSaveSummary(
+				saveId, true, metadata.LeaderName, metadata.LeaderPortrait, metadata.PartyMemberCount,
+				metadata.Round, metadata.Difficulty, metadata.Clock, metadata.CurrentMapId,
+				header.SavedAtUtc, metadata.NoRegret, metadata.PlayTimeSeconds,
+				comparison.WarningImpact, comparison.Differences,
+				Note: saveId.Kind == LocalSaveKind.Manual ? metadata.Note : null);
+		}
+		catch (Exception exception)
+		{
+			Game.Logger.Warning($"Save metadata read failed: {path}. {exception.Message}");
+			return Invalid(LocalSaveReadFailureReason.InvalidFormat);
 		}
 
-		if (!TryReadEnvelope(ResolveSavePath(saveId), out var envelope, out var failureReason) || envelope is null)
-		{
-			return new LocalSaveSummary(saveId, HasSave: true, FailureReason: failureReason);
-		}
-
-		return BuildSummary(saveId, envelope);
+		LocalSaveSummary Invalid(LocalSaveReadFailureReason reason) =>
+			new(saveId, HasSave: true, FailureReason: reason);
 	}
 
-	private static LocalSaveSummary BuildSummary(LocalSaveId saveId, LocalSaveEnvelope envelope)
-	{
-		var saveGame = envelope.SaveGame;
-		var modComparison = AssessCompatibility(envelope);
-		var leaderId = saveGame.Party.MemberIds.FirstOrDefault();
-		var leader = leaderId is null
-			? saveGame.Characters.FirstOrDefault()
-			: saveGame.Characters.FirstOrDefault(character => string.Equals(character.Id, leaderId, StringComparison.Ordinal))
-			  ?? saveGame.Characters.FirstOrDefault();
-
-		return new LocalSaveSummary(
-			saveId,
-			HasSave: true,
-			LeaderName: leader?.Name,
-			LeaderPortrait: leader?.Portrait,
-			PartyMemberCount: saveGame.Party.MemberIds.Count,
-			Round: saveGame.Adventure.Round,
-			Difficulty: saveGame.Adventure.Difficulty,
-			Clock: saveGame.Clock,
-			CurrentMapId: saveGame.Location.CurrentMapId,
-			SavedAtUtc: envelope.SavedAtUtc,
-			NoRegret: saveGame.Adventure.NoRegret,
-			PlayTimeSeconds: saveGame.PlayTimeSeconds,
-			ModWarningImpact: modComparison.WarningImpact,
-			ModDifferences: modComparison.Differences);
-	}
+	private sealed record SaveHeader(
+		int Version, DateTimeOffset SavedAtUtc, IReadOnlyList<ModVersionReference>? Mods, SaveMetadata? Metadata);
 
 	internal static void ValidateSlotIndex(int slotIndex)
 	{
@@ -221,8 +233,8 @@ public sealed class LocalSaveStore
 
 		try
 		{
-			var json = File.ReadAllText(absolutePath);
-			var rawEnvelope = JsonSerializer.Deserialize<LocalSaveEnvelope>(json, GameJson.Default);
+			using var stream = File.OpenRead(absolutePath);
+			var rawEnvelope = JsonSerializer.Deserialize<LocalSaveEnvelope>(stream, GameJson.Default);
 			if (rawEnvelope is null)
 			{
 				Game.Logger.Warning($"Save file could not be deserialized: {absolutePath}");
@@ -243,6 +255,7 @@ public sealed class LocalSaveStore
 				return Fail(out envelope, out failureReason, LocalSaveReadFailureReason.SaveVersionMismatch);
 			}
 
+			SaveMetadata.FromSave(rawEnvelope.SaveGame).Validate();
 			var modComparison = AssessCompatibility(rawEnvelope);
 			if (modComparison.HasWarning)
 			{
@@ -293,16 +306,64 @@ public sealed record LocalSaveSummary(
 	long PlayTimeSeconds = 0,
 	SaveImpact ModWarningImpact = SaveImpact.None,
 	IReadOnlyList<ModLoadoutDifference>? ModDifferences = null,
-	LocalSaveReadFailureReason FailureReason = LocalSaveReadFailureReason.None)
+	LocalSaveReadFailureReason FailureReason = LocalSaveReadFailureReason.None,
+	string? Note = null)
 {
 	public bool CanLoad => HasSave && FailureReason == LocalSaveReadFailureReason.None;
+
+	public bool MatchesSearch(string? query, string? mapName = null)
+	{
+		if (string.IsNullOrWhiteSpace(query)) return true;
+		if (!CanLoad) return false;
+		var term = query.Trim();
+		return Matches(Note) || Matches(LeaderName) || Matches(CurrentMapId) || Matches(mapName);
+
+		bool Matches(string? text) => text?.Contains(term, StringComparison.InvariantCultureIgnoreCase) == true;
+	}
 }
 
 public sealed record LocalSaveEnvelope(
 	int Version,
 	SaveGame SaveGame,
 	DateTimeOffset SavedAtUtc,
-	IReadOnlyList<ModVersionReference>? Mods = null)
+	IReadOnlyList<ModVersionReference>? Mods = null,
+	SaveMetadata? Metadata = null)
 {
 	public const int CurrentVersion = 3;
+}
+
+public sealed record SaveMetadata(
+	int SaveVersion, string? LeaderName, string? LeaderPortrait, int PartyMemberCount,
+	int Round, GameDifficulty Difficulty, ClockRecord Clock, string CurrentMapId,
+	bool NoRegret, long PlayTimeSeconds,
+	[property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Note = null)
+{
+	public const int MaxNoteLength = 32;
+
+	public static string? NormalizeNote(string? note)
+	{
+		if (string.IsNullOrWhiteSpace(note)) return null;
+		var text = note.Trim().ReplaceLineEndings(" ").Replace('\t', ' ');
+		if (new StringInfo(text).LengthInTextElements > MaxNoteLength)
+			throw new ArgumentException($"存档备注最多 {MaxNoteLength} 个字，请缩短后再保存。");
+		return text;
+	}
+
+	public static SaveMetadata FromSave(SaveGame save)
+	{
+		var leaderId = save.Party.MemberIds.FirstOrDefault();
+		var leader = save.Characters.FirstOrDefault(character => character.Id == leaderId);
+		if (leader is null) throw new InvalidDataException("存档缺少队长。");
+		return new(save.Version, leader.Name, leader.Portrait, save.Party.MemberIds.Count,
+			save.Adventure.Round, save.Adventure.Difficulty, save.Clock, save.Location.CurrentMapId,
+			save.Adventure.NoRegret, save.PlayTimeSeconds);
+	}
+
+	public void Validate()
+	{
+		if (Round < 1 || PartyMemberCount < 1 || !Enum.IsDefined(Difficulty)
+			|| PlayTimeSeconds < 0 || string.IsNullOrWhiteSpace(CurrentMapId))
+			throw new InvalidDataException("存档概要不完整。");
+		ClockState.Restore(Clock);
+	}
 }

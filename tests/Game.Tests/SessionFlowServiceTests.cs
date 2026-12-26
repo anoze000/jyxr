@@ -7,6 +7,20 @@ namespace Game.Tests;
 public sealed class SessionFlowServiceTests
 {
     [Fact]
+    public void NextRound_ContinuesEquipmentSequenceBeforeCreatingTheNewParty()
+    {
+        var hero = TestContentFactory.CreateCharacterDefinition("hero");
+        var state = new GameState();
+        state.SetEquipmentInstanceFactory(EquipmentInstanceFactory.Restore(37));
+        var session = new GameSession(state, TestContentFactory.CreateRepository(characters: [hero]),
+            config: new GameConfig { InitialPartyCharacterIds = ["hero"] });
+        session.SessionFlowService.StartNextRound();
+        Assert.Equal(37, session.State.EquipmentInstanceFactory.NextNumber);
+        session.SessionFlowService.StartNewGame();
+        Assert.Equal(1, session.State.EquipmentInstanceFactory.NextNumber);
+    }
+
+    [Fact]
     public void StartNewGame_RecordsFirstRoundAsReached()
     {
         var heroDefinition = TestContentFactory.CreateCharacterDefinition("hero");

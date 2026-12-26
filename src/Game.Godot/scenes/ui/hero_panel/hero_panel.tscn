@@ -214,7 +214,7 @@ offset_left = 31.0
 offset_top = 214.0
 offset_right = 369.0
 offset_bottom = 494.0
-text = "成就代表你在金X世界中探索剧情程度。完成不同的分支剧情可能会解锁不同的成就噢！"
+text = "走过不同的剧情分支，有机会解锁新的成就。"
 autowrap_mode = 3
 
 [node name="AchievementLabel" type="RichTextLabel" parent="ContentRoot/HeroTabContainer/AchievementTab" index="2" unique_id=1009544496]
@@ -247,7 +247,7 @@ offset_left = 7.0
 offset_top = 17.0
 offset_right = 207.0
 offset_bottom = 646.0
-text = "武学精通代表当前各个技能的等级上限。你可以通过提高周目、完成解锁剧情:获得残章来提升。"
+text = "这里列出各门武学当前的等级上限。进入新周目、完成特定剧情或收集残章，都有机会提高上限。"
 autowrap_mode = 3
 
 [node name="MasteryPreviewHardMaxCheckBox" type="CheckBox" parent="ContentRoot/HeroTabContainer/MasteryTab" index="1" unique_id=1519027442]

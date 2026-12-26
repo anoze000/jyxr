@@ -1,3 +1,5 @@
+using Game.Core.Abstractions;
+using Game.Core.Definitions;
 using Game.Core.Affix;
 
 namespace Game.Core.Battle.Talents;
@@ -7,7 +9,15 @@ public sealed record EternalSpringBattleEffectParameters(
     [property: Probability] double Chance,
     [property: Probability] double EnhancedChance,
     [property: Probability] double RecoveryFactor,
-    string FloatText);
+    string FloatText) : IBattleEffectParameterReferences
+{
+    internal TalentDefinition EnhancedTalent { get; private set; } = null!;
+
+    void IBattleEffectParameterReferences.Resolve(IContentRepository content)
+    {
+        EnhancedTalent = content.GetTalent(EnhancedTalentId);
+    }
+}
 
 internal sealed class EternalSpringBattleEffectHandler
     : CustomBattleEffectHandler<EternalSpringBattleEffectParameters, IDamageApplicationRuntimeContext>
@@ -19,12 +29,12 @@ internal sealed class EternalSpringBattleEffectHandler
         IDamageApplicationRuntimeContext context,
         EternalSpringBattleEffectParameters parameters)
     {
-        if (context.DamageAmount <= 0)
+        if (!context.DamageSpec.Allows(BattleDamageResponse.Absorb) || context.DamageAmount <= 0)
         {
             return;
         }
 
-        var chance = context.Unit.Character.HasEffectiveTalent(parameters.EnhancedTalentId)
+        var chance = context.Unit.Character.HasCandidateTalent(parameters.EnhancedTalent.Id)
             ? parameters.EnhancedChance
             : parameters.Chance;
         if (!Probability.RollChance(context.Random, chance))

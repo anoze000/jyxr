@@ -26,7 +26,8 @@ public sealed class CharacterInstance
     public BattleAiType AiType { get; private set; } = BattleAiType.Basic;
 
     public CharacterProjection Projection { get; private set; } = CharacterProjection.Empty;
-    public IReadOnlySet<TalentDefinition> EffectiveTalents => Projection.EffectiveTalents;
+    // Conditions see learned and granted talents, even when another talent replaces their affixes.
+    public IReadOnlySet<TalentDefinition> CandidateTalents => Projection.CandidateTalents;
     public IReadOnlySet<TraitId> Traits => Projection.Affixes.Traits;
     public string? ResolvedModelId => Projection.ResolvedModelId;
 
@@ -325,8 +326,8 @@ public sealed class CharacterInstance
     public bool HasTalent(string talentId) =>
         UnlockedTalents.Any(talent => string.Equals(talent.Id, talentId, StringComparison.Ordinal));
 
-    public bool HasEffectiveTalent(string talentId) =>
-        EffectiveTalents.Any(talent => string.Equals(talent.Id, talentId, StringComparison.Ordinal));
+    public bool HasCandidateTalent(string talentId) =>
+        CandidateTalents.Any(talent => string.Equals(talent.Id, talentId, StringComparison.Ordinal));
 
     public bool LearnTalent(TalentDefinition talent)
     {
@@ -495,14 +496,8 @@ public sealed class CharacterInstance
     public double GetLegendChanceValue(string skillId, double baseValue) =>
         GetBucket(Projection.Affixes.LegendChanceModifierBuckets, skillId).Evaluate(baseValue);
 
-    public int GetSkillTargetingValue(string sourceSkillId, SkillTargetingField field, int baseValue)
-    {
-        var globalKey = new SkillTargetingModifierKey(null, field);
-        var sourceKey = new SkillTargetingModifierKey(sourceSkillId, field);
-        var bucket = GetBucket(Projection.Affixes.TargetingModifierBuckets, globalKey)
-            .Combine(GetBucket(Projection.Affixes.TargetingModifierBuckets, sourceKey));
-        return checked((int)bucket.Evaluate(baseValue));
-    }
+    public int GetSkillTargetingValue(SkillInstance skill, SkillTargetingField field, int baseValue) =>
+        Projection.Affixes.ResolveTargeting(skill, field, baseValue);
 
     public IReadOnlyList<ActiveHookEntry> GetHooks(HookTiming timing) =>
         Projection.Affixes.HooksByTiming.TryGetValue(timing, out var hooks) ? hooks : Array.Empty<ActiveHookEntry>();

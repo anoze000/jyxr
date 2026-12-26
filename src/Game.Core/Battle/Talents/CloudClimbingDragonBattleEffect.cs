@@ -42,8 +42,8 @@ internal sealed class CloudClimbingDragonBattleEffectHandler
         }
 
         var shenfa = Math.Max(0d, source.GetStat(StatType.Shenfa));
-        var minimum = (int)Math.Floor(shenfa * parameters.MinimumShenfaFactor);
-        var maximum = Math.Max(minimum, (int)Math.Floor(shenfa * parameters.MaximumShenfaFactor));
+        var minimum = (int)Math.Min(int.MaxValue - 1, shenfa * parameters.MinimumShenfaFactor);
+        var maximum = (int)Math.Min(int.MaxValue - 1, shenfa * parameters.MaximumShenfaFactor);
         var additionalDamage = context.Random.Next(minimum, maximum + 1);
         context.DamageCalculation.AddModifier(
             BattleDamageContextField.FinalDamage,

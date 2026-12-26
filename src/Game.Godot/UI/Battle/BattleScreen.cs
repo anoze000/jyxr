@@ -215,7 +215,8 @@ public partial class BattleScreen : Control, IPanelBackTargetProvider
 
 	public override void _ExitTree()
 	{
-		_surrenderCoordinator.Cancel();
+		_surrenderCoordinator?.Dispose();
+		_actionPanelController?.Dispose();
 		_settingsController.RestoreTimeScale();
 		base._ExitTree();
 		_settlementController.Cancel();

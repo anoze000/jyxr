@@ -243,9 +243,9 @@ public sealed class SaveGameTests
     public void SaveGame_RoundTripsSpecialBattleState()
     {
         var specialBattle = new SpecialBattleState();
-        specialBattle.MarkTrialCompleted("阿青");
-        specialBattle.AddTowerRewardClaim("华山论剑", "华山第一战", "倚天剑");
-        specialBattle.AddTowerRewardClaim("华山论剑", "华山第一战", "倚天剑");
+        specialBattle.MarkTrialCompleted("南笙");
+        specialBattle.AddTowerRewardClaim("渡口比武", "河畔初试", "雁羽剑");
+        specialBattle.AddTowerRewardClaim("渡口比武", "河畔初试", "雁羽剑");
 
         var saveGame = SaveGame.Create(
             new AdventureState(),
@@ -262,10 +262,10 @@ public sealed class SaveGameTests
 
         var restored = saveGame.RestoreSpecialBattleState();
 
-        Assert.True(restored.IsTrialCompleted("阿青"));
-        Assert.Equal(2, restored.GetTowerRewardClaimCount("华山论剑", "华山第一战", "倚天剑"));
+        Assert.True(restored.IsTrialCompleted("南笙"));
+        Assert.Equal(2, restored.GetTowerRewardClaimCount("渡口比武", "河畔初试", "雁羽剑"));
         Assert.Equal(
-            new TowerRewardClaimRecord("华山论剑", "华山第一战", "倚天剑", 2),
+            new TowerRewardClaimRecord("渡口比武", "河畔初试", "雁羽剑", 2),
             Assert.Single(saveGame.SpecialBattleState!.TowerRewardClaims!));
     }
 
@@ -275,7 +275,7 @@ public sealed class SaveGameTests
         var shop = new ShopState();
         shop.AddPurchasedQuantity("商店", "商品", 2);
         var specialBattle = new SpecialBattleState();
-        specialBattle.MarkTrialCompleted("阿青");
+        specialBattle.MarkTrialCompleted("南笙");
         specialBattle.AddTowerRewardClaim("天关", "关卡", "奖励");
         var saveGame = SaveGame.Create(
             new AdventureState(),
@@ -304,7 +304,7 @@ public sealed class SaveGameTests
         Assert.Empty(restoredSave.RestoreShopState().PurchasedQuantities);
         var restoredSpecialBattle = restoredSave.RestoreSpecialBattleState();
         Assert.Empty(restoredSpecialBattle.TowerRewardClaimCounts);
-        Assert.True(restoredSpecialBattle.IsTrialCompleted("阿青"));
+        Assert.True(restoredSpecialBattle.IsTrialCompleted("南笙"));
     }
 
     [Fact]
@@ -424,7 +424,7 @@ public sealed class SaveGameTests
         var definition = TestContentFactory.CreateCharacterDefinition("hero_knight");
         var character = TestContentFactory.CreateCharacterInstance("char_001", definition);
         var location = new LocationState();
-        location.ChangeMap("nanxian_house");
+        location.ChangeMap("boatman_house");
         location.SetLargeMapPosition("world", new MapPosition(512, 410));
         location.SetLargeMapPosition("jiangnan", new MapPosition(24, 36));
 
@@ -433,14 +433,14 @@ public sealed class SaveGameTests
         var roundTripped = JsonSerializer.Deserialize<SaveGame>(json, GameJson.Default);
 
         Assert.NotNull(roundTripped);
-        Assert.Contains("\"CurrentMapId\":\"nanxian_house\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"CurrentMapId\":\"boatman_house\"", json, StringComparison.Ordinal);
         Assert.Contains("\"LargeMapPositions\"", json, StringComparison.Ordinal);
         Assert.Contains("\"world\"", json, StringComparison.Ordinal);
         Assert.Contains("\"jiangnan\"", json, StringComparison.Ordinal);
         Assert.Contains("\"X\":512", json, StringComparison.Ordinal);
         Assert.Contains("\"Y\":410", json, StringComparison.Ordinal);
         var restoredLocation = roundTripped!.RestoreLocation();
-        Assert.Equal("nanxian_house", restoredLocation.CurrentMapId);
+        Assert.Equal("boatman_house", restoredLocation.CurrentMapId);
         Assert.Equal(new MapPosition(512, 410), restoredLocation.GetLargeMapPosition("world"));
         Assert.Equal(new MapPosition(24, 36), restoredLocation.GetLargeMapPosition("jiangnan"));
         Assert.Equal(MapPosition.Zero, restoredLocation.GetLargeMapPosition("unknown"));
@@ -513,16 +513,16 @@ public sealed class SaveGameTests
         var definition = TestContentFactory.CreateCharacterDefinition("hero_knight");
         var character = TestContentFactory.CreateCharacterInstance("char_001", definition);
         var story = new StoryState();
-        story.SetVariable("hero_name", ExpressionValue.FromString("张无忌"));
-        story.SetVariable("met_nanxian", ExpressionValue.FromBoolean(true));
+        story.SetVariable("hero_name", ExpressionValue.FromString("林晚潮"));
+        story.SetVariable("met_boatman", ExpressionValue.FromBoolean(true));
         story.SetVariable("boss_level", ExpressionValue.FromNumber(12));
-        story.SetVariable("reward_pool", ExpressionValue.FromList([ExpressionValue.FromString("小还丹"), ExpressionValue.FromString("大还丹")]));
+        story.SetVariable("reward_pool", ExpressionValue.FromList([ExpressionValue.FromString("青露丸"), ExpressionValue.FromString("绛露丸")]));
         story.SetVariable("是否拜师", ExpressionValue.FromBoolean(true));
-        story.MarkCompleted("新手村_南贤开场");
-        story.MarkCompleted("新手村_南贤");
-        story.SetLastStory("新手村_南贤");
+        story.MarkCompleted("旧渡口_船工问候");
+        story.MarkCompleted("旧渡口_船工");
+        story.SetLastStory("旧渡口_船工");
         var clock = new ClockState();
-        story.SetTimeKey("襄阳急报", clock, 5, "襄阳_超时");
+        story.SetTimeKey("汀州急报", clock, 5, "汀州_超时");
 
         var saveGame = SaveGame.Create(
             new AdventureState(),
@@ -543,25 +543,25 @@ public sealed class SaveGameTests
         Assert.Contains("\"StoryState\"", json, StringComparison.Ordinal);
         Assert.Contains("\"LastStoryId\"", json, StringComparison.Ordinal);
         var restoredStory = roundTripped!.RestoreStoryState();
-        Assert.True(restoredStory.IsStoryCompleted("新手村_南贤开场"));
-        Assert.True(restoredStory.IsStoryCompleted("新手村_南贤"));
-        Assert.Equal("新手村_南贤", restoredStory.LastStoryId);
+        Assert.True(restoredStory.IsStoryCompleted("旧渡口_船工问候"));
+        Assert.True(restoredStory.IsStoryCompleted("旧渡口_船工"));
+        Assert.Equal("旧渡口_船工", restoredStory.LastStoryId);
         Assert.True(restoredStory.TryGetVariable("hero_name", out var heroName));
         Assert.Equal(ExpressionValueKind.String, heroName.Kind);
-        Assert.Equal("张无忌", heroName.Text);
-        Assert.True(restoredStory.TryGetVariable("met_nanxian", out var metNanxian));
-        Assert.True(metNanxian.Boolean);
+        Assert.Equal("林晚潮", heroName.Text);
+        Assert.True(restoredStory.TryGetVariable("met_boatman", out var metBoatman));
+        Assert.True(metBoatman.Boolean);
         Assert.True(restoredStory.TryGetVariable("boss_level", out var bossLevel));
         Assert.Equal(12d, bossLevel.Number);
         Assert.True(restoredStory.TryGetVariable("reward_pool", out var rewardPool));
         Assert.Equal(ExpressionValueKind.List, rewardPool.Kind);
-        Assert.Equal(["小还丹", "大还丹"], rewardPool.List?.Select(static item => item.Text));
+        Assert.Equal(["青露丸", "绛露丸"], rewardPool.List?.Select(static item => item.Text));
         Assert.True(restoredStory.TryGetVariable("是否拜师", out var joinedSect));
         Assert.True(joinedSect.Boolean);
         var timeKey = Assert.Single(restoredStory.TimeKeys.Values);
-        Assert.Equal("襄阳急报", timeKey.Key);
+        Assert.Equal("汀州急报", timeKey.Key);
         Assert.Equal(5, timeKey.LimitDays);
-        Assert.Equal("襄阳_超时", timeKey.TargetStoryId);
+        Assert.Equal("汀州_超时", timeKey.TargetStoryId);
         Assert.Equal(6, timeKey.DeadlineAt.Day);
     }
 
@@ -572,7 +572,7 @@ public sealed class SaveGameTests
         var character = TestContentFactory.CreateCharacterInstance("char_001", definition);
         var journal = new JournalState();
         var clock = ClockState.Restore(new ClockRecord(2, 3, 4, TimeSlot.You));
-        journal.Append(clock, "初入襄阳");
+        journal.Append(clock, "初入汀州");
         clock.AdvanceDays(1);
         journal.Append(clock, "夜探敌营");
 
@@ -594,10 +594,10 @@ public sealed class SaveGameTests
 
         Assert.NotNull(roundTripped);
         Assert.Contains("\"Journal\"", json, StringComparison.Ordinal);
-        Assert.Contains("初入襄阳", json, StringComparison.Ordinal);
+        Assert.Contains("初入汀州", json, StringComparison.Ordinal);
         var restoredJournal = roundTripped!.RestoreJournal();
         Assert.Equal(2, restoredJournal.Entries.Count);
-        Assert.Equal("初入襄阳", restoredJournal.Entries[0].Text);
+        Assert.Equal("初入汀州", restoredJournal.Entries[0].Text);
         Assert.Equal(2, restoredJournal.Entries[0].Timestamp.Year);
         Assert.Equal(3, restoredJournal.Entries[0].Timestamp.Month);
         Assert.Equal(4, restoredJournal.Entries[0].Timestamp.Day);

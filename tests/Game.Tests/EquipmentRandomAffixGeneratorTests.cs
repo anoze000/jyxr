@@ -1,11 +1,9 @@
-using System.Text.Json;
 using Game.Application;
 using Game.Core;
 using Game.Core.Abstractions;
 using Game.Core.Affix;
 using Game.Core.Definitions;
 using Game.Core.Model;
-using Game.Core.Serialization;
 using Game.Expressions;
 
 namespace Game.Tests;
@@ -17,25 +15,25 @@ public sealed class EquipmentRandomAffixGeneratorTests
     [InlineData("level-4-5", 5, 5, 11, 22)]
     [InlineData("level-6-7", 6, 1, 3, 7)]
     [InlineData("level-6-7", 7, 5, 15, 30)]
-    public void BaseContent_WeaponBonusesScaleWithLevelAndRound(
+    public void ConfiguredRanges_WeaponBonusesScaleWithLevelAndRound(
         string tableId, int level, int round, int min, int max)
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "engine-free-rpg.slnx")))
+        WeaponType[] types = [WeaponType.Quanzhang, WeaponType.Jianfa, WeaponType.Daofa, WeaponType.Qimen];
+        var bonus = Range("floor(item_level * (2 * round + 1) / 5)", "floor(item_level * (2 * round + 1) * 2 / 5)");
+        var bonuses = types.Select(type =>
+            Option(EquipmentRandomAffixKind.WeaponBonus, bonus) with { WeaponType = type }).ToArray();
+        var tables = new[]
         {
-            directory = directory.Parent;
-        }
-        Assert.NotNull(directory);
-        var tables = JsonSerializer.Deserialize<EquipmentRandomAffixTableDefinition[]>(
-            File.ReadAllText(Path.Combine(directory.FullName, "mods", "jyxr-base", "data", "random-affix-tables.json")),
-            GameJson.Default)!;
+            Table("level-4-5", "item_level >= 4 && item_level <= 5", bonuses),
+            Table("level-6-7", "item_level >= 6 && item_level <= 7", bonuses),
+        };
         var table = Assert.Single(tables, value => value.Id == tableId);
         var options = table.Options.Where(option => option.Kind == EquipmentRandomAffixKind.WeaponBonus).ToArray();
         Assert.Equal(4, options.Select(option => option.WeaponType).Distinct().Count());
         foreach (var option in options)
         {
             var repository = TestContentFactory.CreateRepository(equipmentRandomAffixTables:
-                [Table("weapon", "true", option)]);
+                [table with { Options = [option] }]);
             var equipment = TestContentFactory.CreateEquipment("weapon", level: level);
             foreach (var upper in new[] { false, true })
             {

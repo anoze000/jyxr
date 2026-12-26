@@ -21,26 +21,15 @@ public static class GameRuntimeBootstrap
 	private const string AudioManagerScenePath = "res://autoload/audio_manager.tscn";
 
 	private static DiagnosticLogger? _logger;
-	private static ModLoadout? _activeModLoadout;
-
-	public static ModLoadout ActiveModLoadout =>
-		_activeModLoadout ?? throw new InvalidOperationException("No active mod loadout has been bootstrapped.");
+	internal static string ClientVersion => ProjectSettings.GetSetting("application/config/version").AsString();
 
 	public static void Initialize(ModLoadout modLoadout, SceneTree sceneTree)
 	{
 		ArgumentNullException.ThrowIfNull(modLoadout);
 		ArgumentNullException.ThrowIfNull(sceneTree);
+		modLoadout.ValidateClientVersion(ClientVersion);
 
-		if (Game.IsInitialized)
-		{
-			World.Instance.PlayTime.StopGameplay();
-		}
-
-		_activeModLoadout = modLoadout;
 		var logger = EnsureLogger();
-		LoadResourcePacks(modLoadout, logger);
-		AssetResolver.InitializeMedia(modLoadout.ModsInLoadOrder.Select(static mod => mod.ModDirectoryPath));
-		EnsureRuntimeNodes(sceneTree);
 
 		var contentInputs = modLoadout.ModsInLoadOrder
 			.Select((mod, index) => new ModContentInput(mod.ModId, mod.ModDirectoryPath, index == 0))
@@ -60,6 +49,11 @@ public static class GameRuntimeBootstrap
 		var profile = profileStore.LoadOrEmpty().Restore();
 		var session = BuildSession(repository, logger, config, profile);
 
+		// Validate content and profile before changing the process-wide Godot resource context.
+		if (Game.IsInitialized) World.Instance.PlayTime.StopGameplay();
+		LoadResourcePacks(modLoadout, logger);
+		AssetResolver.InitializeMedia(modLoadout.ModsInLoadOrder.Select(static mod => mod.ModDirectoryPath));
+		EnsureRuntimeNodes(sceneTree);
 		Game.Initialize(session, modLoadout, userSettings, logger);
 		userSettings.ApplyCurrent();
 		World.Instance.Persistence.Bind(session, profileStore, userSettings);
@@ -119,10 +113,18 @@ public static class GameRuntimeBootstrap
 		}
 
 		root = new Node { Name = RuntimeRootName };
-		sceneTree.Root.AddChild(root);
-		root.AddChild(InstantiateRequired(WorldScenePath, "World"));
-		root.AddChild(InstantiateRequired(UIRootScenePath, "UIRoot"));
-		root.AddChild(InstantiateRequired(AudioManagerScenePath, "AudioManager"));
+		try
+		{
+			root.AddChild(InstantiateRequired(WorldScenePath, "World"));
+			root.AddChild(InstantiateRequired(UIRootScenePath, "UIRoot"));
+			root.AddChild(InstantiateRequired(AudioManagerScenePath, "AudioManager"));
+			sceneTree.Root.AddChild(root);
+		}
+		catch
+		{
+			root.Free();
+			throw;
+		}
 	}
 
 	private static Node InstantiateRequired(string scenePath, string description)

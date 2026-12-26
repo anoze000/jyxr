@@ -9,32 +9,31 @@ internal sealed class BattleEffectExecutor(BattleEngine engine)
         Execute(context.State, context.Unit, context.Source ?? context.Unit,
             context.Target is null ? [] : [context.Target], effect, context.Timing, context);
 
-    public void ExecuteAbility(
+    public IReadOnlyList<BattleUnit> ExecuteAbility(
         BattleState state,
         BattleUnit source,
         IReadOnlyList<BattleUnit> primaryTargets,
         BattleEffectDefinition effect,
         SkillInstance skill)
     {
+        if (!BattleEffectTimingPolicy.SupportsAbility(effect))
+            throw new InvalidOperationException($"Skill '{skill.Id}' cannot run '{effect.GetType().Name}' as an ability.");
+        var targets = BattleUnitSelectorResolver.ResolveSkillEffect(state, source, primaryTargets, effect);
         if (effect is CustomAbilityBattleEffectDefinition custom)
         {
-            var targets = BattleUnitSelectorResolver.Resolve(
-                state,
-                source,
-                source,
-                primaryTargets,
-                custom.Target);
             custom.ExecuteAbility(new BattleAbilityEffectContext(
                 engine,
                 state,
                 source,
                 targets,
                 skill,
-                engine.RandomService));
-            return;
+                engine.RandomService,
+                custom.Invocation.AppliesSkillBuffsOnHit));
+            return targets;
         }
 
-        Execute(state, source, source, primaryTargets, effect, null, null);
+        Execute(state, source, source, targets, effect, null, null);
+        return targets;
     }
 
     private void Execute(
@@ -46,13 +45,16 @@ internal sealed class BattleEffectExecutor(BattleEngine engine)
         HookTiming? timing,
         BattleHookContext? hookContext)
     {
-        var targets = effect is ITargetedBattleEffectDefinition targeted
+        var targets = hookContext is null
+            ? primaryTargets
+            : effect is ITargetedBattleEffectDefinition targeted
             ? BattleUnitSelectorResolver.Resolve(state, contextUnit, source, primaryTargets, targeted.Target)
             : [];
 
         switch (effect)
         {
             case ModifyDamageBattleHookEffectDefinition modify:
+                if (!RequireHook().DamageSpec.Allows(BattleDamageResponse.Reduce)) break;
                 RequireHook().DamageAmount = ApplyModifier(RequireHook().DamageAmount, RequireHook(), modify.Op,
                     modify.Delta, modify.DeltaPerBuffLevel, modify.Rounding);
                 break;

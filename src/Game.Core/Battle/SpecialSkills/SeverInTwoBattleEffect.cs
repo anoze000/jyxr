@@ -13,7 +13,7 @@ public sealed class SeverInTwoBattleEffectHandler
         {
             if (context.Random.NextDouble() < 0.5d)
             {
-                context.ApplyDirectDamage(target, target.Hp / 2, context.Skill.Id);
+                context.ApplyDamage(target, target.Hp / 2, BattleDamageSpec.Fixed);
             }
         }
     }

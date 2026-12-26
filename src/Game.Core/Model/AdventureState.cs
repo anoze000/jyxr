@@ -76,7 +76,7 @@ public sealed class AdventureState
             ? null
             : sectId;
 
-    public void ChangeMorality(int delta) => Morality += delta;
+    public void ChangeMorality(int delta) => Morality = checked(Morality + delta);
 
     public int GetFavorability(string targetId = DefaultFavorabilityTargetId)
     {

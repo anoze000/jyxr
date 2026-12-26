@@ -44,8 +44,9 @@ public partial class SystemPanel : Control, IPanelBackHandler
 
 	private async void OnExitGamePressed()
 	{
+		var owner = Game.CaptureOwner();
 		if (!await UIRoot.Instance.ShowConfirmAsync(
-			"确认退出游戏吗？未保存的进度将会丢失。"))
+			"确认退出游戏吗？未保存的进度将会丢失。") || !owner.IsAlive(this))
 		{
 			return;
 		}

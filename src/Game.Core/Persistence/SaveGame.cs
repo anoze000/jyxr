@@ -99,8 +99,27 @@ public sealed record SaveGame(
     public ChestState RestoreChestState(IContentRepository contentRepository) =>
         ChestState.Restore(Chest, contentRepository);
 
-    public EquipmentInstanceFactory RestoreEquipmentInstanceFactory() =>
-        Game.Core.Model.EquipmentInstanceFactory.Restore(EquipmentInstanceFactory.NextNumber);
+    public EquipmentInstanceFactory RestoreEquipmentInstanceFactory()
+    {
+        // Older rounds retained the chest but reset the counter. Do not change any saved IDs.
+        var next = EquipmentInstanceFactory.NextNumber;
+        ArgumentOutOfRangeException.ThrowIfLessThan(next, 1);
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var equipped = Characters.SelectMany(character => character.EquippedItems.Values);
+        var stored = Inventory.Entries.Concat(Chest?.Inventory.Entries ?? [])
+            .OfType<EquipmentInstanceInventoryEntryRecord>().Select(entry => entry.Equipment);
+        foreach (var equipment in equipped.Concat(stored))
+        {
+            if (!ids.Add(equipment.Id))
+                throw new InvalidDataException($"存档含重复装备编号：{equipment.Id}。");
+            var prefix = equipment.EquipmentDefinitionId + "_";
+            if (equipment.Id.StartsWith(prefix, StringComparison.Ordinal) &&
+                long.TryParse(equipment.Id.AsSpan(prefix.Length), System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out var number))
+                next = Math.Max(next, checked(number + 1));
+        }
+        return Game.Core.Model.EquipmentInstanceFactory.Restore(next);
+    }
 
     public CurrencyState RestoreCurrency() =>
         CurrencyState.Restore(Currency);

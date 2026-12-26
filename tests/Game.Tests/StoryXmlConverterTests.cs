@@ -8,13 +8,13 @@ namespace Game.Tests;
 public sealed class StoryXmlConverterTests
 {
     [Theory]
-    [InlineData("ITEM", "小还丹#2", "change_item('小还丹', 2)")]
+    [InlineData("ITEM", "青露丸#2", "change_item('青露丸', 2)")]
     [InlineData("COST_MONEY", "100", "change_silver(-100)")]
     [InlineData("COST_MONEY", "-0", "change_silver(0)")]
     [InlineData("COST_MONEY", "-1.5", "change_silver(1.5)")]
-    [InlineData("NICK", "初出茅庐", "unlock_achievement('初出茅庐')")]
-    [InlineData("HEAD", "头像.少林弟子", "set_portrait('主角', '头像.少林弟子')")]
-    [InlineData("HEAD", "郭襄#头像.郭襄", "set_portrait('郭襄', '头像.郭襄')")]
+    [InlineData("NICK", "第一班渡船", "unlock_achievement('第一班渡船')")]
+    [InlineData("HEAD", "头像.渡口学徒", "set_portrait('主角', '头像.渡口学徒')")]
+    [InlineData("HEAD", "南笙#头像.南笙", "set_portrait('南笙', '头像.南笙')")]
     [InlineData("SET_FLAG", "NO_GLOBAL_EVENT", "world_triggers(false)")]
     [InlineData("CLEAR_FLAG", "NO_GLOBAL_EVENT", "world_triggers(true)")]
     [InlineData("SET_FLAG", "是否拜师", "是否拜师 = true")]
@@ -22,24 +22,24 @@ public sealed class StoryXmlConverterTests
     [InlineData("SET_VAR", "quest_note#ready", "quest_note = 'ready'")]
     [InlineData("CHANGE_VAR", "quest_stage#2", "quest_stage += 2")]
     [InlineData("REMOVE_VAR", "quest_note", "del quest_note")]
-    [InlineData("LEARN.SKILL", "主角#伏虎掌#5", "learn_external('主角', '伏虎掌', 5)")]
+    [InlineData("LEARN.SKILL", "主角#拂浪掌#5", "learn_external('主角', '拂浪掌', 5)")]
     [InlineData("LEARN.INTERNALSKILL", "主角#基本内功#5", "learn_internal('主角', '基本内功', 5)")]
-    [InlineData("LEARN.SPECIALSKILL", "主角#凌波微步", "learn_special('主角', '凌波微步')")]
-    [InlineData("LEARN", "talent#主角#妙手空空", "learn_talent('主角', '妙手空空')")]
-    [InlineData("REMOVE.SKILL", "主角#伏虎掌", "remove_external('主角', '伏虎掌')")]
+    [InlineData("LEARN.SPECIALSKILL", "主角#掠汀步", "learn_special('主角', '掠汀步')")]
+    [InlineData("LEARN", "talent#主角#拾贝巧手", "learn_talent('主角', '拾贝巧手')")]
+    [InlineData("REMOVE.SKILL", "主角#拂浪掌", "remove_external('主角', '拂浪掌')")]
     [InlineData("UPGRADE", "拳掌#主角#3", "change_stat('主角', '拳掌', 3)")]
-    [InlineData("UPGRADE.SKILL", "郭襄#峨眉剑法#2", "upgrade_external('郭襄', '峨眉剑法', 2)")]
+    [InlineData("UPGRADE.SKILL", "南笙#苇岸剑法#2", "upgrade_external('南笙', '苇岸剑法', 2)")]
     [InlineData("UPGRADE.INTERNALSKILL", "主角#基本内功", "upgrade_internal('主角', '基本内功', 1)")]
-    [InlineData("UPGRADE.SKILLL", "达尔巴#火焰刀法#5", "upgrade_external('达尔巴', '火焰刀法', 5)")]
-    [InlineData("UPGRADE……SKILL", "小龙女#玉女素心剑#5", "upgrade_external('小龙女', '玉女素心剑', 5)")]
-    [InlineData("RANDOM_ITEM", "[小还丹, 大还丹]#2", "add_random_item(['小还丹', '大还丹'], 2)")]
-    [InlineData("RANDOM_JOIN", "[郭襄, 程英]", "join_random(['郭襄', '程英'])")]
+    [InlineData("UPGRADE.SKILLL", "游千帆#潮声刀法#5", "upgrade_external('游千帆', '潮声刀法', 5)")]
+    [InlineData("UPGRADE……SKILL", "林晚潮#归汀双剑#5", "upgrade_external('林晚潮', '归汀双剑', 5)")]
+    [InlineData("RANDOM_ITEM", "[青露丸, 绛露丸]#2", "add_random_item(['青露丸', '绛露丸'], 2)")]
+    [InlineData("RANDOM_JOIN", "[南笙, 沈照]", "join_random(['南笙', '沈照'])")]
     [InlineData("MINUS_MAXPOINTS", "主角#5", "scale_stats('主角', 0.5)")]
     [InlineData("TOAST", "off", "toast(false)")]
     [InlineData("WORLD_TRIGGER", "on", "world_triggers(true)")]
     [InlineData("SELECT_HEAD", "", "select_portrait('主角')")]
     [InlineData("CHANGE_FEMALE_NAME", "铃兰", "input_name('女主', '铃兰')")]
-    [InlineData("MAXLEVEL", "火焰刀法#2", "maxlevel('火焰刀法', 2)")]
+    [InlineData("MAXLEVEL", "潮声刀法#2", "maxlevel('潮声刀法', 2)")]
     [InlineData("gameFin", "gameFin", "game_complete()")]
     [InlineData("NEWBIE", "ignored", "")]
     [InlineData("TOUCH", "ignored", "")]
@@ -55,9 +55,9 @@ public sealed class StoryXmlConverterTests
     [InlineData("should_finish", "前段", "story_completed('前段')")]
     [InlineData("should_not_finish", "前段", "not story_completed('前段')")]
     [InlineData("follow_story", "前段", "last_story_is('前段')")]
-    [InlineData("have_item", "小还丹", "item_count('小还丹') >= 1")]
-    [InlineData("has_item", "小还丹#2", "item_count('小还丹') >= 2")]
-    [InlineData("not_have_item", "小还丹", "item_count('小还丹') == 0")]
+    [InlineData("have_item", "青露丸", "item_count('青露丸') >= 1")]
+    [InlineData("has_item", "青露丸#2", "item_count('青露丸') >= 2")]
+    [InlineData("not_have_item", "青露丸", "item_count('青露丸') == 0")]
     [InlineData("have_money", "100", "silver >= 100")]
     [InlineData("have_yuanbao", "5", "yuanbao >= 5")]
     [InlineData("in_round", "2", "round == 2")]
@@ -66,19 +66,19 @@ public sealed class StoryXmlConverterTests
     [InlineData("probability", "25", "chance(0.25)")]
     [InlineData("probability", "0", "chance(0)")]
     [InlineData("probability", "100", "chance(1)")]
-    [InlineData("key_in_team", "郭襄", "in_team('郭襄')")]
-    [InlineData("key_not_in_team", "郭襄", "not in_team('郭襄')")]
+    [InlineData("key_in_team", "南笙", "in_team('南笙')")]
+    [InlineData("key_not_in_team", "南笙", "not in_team('南笙')")]
     [InlineData("not_has_time_key", "任务", "not has_time_key('任务')")]
     [InlineData("level_greater_than", "主角#20", "character_level('主角') >= 20")]
-    [InlineData("level_greater_than", "郭襄#20", "in_team('郭襄') and character_level('郭襄') >= 20")]
-    [InlineData("skill_less_than", "郭襄#峨眉剑法#5", "in_team('郭襄') and skill_level('郭襄', '峨眉剑法') < 5")]
+    [InlineData("level_greater_than", "南笙#20", "in_team('南笙') and character_level('南笙') >= 20")]
+    [InlineData("skill_less_than", "南笙#苇岸剑法#5", "in_team('南笙') and skill_level('南笙', '苇岸剑法') < 5")]
     [InlineData("daode_more_than", "50", "morality >= 50")]
     [InlineData("daode_less_than", "50", "morality < 50")]
     [InlineData("haogan_more_than", "100", "favorability('女主') >= 100")]
-    [InlineData("haogan_less_than", "郭襄#50", "favorability('郭襄') < 50")]
+    [InlineData("haogan_less_than", "南笙#50", "favorability('南笙') < 50")]
     [InlineData("rank", "10", "rank != -1 and rank <= 10")]
     [InlineData("quanzhang_more_than", "主角#20", "character_stat('主角', 'quanzhang') >= 20")]
-    [InlineData("jianfa_less_than", "郭襄#50", "in_team('郭襄') and character_stat('郭襄', 'jianfa') < 50")]
+    [InlineData("jianfa_less_than", "南笙#50", "in_team('南笙') and character_stat('南笙', 'jianfa') < 50")]
     [InlineData("custom_query", "任务#状态", "custom_query('任务', '状态')")]
     public void Convert_MapsConditions(string type, string value, string expected)
     {
@@ -135,14 +135,14 @@ public sealed class StoryXmlConverterTests
             <root><story name="测试">
               <result type="story" ret="0" value="旧默认"/>
               <result type="story" ret="0" value="条件分支">
-                <condition type="in_team" value="郭襄"/>
+                <condition type="in_team" value="南笙"/>
                 <condition type="probability" value="25"/>
               </result>
               <result type="story" ret="0" value="默认"/>
             </story></root>
             """);
 
-        Assert.Equal("# 测试\n// jump 旧默认\nif in_team('郭襄') and chance(0.25)\n  jump 条件分支\njump 默认\n", source);
+        Assert.Equal("# 测试\n// jump 旧默认\nif in_team('南笙') and chance(0.25)\n  jump 条件分支\njump 默认\n", source);
     }
 
     [Fact]
@@ -179,7 +179,7 @@ public sealed class StoryXmlConverterTests
     [InlineData("<root><story/></root>")]
     [InlineData("<root><story name='测试'><action type='ITEM' value='药#NaN'/></story></root>")]
     [InlineData("<root><story name='测试'><action type='SET_FLAG' value='Bad Name'/></story></root>")]
-    [InlineData("<root><story name='测试'><action type='MINUS_MAXPOINTS' value='郭襄#5'/></story></root>")]
+    [InlineData("<root><story name='测试'><action type='MINUS_MAXPOINTS' value='南笙#5'/></story></root>")]
     [InlineData("<root><story name='测试'><result type='story' value='结束'><condition type='probability' value='101'/></result></story></root>")]
     public void Convert_ReportsInvalidXmlAndUnsupportedValuesWithSourceLocation(string xml)
     {
@@ -194,7 +194,7 @@ public sealed class StoryXmlConverterTests
         Assert.Throws<StoryCompilationException>(() => LegacyStoryXmlConverter.Convert("""
             <root><story name="测试">
               <result type="story" value="结束"/>
-              <result type="story" value="条件分支"><condition type="in_team" value="郭襄"/></result>
+              <result type="story" value="条件分支"><condition type="in_team" value="南笙"/></result>
             </story></root>
             """));
     }

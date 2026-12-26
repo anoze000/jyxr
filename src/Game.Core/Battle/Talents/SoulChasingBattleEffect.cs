@@ -1,3 +1,5 @@
+using Game.Core.Abstractions;
+using Game.Core.Definitions;
 using Game.Core.Affix;
 using Game.Core.Model;
 
@@ -6,7 +8,15 @@ namespace Game.Core.Battle.Talents;
 public sealed record SoulChasingBattleEffectParameters(
     [property: NotWhiteSpace] string BuffId,
     [property: Probability] double SpeechChance,
-    IReadOnlyList<string> SpeechLines);
+    IReadOnlyList<string> SpeechLines) : IBattleEffectParameterReferences
+{
+    internal BuffDefinition Buff { get; private set; } = null!;
+
+    void IBattleEffectParameterReferences.Resolve(IContentRepository content)
+    {
+        Buff = content.GetBuff(BuffId);
+    }
+}
 
 internal sealed class SoulChasingBattleEffectHandler
     : CustomBattleEffectHandler<SoulChasingBattleEffectParameters, IHitConfirmedEffectContext>
@@ -44,11 +54,11 @@ internal sealed class SoulChasingBattleEffectHandler
             context.RequestSpeech(context.Unit, speech);
         }
 
-        var existing = context.Target.TryGetBuff(parameters.BuffId);
+        var existing = context.Target.TryGetBuff(parameters.Buff.Id);
         context.ApplyBuff(
             context.Target,
-            parameters.BuffId,
-            level: Math.Min(10, checked((existing?.Level ?? 0) + 1)),
+            parameters.Buff,
+            level: Math.Min(9, existing?.Level ?? 0) + 1,
             duration: 4);
     }
 }

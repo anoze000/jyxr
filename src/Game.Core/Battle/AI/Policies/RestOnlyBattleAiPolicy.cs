@@ -2,7 +2,7 @@ namespace Game.Core.Battle;
 
 internal sealed class RestOnlyBattleAiPolicy : IBattleAiPolicy
 {
-    public IReadOnlyList<BattleTurnCandidate> GenerateCandidates(
+    public IEnumerable<BattleTurnCandidate> GenerateCandidates(
         BattleState state,
         BattleUnit unit,
         BattleTurnCandidateGenerator generator)

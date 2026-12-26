@@ -1,3 +1,5 @@
+using Game.Core.Model;
+
 namespace Game.Core.Battle;
 
 internal static class BattleUnitSelectorResolver
@@ -7,7 +9,8 @@ internal static class BattleUnitSelectorResolver
         BattleUnit contextUnit,
         BattleUnit source,
         IReadOnlyList<BattleUnit> primaryTargets,
-        BattleUnitSelectorDefinition selector) =>
+        BattleUnitSelectorDefinition selector,
+        GridPosition? projectedPosition = null) =>
         selector switch
         {
             SelfBattleUnitSelectorDefinition => [contextUnit],
@@ -24,16 +27,26 @@ internal static class BattleUnitSelectorResolver
             NearbyAlliesBattleUnitSelectorDefinition nearbyAllies => state.GetLivingUnits()
                 .Where(unit => unit.Team == contextUnit.Team)
                 .Where(unit => nearbyAllies.IncludeSelf || !string.Equals(unit.Id, contextUnit.Id, StringComparison.Ordinal))
-                .Where(unit => unit.Position.ManhattanDistanceTo(contextUnit.Position) <= nearbyAllies.Radius)
+                .Where(unit => unit == contextUnit || unit.Position.ManhattanDistanceTo(projectedPosition ?? contextUnit.Position) <= nearbyAllies.Radius)
                 .ToList(),
             NearbyEnemiesBattleUnitSelectorDefinition nearbyEnemies => state.GetLivingUnits()
                 .Where(unit => unit.Team != contextUnit.Team)
-                .Where(unit => unit.Position.ManhattanDistanceTo(contextUnit.Position) <= nearbyEnemies.Radius)
+                .Where(unit => unit.Position.ManhattanDistanceTo(projectedPosition ?? contextUnit.Position) <= nearbyEnemies.Radius)
                 .ToList(),
             ExplicitUnitsBattleUnitSelectorDefinition => throw new InvalidOperationException(
                 "Explicit unit selectors require runtime member ids."),
             _ => throw new NotSupportedException($"Unsupported battle target selector '{selector.GetType().Name}'."),
         };
+
+    public static IReadOnlyList<BattleUnit> ResolveSkillEffect(
+        BattleState state,
+        BattleUnit source,
+        IReadOnlyList<BattleUnit> primaryTargets,
+        BattleEffectDefinition effect,
+        GridPosition? projectedPosition = null) =>
+        effect is ITargetedBattleEffectDefinition targeted
+            ? Resolve(state, source, source, primaryTargets, targeted.Target, projectedPosition)
+            : [];
 
     public static IReadOnlyList<BattleUnit> ResolveScope(
         BattleState state,

@@ -16,9 +16,9 @@ public sealed class CorpsePoisonBattleEffectHandler
                 continue;
             }
 
-            var baseDamage = (poison.Level + 1) * poison.RemainingTurns * 50;
-            var damage = (int)(baseDamage * (1d + context.Random.NextDouble()));
-            context.ApplyDirectDamage(target, damage, context.Skill.Id);
+            var baseDamage = (poison.Level + 1d) * poison.RemainingTurns * 50;
+            var damage = (int)Math.Min(int.MaxValue, baseDamage * (1d + context.Random.NextDouble()));
+            context.ApplyDamage(target, damage, BattleDamageSpec.Fixed);
         }
     }
 
@@ -31,6 +31,6 @@ public sealed class CorpsePoisonBattleEffectHandler
             return 0;
         }
 
-        return (int)((poison.Level + 1) * poison.RemainingTurns * 50 * 1.5d);
+        return (int)Math.Min(int.MaxValue, (poison.Level + 1d) * poison.RemainingTurns * 50 * 1.5d);
     }
 }

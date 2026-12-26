@@ -347,8 +347,6 @@ public sealed class CharacterTests
     {
         var definition = TestContentFactory.CreateInternalSkill(
             "basic_internal",
-            description: "天下内功的根基",
-            icon: "icon_neigong_001",
             yin: 25,
             yang: 25,
             attackScale: 0.15,

@@ -65,18 +65,17 @@ public sealed class StoryTimeKeyExpirationService
     private static bool IsAfter(ClockState current, ClockRecord deadline) =>
         GetTotalTimeSlots(current) > GetTotalTimeSlots(deadline);
 
-    private static int GetTotalTimeSlots(ClockState clock) =>
-        checked(clock.TotalDays * ClockState.TimeSlotsPerDay + (int)clock.TimeSlot);
+    private static long GetTotalTimeSlots(ClockState clock) =>
+        (long)clock.TotalDays * ClockState.TimeSlotsPerDay + (int)clock.TimeSlot;
 
-    private static int GetTotalTimeSlots(ClockRecord clock)
+    private static long GetTotalTimeSlots(ClockRecord clock)
     {
         ArgumentNullException.ThrowIfNull(clock);
-        var totalDays = checked(
-            (clock.Year - 1) * ClockState.DaysPerYear +
+        var totalDays =
+            ((long)clock.Year - 1) * ClockState.DaysPerYear +
             (clock.Month - 1) * ClockState.DaysPerMonth +
-            clock.Day -
-            1);
-        return checked(totalDays * ClockState.TimeSlotsPerDay + (int)clock.TimeSlot);
+            clock.Day - 1;
+        return totalDays * ClockState.TimeSlotsPerDay + (int)clock.TimeSlot;
     }
 }
 

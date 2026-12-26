@@ -2,7 +2,7 @@ namespace Game.Core.Battle;
 
 internal sealed class AttackOnlyBattleAiPolicy : IBattleAiPolicy
 {
-    public IReadOnlyList<BattleTurnCandidate> GenerateCandidates(
+    public IEnumerable<BattleTurnCandidate> GenerateCandidates(
         BattleState state,
         BattleUnit unit,
         BattleTurnCandidateGenerator generator)
@@ -16,17 +16,21 @@ internal sealed class AttackOnlyBattleAiPolicy : IBattleAiPolicy
                 AllowSkillCandidates: true,
                 AllowRestCandidates: false,
                 AllowMovement: true));
-        if (attackCandidates.Count > 0)
+        var canAttack = false;
+        foreach (var attack in attackCandidates)
         {
-            return attackCandidates;
+            canAttack = true;
+            yield return attack;
         }
 
-        return generator.Generate(
+        if (canAttack) yield break;
+        foreach (var rest in generator.Generate(
             state,
             unit.Id,
             new BattleTurnCandidateGenerationOptions(
                 AllowSkillCandidates: false,
                 AllowRestCandidates: true,
-                AllowMovement: true));
+                AllowMovement: true)))
+            yield return rest;
     }
 }

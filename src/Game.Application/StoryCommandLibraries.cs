@@ -367,6 +367,25 @@ internal sealed class SpecialFlowStoryCommands
         _host = host;
     }
 
+    [StoryCommand("battle")]
+    public async ValueTask<StoryCommandResult> Battle(
+        string battleId, string winStoryId = "", string loseStoryId = "", CancellationToken cancellationToken = default)
+    {
+        var state = _session.State;
+        var encounter = new BattleEncounterDefinition(battleId, winStoryId, loseStoryId);
+        var context = new BattleContext(battleId, [BattleOutcome.Win, BattleOutcome.Lose]);
+        var outcome = await _host.ResolveBattleAsync(context, cancellationToken);
+        if (!ReferenceEquals(state, _session.State)) return StoryCommandResult.End(StoryOutcome.StateReplaced);
+        cancellationToken.ThrowIfCancellationRequested();
+        var result = encounter.Project(outcome);
+        if (result.EndGame) return await GameOver(cancellationToken);
+        if (result.StoryId.Length == 0) return StoryCommandResult.None;
+
+        // Use the same host presentation and execution scope as an explicit story action.
+        return await _session.StoryService.CommandDispatcher.ExecuteCommandAsync(
+            "story", [ExpressionValue.FromString(result.StoryId)], cancellationToken);
+    }
+
     [StoryCommand("game_over", "gameover")]
     public ValueTask<StoryCommandResult> GameOver(CancellationToken cancellationToken) =>
         _session.SessionFlowService.EndAsync(StoryOutcome.Defeated, _host, cancellationToken);

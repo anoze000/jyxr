@@ -1,7 +1,6 @@
 # 战斗伤害 Timing 设计
 
-> 本文说明伤害阶段的职责划分；具体入口存在差异，不能将下述推荐管线视为所有伤害的统一实现。
-> 普通技能、直接伤害和毒伤的当前行为见下节；阶段操作受能力型 Context 限制。
+> 以「当前实现与设计边界」为准。后文说明各 timing 的职责和可组合方式。
 > Effect、Context 和消息流总览见 `battle-runtime-architecture.md` 与
 > `battle-effect-phase-hook-design.md`。
 
@@ -17,9 +16,25 @@
 
 ## 当前实现与设计边界
 
-普通技能执行命中与伤害步骤。`ApplyDirectDamage` 直接调用公共伤害 resolver，跳过命中、普通攻防计算与 `BeforeDamageApplied`，保留实际扣血后的响应。毒伤额外关闭承伤后响应，并限制为至少保留 1 HP。
+所有气血伤害进入 `BattleEngine.ApplyDamage` → `BattleDamageResolver.Apply`。
+不可变 [BattleDamageSpec](../src/Game.Core/Battle/Damage/BattleDamageSpec.cs) 将来源、命中方式、减伤方式和
+允许的响应分开。只有 `Standard` 计算普通攻防；其余由效果传入数值。承伤前的封顶、反弹、转移、分摊、吸收均有独立开关。
 
-公共承伤后路径已实现 `OnDamageTaken`、受击回怒、`BeforeDefeated`、`OnDefeated` 和攻击方的 `OnDamageDealt`；关闭该路径的伤害不会执行这些阶段。下文的真实伤害推荐流程用于表达设计方向，不表示每项已按该分类接入。统一伤害来源与阶段策略的待办见 [TODO](../TODO.md) 和 [战斗后续议题](battle-runtime-refactoring-backlog.md)。
+| 默认策略 | 命中 | 数值 | 承伤前 | 受击后 | 攻击侧与吸血 |
+|---|---|---|---|---|---|
+| 普通技能 | 判定 | 普通公式 | 有 | 有 | 有 |
+| 左右互搏等追加 | 必中 | 独立 | 有 | 有 | 每段一次 |
+| 火枪、襄儿的心愿 | 判定 | 独立 | 有 | 有 | 有 |
+| 同归剑法、天地同寿的对敌部分 | 必中 | 独立 | 无 | 有 | 有攻击侧响应，禁止吸血 |
+| 其他固定公式绝技的对敌部分 | 必中 | 独立 | 无 | 有 | 有 |
+| 同归剑法、天地同寿自损 | 必中 | 施法代价 | 无 | 有 | 无 |
+| 斗转星移、五行阵、八卦阵的二次承伤 | 必中 | 已分配数值 | 无 | 有 | 不独立结算；八卦阵可选择合并 |
+| 中毒 | 必中 | 周期公式，至少留 1 HP | 无 | 无 | 无 |
+
+受击后包括 `OnDamageTaken` 及敌方造成实损时的回怒判定。任一来源造成致命实损都会独立执行
+`BeforeDefeated`，无人拦截才发出战败事实、`OnDefeated` 和范围效果清理。来源侧最后执行
+`OnDamageDealt` 并按实际扣血量一次取整吸血。普通技能另有 `OnHitConfirmed` 和技能 Buff 步骤，
+独立公式不自动复制这些步骤。火枪由能力显式声明，命中且允许附加效果时再结算技能 Buff。见[审计记录](audit-battle-effects.md)。
 
 ## 核心原则
 
@@ -231,9 +246,9 @@
 - 招式
 - 大部分依赖攻击/防御/暴击公式的伤害
 
-### 真实伤害
+### 独立公式
 
-真实伤害的推荐管线：
+如果独立公式要求闪避但禁止承伤前改写，使用 `Fixed` 并将 `Hit` 设为 `Roll`：
 
 1. `BeforeHitResolved`
 2. 跳过 `BeforeDamageCalculation`
@@ -241,18 +256,7 @@
 4. 直接扣血
 5. `OnDamageTaken`
 
-适用对象：
-
-- 火枪
-- 襄儿的心愿
-- 同归剑法
-- 其他明确声明为真实伤害的技能效果
-
-设计含义：
-
-- 真实伤害绕过防御体系
-- 真实伤害仍然算“真正受伤”
-- 因此真实伤害会触发扣血后的受伤逻辑
+若还允许承伤前反制，使用 `Independent`，见上表。
 
 ## 效果归类规则
 
@@ -303,7 +307,7 @@
 
 本文不解决以下问题：
 
-- 毒伤、灼烧、自残是否复用同一套 timing
+- 新增其他周期伤害的内容决策
 - 治疗是否需要独立 `BeforeHealApplied / OnHealed`
 - 死亡阶段如何覆盖不同伤害来源（当前已有 `BeforeDefeated` 和 `OnDefeated`）
 - 多段伤害与一次技能多目标命中的事件聚合
@@ -314,5 +318,5 @@
 
 - 运行时必须保持 `BeforeDamageCalculation -> BeforeDamageApplied -> TakeDamage -> OnDamageTaken` 的顺序
 - 真武七截阵的挡刀属于 `BeforeDamageApplied`；乾坤大挪移和宝甲继续使用 `BeforeDamageCalculation + final_damage`
-- 当前真实伤害 effect 后续应明确走“命中判定 -> 直接扣血 -> 扣血后触发”的窄管线
+- 新效果应显式选择命中策略与反应范围
 - `BeforeDamageApplied` 只保留真正依赖“本次伤害值”的防御与反制效果，不要再次混入闪避或普通攻防修正

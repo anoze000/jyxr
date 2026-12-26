@@ -13,8 +13,7 @@ internal sealed class BattleSettlementController(
     BattlePresenter presenter,
     Action<string> appendLog)
 {
-    private readonly GameSession _session = GameRoot.Session;
-    private readonly GameState _originatingState = GameRoot.State;
+    private readonly GameRoot.StateOwner _origin = GameRoot.CaptureOwner();
     private readonly TaskCompletionSource<bool> _completion =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _isEnding;
@@ -29,8 +28,7 @@ internal sealed class BattleSettlementController(
 
     public async Task CompleteAsync(bool isWin, BattleState? state, SpecialBattleRequest? request)
     {
-        if (_completion.Task.IsCompleted || !ReferenceEquals(_session, GameRoot.Session) ||
-            !ReferenceEquals(_originatingState, _session.State))
+        if (_completion.Task.IsCompleted || !_origin.IsAlive(owner))
         {
             Cancel();
             return;
@@ -44,16 +42,21 @@ internal sealed class BattleSettlementController(
             OrdinaryBattleVictorySettlement? settlement = null;
             if (state is not null && request is not null)
             {
-                GameRoot.BattleService.ApplyPlayerBattleCarryover(state);
-                GameRoot.BattleService.RecordDefeatedEnemies(state);
+                var service = _origin.Session.BattleService;
+                service.ApplyPlayerBattleCarryover(state);
+                if (!_origin.IsAlive(owner)) { Cancel(); return; }
+                service.RecordDefeatedEnemies(state);
+                if (!_origin.IsAlive(owner)) { Cancel(); return; }
                 if (isWin)
                 {
-                    settlement = GameRoot.BattleService.PreviewVictorySettlement(state, request);
-                    GameRoot.BattleService.ApplyOrdinaryVictorySettlement(state, settlement);
+                    settlement = service.PreviewVictorySettlement(state, request);
+                    service.ApplyOrdinaryVictorySettlement(state, settlement);
                 }
             }
 
+            if (!_origin.IsAlive(owner)) { Cancel(); return; }
             await ShowPanelAsync(isWin, settlement);
+            if (!_origin.IsAlive(owner)) { Cancel(); return; }
             _completion.TrySetResult(isWin);
         }
         catch (Exception exception)

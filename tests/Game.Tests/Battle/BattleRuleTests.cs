@@ -274,6 +274,100 @@ public sealed class BattleRuleTests
     }
 
     [Fact]
+    public void TargetingSelector_PreservesFormSourceAndModifierOrder()
+    {
+        var form = new FormSkillDefinition("strike.form", "form", "", null, 1, 0,
+            SkillCostDefinition.None, new SkillTargetingDefinition(CastSize: 3), 0, "", "", []);
+        var strike = TestContentFactory.CreateExternalSkill("strike", castSize: 2, formSkills: [form]);
+        var talent = new TalentDefinition
+        {
+            Id = "range", Name = "range",
+            Affixes =
+            [
+                new SkillTargetingModifierAffix(null, SkillTargetingField.CastSize, ModifierValue.Override(5),
+                    new SkillSelectorDefinition("strike", WeaponType.Quanzhang, SkillKind.Form, SkillSourceKind.External)),
+                new SkillTargetingModifierAffix(null, SkillTargetingField.CastSize, ModifierValue.Add(1)),
+                new SkillTargetingModifierAffix(null, SkillTargetingField.CastSize, ModifierValue.Override(99),
+                    new SkillSelectorDefinition(SourceKind: SkillSourceKind.Internal)),
+            ],
+        };
+        var unit = CreateUnit("source", 1, new GridPosition(0, 0),
+            externalSkills: [new InitialExternalSkillEntryDefinition(strike, 1)], talents: [talent]);
+        var parent = unit.Character.ExternalSkills.Single();
+        var derived = parent.GetFormSkills().Single();
+        Assert.Equal(3, BattleSkillTargeting.ResolveEffectiveCastSize(unit, parent));
+        Assert.Equal(6, BattleSkillTargeting.ResolveEffectiveCastSize(unit, derived));
+        Assert.Equal(6, SkillTargetingResolver.ResolveCastSize(derived));
+    }
+
+    [Fact]
+    public void LegendSkill_StablePriorityAndConfiguredBroadLearningBonus()
+    {
+        var strike = TestContentFactory.CreateExternalSkill("strike");
+        var talent = new TalentDefinition
+        {
+            Id = "bonus", Name = "bonus", Affixes = [new TraitAffix(TraitId.BroadLearning, 1.5d)],
+        };
+        var source = CreateUnit("source", 1, new GridPosition(0, 0),
+            externalSkills: [new InitialExternalSkillEntryDefinition(strike, 1)], talents: [talent]);
+        var skill = source.Character.ExternalSkills.Single();
+        var regular = new LegendSkillDefinition("regular", "regular", skill.Id, 1d, [], []);
+        var high = new LegendSkillDefinition("high", "high", skill.Id, 0.4d, [], [], Priority: 3);
+        var result = new LegendSkillResolver().Resolve(
+            [regular, high, high with { Id = "tied" }], skill, new FixedRandomService(0.95d));
+        Assert.Equal(high.Id, result.Id);
+    }
+
+    [Theory]
+    [InlineData(SkillImpactType.Line)]
+    [InlineData(SkillImpactType.Fan)]
+    [InlineData(SkillImpactType.Cleave)]
+    public void DirectionalSelfCast_UsesCurrentFacing(SkillImpactType shape)
+    {
+        var origin = new GridPosition(2, 2);
+        var positions = BattleEngine.GetImpactPositions(origin, origin, shape, 1, BattleFacing.Left);
+        Assert.Contains(new GridPosition(1, 2), positions);
+        Assert.DoesNotContain(new GridPosition(3, 2), positions);
+    }
+
+    [Fact]
+    public void ItemTargeting_AllowsAnAvailableAllyAndReportsEarliestCooldownWhenBlocked()
+    {
+        var talent = new TalentDefinition
+        {
+            Id = "doctor", Name = "doctor", Affixes = [new TraitAffix(TraitId.CanUseItemOnAlly)],
+        };
+        var source = CreateUnit("source", 1, new GridPosition(0, 0), talents: [talent]);
+        var ally = CreateUnit("ally", 1, new GridPosition(2, 0));
+        var distant = CreateUnit("distant", 1, new GridPosition(3, 0));
+        var enemy = CreateUnit("enemy", 2, new GridPosition(0, 1));
+        var state = new BattleState(new BattleGrid(4, 2), [source, ally, distant, enemy]);
+        source.AddItemCooldown(3);
+        Assert.Null(BattleItemTargeting.CheckAny(state, source));
+        Assert.Null(BattleItemTargeting.Check(state, source, ally));
+        Assert.Equal(BattleCommandFailureReason.ItemOnCooldown, BattleItemTargeting.Check(state, source, source)?.Reason);
+        ally.AddItemCooldown(1);
+        Assert.Equal(new BattleCommandFailure(BattleCommandFailureReason.ItemOnCooldown, 1),
+            BattleItemTargeting.CheckAny(state, source));
+    }
+
+    [Fact]
+    public void ActiveBuffSnapshot_IsSharedUntilAnEffectiveMutation()
+    {
+        var unit = CreateUnit("source", 1, new GridPosition(0, 0));
+        var buff = new BuffDefinition { Id = "buff", Name = "buff", IsDebuff = false };
+        Assert.True(unit.TryApplyBuff(new BattleBuffInstance(buff, 2, 3, unit.Id, 1)));
+        var snapshot = unit.ActiveBuffs;
+        Assert.False(unit.TryApplyBuff(new BattleBuffInstance(buff, 1, 3, unit.Id, 2)));
+        Assert.Same(snapshot, unit.ActiveBuffs);
+        Assert.True(unit.TryApplyBuff(new BattleBuffInstance(buff, 3, 3, unit.Id, 3)));
+        Assert.Equal(2, Assert.Single(snapshot).Level);
+        Assert.Equal(3, Assert.Single(unit.ActiveBuffs).Level);
+        unit.RemoveBuffs(_ => true);
+        Assert.Empty(unit.ActiveBuffs);
+    }
+
+    [Fact]
     public void SkillTargetingModifierAffix_ModifiesOnlyTheConfiguredSourceSkill()
     {
         var modifiedSkillDefinition = TestContentFactory.CreateExternalSkill("modified", castSize: 2);
@@ -657,15 +751,15 @@ public sealed class BattleRuleTests
             Affixes = [new HookAffix { Timing = HookTiming.BeforeDamageApplied, Effects = [shareEffect] }],
         };
         var grant = new GrantScopedBattleEffectDefinition(scoped.Id);
-        var repository = TestContentFactory.CreateRepository(scopedBattleEffects: [scoped]);
-        grant.Resolve(repository);
-        shareEffect.Resolve(repository);
         var talent = new TalentDefinition
         {
             Id = talentId,
             Name = talentId,
             Affixes = [new HookAffix { Timing = HookTiming.OnBattleStart, Effects = [grant] }],
         };
+        var repository = TestContentFactory.CreateRepository(talents: [talent], scopedBattleEffects: [scoped]);
+        grant.Resolve(repository);
+        shareEffect.Resolve(repository);
         var strike = TestContentFactory.CreateExternalSkill("share_strike", powerBase: 20, castSize: 3);
 
         static int ResolveDamage(IReadOnlyList<BattleMessage> messages) => messages

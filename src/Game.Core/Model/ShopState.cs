@@ -5,6 +5,7 @@ namespace Game.Core.Model;
 public sealed class ShopState
 {
     private readonly Dictionary<ShopProductKey, int> _purchasedQuantities = [];
+    private readonly Dictionary<ShopProductKey, int> _periodStarts = [];
 
     public IReadOnlyDictionary<ShopProductKey, int> PurchasedQuantities => _purchasedQuantities;
 
@@ -21,38 +22,43 @@ public sealed class ShopState
             ArgumentException.ThrowIfNullOrWhiteSpace(purchase.ShopId);
             ArgumentException.ThrowIfNullOrWhiteSpace(purchase.ProductId);
             ArgumentOutOfRangeException.ThrowIfNegative(purchase.Quantity);
+            ArgumentOutOfRangeException.ThrowIfNegative(purchase.PeriodStartDay);
             if (purchase.Quantity > 0)
             {
-                state._purchasedQuantities.Add(
-                    new ShopProductKey(purchase.ShopId, purchase.ProductId),
-                    purchase.Quantity);
+                var key = new ShopProductKey(purchase.ShopId, purchase.ProductId);
+                state._purchasedQuantities.Add(key, purchase.Quantity);
+                if (purchase.PeriodStartDay > 0) state._periodStarts.Add(key, purchase.PeriodStartDay);
             }
         }
 
         return state;
     }
 
-    public int GetPurchasedQuantity(string shopId, string productId)
+    public int GetPurchasedQuantity(string shopId, string productId, int? periodStartDay = null)
     {
         var key = CreateKey(shopId, productId);
+        if (periodStartDay is int day && day != _periodStarts.GetValueOrDefault(key)) return 0;
         return _purchasedQuantities.GetValueOrDefault(key);
     }
 
-    public void AddPurchasedQuantity(string shopId, string productId, int quantity)
+    public void AddPurchasedQuantity(string shopId, string productId, int quantity, int? periodStartDay = null)
     {
         var key = CreateKey(shopId, productId);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
-        _purchasedQuantities[key] = checked(GetPurchasedQuantity(shopId, productId) + quantity);
+        ArgumentOutOfRangeException.ThrowIfNegative(periodStartDay.GetValueOrDefault());
+        _purchasedQuantities[key] = checked(GetPurchasedQuantity(shopId, productId, periodStartDay) + quantity);
+        if (periodStartDay is > 0) _periodStarts[key] = periodStartDay.Value;
+        else _periodStarts.Remove(key);
     }
 
     public ShopStateRecord ToRecord() =>
         new(_purchasedQuantities
             .OrderBy(static entry => entry.Key.ShopId, StringComparer.Ordinal)
             .ThenBy(static entry => entry.Key.ProductId, StringComparer.Ordinal)
-            .Select(static entry => new ShopPurchaseRecord(
+            .Select(entry => new ShopPurchaseRecord(
                 entry.Key.ShopId,
                 entry.Key.ProductId,
-                entry.Value))
+                entry.Value) { PeriodStartDay = _periodStarts.GetValueOrDefault(entry.Key) })
             .ToArray());
 
     private static ShopProductKey CreateKey(string shopId, string productId)

@@ -27,6 +27,12 @@ Presentation 负责与 UI 引擎无关的交互状态和展示流程；Godot 负
 
 `BattleUnit` 继续直接引用 `CharacterInstance`，战斗成长立即写入角色实例。
 
+技能施放、棋盘预览与 AI 共用几何定义。初始目标由 `CanImpactSelf`、友伤和阵营规则筛选；
+效果再用选择器解析自己的目标。主动回怒读取执行计划累积的实际敌方目标，整次只判定一次。
+`BattleAiEvaluationContext` 的位置索引只在单次决策内使用，候选流式择优，预览不提交规则变更。
+用药的面板准入、棋盘高亮和最终校验都通过 `BattleItemTargeting`。具体配置、决策基准和
+已知估值边界见[战斗决策、施法与宿主交互](audit-battle-flow.md)。
+
 ## 命令与消息
 
 所有改变状态的引擎命令返回 `BattleCommandResult<T>`：
@@ -52,6 +58,9 @@ Presentation 负责与 UI 引擎无关的交互状态和展示流程；Godot 负
 - `ZhenlongqijuBattleFactory` 处理珍珑专属内容；
 - `BattleSettlementService` 预览并应用奖励；
 - `BattleCarryoverService` 回写角色资源并恢复队伍资源。
+
+施法命令完成时，宿主把本批消息交给 `BattleService.PublishGrowth`，仅为同一会话内
+仍属于队伍的我方角色发布升级与变动通知。战斗飘字负责显示升级，宿主不再重复弹出通知。
 
 不保留字符串/数组构建重载或测试专用公开入口。
 
@@ -84,6 +93,7 @@ Godot 画面采用动作级提交：`RenderInteraction` 只更新高亮与操作
 `CommitBattleStateToView` 才把规则态中的单位、血条、Buff、位置和败北状态提交到棋盘。
 技能或移动进入 `PresentingActionState` 时先清除交互高亮，规则可以即时结算；演出完成后再提交最终状态，
 避免败北单位在攻击动画结束前消失。玩家与 AI 动作共用同一演出和提交边界。
+技能触发的强制位移经 `Moved.EffectDestination` 安排在命中演出内，等待完成后再提交棋盘。
 
 胜负由 Core evaluator 输出；Core 的平局目前由外层按我方失败处理。演出期间投降会立即登记并锁定后续命令，
 但等待当前动作演出完成后再进入失败结算。

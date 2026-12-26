@@ -2,7 +2,9 @@
 
 基于 .NET 10 与 Godot 4.7.2 C# 的 2D 半即时制战棋 RPG 内核原型。
 
-项目已接通角色与技能、背包装备、商店、地图与剧情、MOD 启动器、存读档，以及战斗 AI、结算和演出链路。主要功能已完成，后续以功能完善、体验优化和问题修复为主；已知问题与后续计划见 [TODO](TODO.md)。
+项目已接通角色与技能、背包装备、商店、地图与剧情、MOD 启动器、存读档，以及战斗 AI、结算和演出链路。
+
+**修改版 · 2026-12-26**　anoze000 基于 [JYXR](https://github.com/jyx-remake/jyxr) 的 `dcec8ee` 迁入运行时与战斗重构，改用内容包配置和独立测试样本。参见[外部内容审查](docs/external-content-audit.md)、[阶段三代码审计](docs/audit-runtime.md)和[上游 55 项处置索引](TODO.md)。
 
 ## 开源协议与资源范围
 
@@ -12,9 +14,9 @@
 
 ## 开发与运行
 
-准备 .NET 10 SDK 和 Godot 4.7.2 的 C#/.NET 版本，使用 Godot 打开 [src/Game.Godot/project.godot](src/Game.Godot/project.godot) 并运行。进入 MOD 启动器后，选择基础 MOD 或 addon 加载组合，再进入游戏主菜单。基础 MOD 需包含有效的 `mod.json` 和 `data` 目录。
+使用 [global.json](global.json) 指定的 .NET 10 SDK 和 Godot 4.7.2 .NET。运行游戏前，需准备场景依赖的图片、字体等资源和自己的主内容包，见[配置与资源边界](docs/external-content-audit.md#内容包迁移)。使用 Godot 打开 [src/Game.Godot/project.godot](src/Game.Godot/project.godot)，在启动器中选择主包与扩展。
 
-普通 .NET 测试：
+普通 .NET 测试使用仓库自带样例，无需原版游戏、玩家存档或参考子模块：
 
 ```powershell
 dotnet test engine-free-rpg.slnx
@@ -39,7 +41,7 @@ Godot 节点、输入、动画和异步演出需在引擎内另行验证。
 | `src/Game.Presentation` | 不依赖 Godot 的展示流程与交互状态 |
 | `src/Game.Godot` | 独立 Godot 工程，包含宿主 csproj、代码、场景、资源与导出配置 |
 | `tests` | 普通 .NET 测试 |
-| `mods` | game/addon MOD；基础内容在 `mods/jyxr-base/data` |
+| `mods` | 自行准备的 game/addon MOD，入口为 `mods/<modId>/mod.json` |
 | `launcher`、`userdata` | 启动器设置与按主 MOD 隔离的玩家数据 |
 | `src/Game.Godot/{assets,scenes,autoload}` | Godot 资源与场景；运行时节点由 bootstrap 创建 |
 | `jyx-legacy-data`、`jyx-legacy-dll` | 原版与迁移参考，不是当前主运行路径 |

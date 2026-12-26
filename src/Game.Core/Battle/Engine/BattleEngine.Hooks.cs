@@ -1,3 +1,4 @@
+using Game.Core.Definitions;
 using Game.Core.Affix;
 using Game.Core.Model.Skills;
 
@@ -16,27 +17,11 @@ public sealed partial class BattleEngine
         return actual;
     }
 
-    internal int ApplyDirectDamage(
-        BattleState state,
-        BattleUnit source,
-        BattleUnit target,
-        int amount,
-        HookTiming? timing = null,
-        string? detail = null) =>
-        _damageResolver.Apply(
-            state,
-            source,
-            target,
-            amount,
-            runBeforeDamageApplied: false,
-            eventTiming: timing,
-            detail: detail).ActualAmount;
-
     internal bool ApplyBuffByEffect(
         BattleState state,
         BattleUnit source,
         BattleUnit target,
-        string buffId,
+        BuffDefinition buff,
         int level,
         int duration,
         HookTiming? timing = null)
@@ -44,7 +29,7 @@ public sealed partial class BattleEngine
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
-        ArgumentException.ThrowIfNullOrWhiteSpace(buffId);
+        ArgumentNullException.ThrowIfNull(buff);
         ArgumentOutOfRangeException.ThrowIfNegative(level);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(duration);
 
@@ -52,7 +37,7 @@ public sealed partial class BattleEngine
             state,
             source,
             target,
-            _battleBuffResolver.Resolve(buffId),
+            buff,
             level,
             duration,
             timing);

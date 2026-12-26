@@ -13,7 +13,7 @@ public sealed class StoryCommandDispatcher
         GameSession session,
         IRuntimeHost host,
         StoryExecutionContext? context = null,
-        bool includeDebugCommands = true)
+        bool includeDebugCommands = false)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(host);

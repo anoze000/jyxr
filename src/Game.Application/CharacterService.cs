@@ -100,7 +100,7 @@ public sealed class CharacterService
             character.ClampBattleResources();
         }
 
-        PublishToastAndCharacterChanged(character, $"{character.Name} {statName} {value:+0;-0;0}");
+        PublishToastAndCharacterChanged(character, $"{character.Name} {StatCatalog.GetDisplayNameCn(statType)} {value:+0;-0;0}");
     }
 
     public void ScaleStats(string characterId, double ratio)
@@ -339,6 +339,40 @@ public sealed class CharacterService
                 $"{character.Name} 习得特技【{specialSkillId}】",
                 ToastTone.Important);
         }
+    }
+
+    // 主动遗忘只接受当前名册持有的技能实例。剧情 remove 仍可强制卸下并移除内功。
+    public bool CanForgetSkill(SkillInstance skill)
+    {
+        var owner = skill.Owner;
+        return State.Party.TryGetCharacter(owner.Id, out var character) && ReferenceEquals(owner, character)
+            && skill switch
+            {
+                ExternalSkillInstance external => owner.GetExternalSkills().Contains(external),
+                InternalSkillInstance { IsEquipped: false } inner => owner.GetInternalSkills().Contains(inner),
+                SpecialSkillInstance special => owner.GetSpecialSkills().Contains(special),
+                _ => false,
+            };
+    }
+
+    public IEnumerable<SkillInstance> GetForgettableSkills(CharacterInstance character) =>
+        character.GetSpecialSkills().Cast<SkillInstance>()
+            .Concat(character.GetExternalSkills())
+            .Concat(character.GetInternalSkills())
+            .Where(CanForgetSkill);
+
+    public bool TryForgetSkill(SkillInstance skill)
+    {
+        if (!CanForgetSkill(skill)) return false;
+
+        switch (skill)
+        {
+            case ExternalSkillInstance: RemoveExternalSkill(skill.Owner, skill.Id); break;
+            case InternalSkillInstance: RemoveInternalSkill(skill.Owner, skill.Id); break;
+            case SpecialSkillInstance: RemoveSpecialSkill(skill.Owner, skill.Id); break;
+            default: return false;
+        }
+        return true;
     }
 
     public void RemoveAny(string characterId, string targetId)

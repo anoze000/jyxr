@@ -13,7 +13,7 @@ public static class BattleSkillTargeting
         ArgumentNullException.ThrowIfNull(skill);
 
         var castSize = source.GetSkillTargetingValue(
-            skill.SourceSkillId,
+            skill,
             SkillTargetingField.CastSize,
             skill.CastSize);
         return ApplyBlindPenalty(source, castSize);
@@ -25,7 +25,7 @@ public static class BattleSkillTargeting
         ArgumentNullException.ThrowIfNull(skill);
 
         var impactSize = source.GetSkillTargetingValue(
-            skill.SourceSkillId,
+            skill,
             SkillTargetingField.ImpactSize,
             skill.ImpactSize);
         return ApplyBlindPenalty(source, impactSize);
@@ -44,19 +44,17 @@ public static class BattleSkillTargeting
 
         return state.Units
             .Where(targetUnit => targetUnit.IsAlive && impactedPositions.Contains(targetUnit.Position))
-            .Where(targetUnit =>
-                !string.Equals(targetUnit.Id, source.Id, StringComparison.Ordinal) ||
-                skill.CanImpactSelf)
             .Where(targetUnit => ShouldIncludeTarget(state, source, targetUnit, skill))
             .ToList();
     }
 
-    private static bool ShouldIncludeTarget(
+    internal static bool ShouldIncludeTarget(
         BattleState state,
         BattleUnit source,
         BattleUnit target,
         SkillInstance skill)
     {
+        if (target == source && !skill.CanImpactSelf) return false;
         if (skill is LegendSkillInstance)
         {
             return state.AreEnemies(source, target);
@@ -84,20 +82,27 @@ public static class BattleSkillTargeting
     {
         ArgumentNullException.ThrowIfNull(grid);
 
-        var targets = new HashSet<GridPosition>();
-        for (var y = sourcePosition.Y - castSize; y <= sourcePosition.Y + castSize; y++)
+        return CastTargets(sourcePosition, castSize, canCastAtSelf, grid).ToHashSet();
+    }
+
+    internal static IEnumerable<GridPosition> CastTargets(
+        GridPosition sourcePosition, int castSize, bool canCastAtSelf, BattleGrid grid)
+    {
+        if (castSize < 0) yield break;
+        var maxY = Math.Min(grid.Height - 1L, sourcePosition.Y + (long)castSize);
+        for (var y = Math.Max(0, sourcePosition.Y - castSize); y <= maxY; y++)
         {
-            for (var x = sourcePosition.X - castSize; x <= sourcePosition.X + castSize; x++)
+            var width = castSize - Math.Abs(sourcePosition.Y - y);
+            var maxX = Math.Min(grid.Width - 1L, sourcePosition.X + (long)width);
+            for (var x = Math.Max(0, sourcePosition.X - width); x <= maxX; x++)
             {
                 var position = new GridPosition(x, y);
-                if (CanCastAt(sourcePosition, position, castSize, canCastAtSelf, grid))
+                if (canCastAtSelf || position != sourcePosition)
                 {
-                    targets.Add(position);
+                    yield return position;
                 }
             }
         }
-
-        return targets;
     }
 
     public static bool CanCastAt(

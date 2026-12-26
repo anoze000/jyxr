@@ -119,7 +119,15 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 38
 text = "卖出"
 
-[node name="LeaveButton" type="Button" parent="ContentRoot/ModeButtons" index="2" unique_id=100000009]
+[node name="BuybackModeButton" type="Button" parent="ContentRoot/ModeButtons" index="2" unique_id=100000034]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(180, 66)
+layout_mode = 2
+theme_override_font_sizes/font_size = 38
+text = "回购"
+
+[node name="LeaveButton" type="Button" parent="ContentRoot/ModeButtons" index="3" unique_id=100000009]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(220, 66)
 layout_mode = 2
@@ -319,7 +327,7 @@ theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 7
 theme_override_font_sizes/font_size = 46
-text = "客官需要买点什么？"
+text = "客官，挑件趁手的吧。"
 
 [node name="CurrencyBar" type="HBoxContainer" parent="ContentRoot" parent_id_path=PackedInt32Array(196658441) index="9" unique_id=100000028]
 layout_mode = 0

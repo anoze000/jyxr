@@ -9,6 +9,42 @@ namespace Game.Tests;
 public sealed class StoryRuntimeTests
 {
     [Fact]
+    public async Task DialogueAndChoiceReadLiveVariablesAndKeepUnknownMarkers()
+    {
+        var script = StoryCompiler.Compile("""
+        # start
+        数量 = 3
+        主角：$数量$/$silver$/$item_target$/$UNKNOWN$/$missing$
+        数量 += 2
+        主角：选择
+        - 领取$数量$份
+        """);
+        var host = new RecordingHost();
+        var session = new GameSession(new GameState(), TestContentFactory.CreateRepository(storyScripts: [script]), host);
+        var context = new StoryExecutionContext(new Dictionary<string, ExpressionValue>
+        {
+            ["item_target"] = ExpressionValue.FromString("hero"),
+        });
+        await session.StoryService.ExecuteAsync("start", context);
+        Assert.Equal("3/0/hero/$UNKNOWN$/$missing$", Assert.Single(host.DialogueTexts));
+        Assert.Equal("领取5份", Assert.Single(host.OfferedOptionTexts));
+    }
+
+    [Fact]
+    public async Task RecursiveCallFailsWithAStoryErrorAndRestoresTheCheckpoint()
+    {
+        var script = StoryCompiler.Compile("""
+        # start
+        change_silver(1)
+        call start
+        """);
+        var session = new GameSession(new GameState(), TestContentFactory.CreateRepository(storyScripts: [script]));
+        await Assert.ThrowsAsync<StoryRuntimeException>(() => session.StoryService.ExecuteAsync("start"));
+        Assert.Equal(0, session.State.Currency.Silver);
+        Assert.True(session.Execution.CanSave);
+    }
+
+    [Fact]
     public async Task Service_ExecutesStrictVariablesBranchAndJump()
     {
         const string source = """
@@ -339,6 +375,7 @@ public sealed class StoryRuntimeTests
     {
         public List<string> DialogueTexts { get; } = [];
         public List<int> OfferedOptionIndices { get; } = [];
+        public List<string> OfferedOptionTexts { get; } = [];
         public int SelectedOptionIndex { get; init; }
         public BattleOutcome BattleOutcome { get; init; } = BattleOutcome.Win;
         public bool GameOverInvoked { get; private set; }
@@ -346,6 +383,7 @@ public sealed class StoryRuntimeTests
         public ValueTask<int> ChooseOptionAsync(ChoiceContext choice, CancellationToken cancellationToken)
         {
             OfferedOptionIndices.AddRange(choice.Options.Select(static option => option.Index));
+            OfferedOptionTexts.AddRange(choice.Options.Select(static option => option.Text));
             return ValueTask.FromResult(SelectedOptionIndex);
         }
         public ValueTask<BattleOutcome> ResolveBattleAsync(BattleContext battle, CancellationToken cancellationToken) => ValueTask.FromResult(BattleOutcome);

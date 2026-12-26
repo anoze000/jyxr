@@ -31,6 +31,9 @@ internal sealed class BattleSkillPresentationController(
         if (_active is not { } presentation) return false;
         switch (message)
         {
+            case BattleFact { Kind: BattleFactKind.Moved, EffectDestination: { } destination } move:
+                presentation.EnqueueRelocation(move.UnitId, destination);
+                return true;
             case BattleFact { Kind: BattleFactKind.SkillCast } fact when
                 fact.UnitId == presentation.ActingUnitId &&
                 string.Equals(fact.SkillCast?.ResolvedSkillId ?? fact.Detail,
@@ -82,9 +85,11 @@ internal sealed class BattleSkillPresentationController(
             AssetResolver.LoadTexture(unit.Character.Portrait),
             action.SkillCast ?? BattleSkillCastInfo.Create(skill, skill),
             action.ImpactedPositions);
-        var presentationTask = _active.RunAsync();
-        eventPresenter().AppendMessages(result.Messages);
-        try { await presentationTask; }
+        try
+        {
+            eventPresenter().AppendMessages(result.Messages);
+            await _active.RunAsync();
+        }
         finally
         {
             _active = null;
@@ -117,11 +122,13 @@ internal sealed class BattleSkillPresentationController(
         private readonly List<Action> _skillNameActions = [];
         private readonly List<Action> _impactActions = [];
         private readonly List<Action> _impactFloatActions = [];
+        private readonly List<(string Unit, GridPosition Destination)> _relocations = [];
         public string ActingUnitId { get; } = actingUnitId;
         public BattleSkillCastInfo SkillCast { get; } = skillCast;
         public void EnqueueSkillName(Action action) => _skillNameActions.Add(action);
         public void EnqueueImpact(Action action) => _impactActions.Add(action);
         public void EnqueueImpactFloat(Action action) => _impactFloatActions.Add(action);
+        public void EnqueueRelocation(string unit, GridPosition destination) => _relocations.Add((unit, destination));
 
         public async Task RunAsync()
         {
@@ -141,6 +148,8 @@ internal sealed class BattleSkillPresentationController(
             await controller.WaitAsync(ImpactFloatDelay);
             Flush(_impactFloatActions);
             await impactTask;
+            foreach (var (unit, destination) in _relocations)
+                await controller._board.PlayUnitMoveAsync(unit, [destination], MovementMode);
         }
 
         private static void Flush(List<Action> actions)
@@ -151,11 +160,15 @@ internal sealed class BattleSkillPresentationController(
 
         private static void PlayLegendIntroSfx(CharacterGender value)
         {
-            AudioManager.Instance.PlaySfx(PickRandom(value == CharacterGender.Female
-                ? GameRoot.Config.LegendFemaleVoiceSfxIds : GameRoot.Config.LegendMaleVoiceSfxIds));
-            AudioManager.Instance.PlaySfx(PickRandom(GameRoot.Config.LegendEffectSfxIds));
+            PlayRandomSfx(value == CharacterGender.Female
+                ? GameRoot.Config.LegendFemaleVoiceSfxIds : GameRoot.Config.LegendMaleVoiceSfxIds);
+            PlayRandomSfx(GameRoot.Config.LegendEffectSfxIds);
         }
 
-        private static string PickRandom(IReadOnlyList<string> ids) => ids[Random.Shared.Next(ids.Count)];
+        private static void PlayRandomSfx(IReadOnlyList<string> ids)
+        {
+            if (ids.Count > 0)
+                AudioManager.Instance.PlaySfx(ids[Random.Shared.Next(ids.Count)]);
+        }
     }
 }

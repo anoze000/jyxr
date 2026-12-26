@@ -13,13 +13,21 @@ public enum SaveSlotPanelMode
 
 public partial class SaveSlotSelectionPanel : JyPanel
 {
+	private sealed record Slot(LocalSaveSummary Summary, string MapName);
+
 	private readonly LocalSaveStore _saveStore = new();
+	private Game.StateOwner _owner;
+	private Slot[] _slots = [];
+	private LocalSaveId? _latestId;
+	private bool _busy;
 
 	private SaveSlotPanelMode _mode;
 	private PackedScene _slotCardScene = null!;
 	private VirtualGrid _slotsGrid = null!;
 	private Label _titleLabel = null!;
 	private Label _subtitleLabel = null!;
+	private LineEdit _slotText = null!;
+	private Label _emptyLabel = null!;
 	private CheckBox _skipConfirmationCheckBox = null!;
 
 	public void Configure(SaveSlotPanelMode mode) => _mode = mode;
@@ -28,23 +36,31 @@ public partial class SaveSlotSelectionPanel : JyPanel
 	{
 		base._Ready();
 
+		_owner = Game.CaptureOwner();
 		_titleLabel = GetNode<Label>("%TitleLabel");
 		_subtitleLabel = GetNode<Label>("%SubtitleLabel");
+		_slotText = GetNode<LineEdit>("%SlotText");
+		_emptyLabel = GetNode<Label>("%EmptyLabel");
 		_skipConfirmationCheckBox = GetNode<CheckBox>("%SkipConfirmationCheckBox");
 		_slotsGrid = GetNode<VirtualGrid>("%SlotsGrid");
 		_slotCardScene = GD.Load<PackedScene>("res://scenes/ui/save_load/save_slot_card.tscn");
 
 		ApplyModeText();
+		if (_mode != SaveSlotPanelMode.Save)
+			_slotText.TextChanged += _ => ApplyFilter(resetScroll: true);
 		RefreshSlots();
 	}
 
 	private void ApplyModeText()
 	{
+		_slotText.PlaceholderText = _mode == SaveSlotPanelMode.Save
+			? $"存档备注（选填，最多 {SaveMetadata.MaxNoteLength} 个字）"
+			: "搜索备注、队长或地图";
 		switch (_mode)
 		{
 			case SaveSlotPanelMode.Save:
 				_titleLabel.Text = "选择存档位置";
-				_subtitleLabel.Text = "选择存档保存游戏。";
+				_subtitleLabel.Text = "选择槽位保存。备注留空时会清除原备注。";
 				_skipConfirmationCheckBox.Show();
 				return;
 			case SaveSlotPanelMode.Load:
@@ -64,12 +80,26 @@ public partial class SaveSlotSelectionPanel : JyPanel
 
 	private void RefreshSlots()
 	{
-		var summaries = GetAllSaveIds()
-			.ToDictionary(saveId => saveId, _saveStore.GetSummary);
-		var mostRecentNonAutoSaveId = ResolveMostRecentNonAutoSaveId(summaries.Values);
+		var summaries = GetAllSaveIds().Select(_saveStore.GetSummary).ToArray();
+		_latestId = ResolveMostRecentNonAutoSaveId(summaries);
+		_slots = summaries
+			.Where(summary => _mode != SaveSlotPanelMode.Save || summary.SaveId.Kind == LocalSaveKind.Manual)
+			.Select(summary => new Slot(summary,
+				summary.CanLoad ? SaveSlotCard.ResolveMapName(summary.CurrentMapId) : string.Empty))
+			.ToArray();
+		ApplyFilter(resetScroll: false);
+	}
 
-		_slotsGrid.SetItems(GetVisibleSaveIds().ToArray(), CreateSlotCard,
-			(card, saveId, _) => card.Configure(summaries[saveId], _mode, saveId == mostRecentNonAutoSaveId));
+	private void ApplyFilter(bool resetScroll)
+	{
+		if (!_owner.IsAlive(this)) return;
+		var query = _mode == SaveSlotPanelMode.Save ? string.Empty : _slotText.Text.Trim();
+		var visible = query.Length == 0 ? _slots
+			: _slots.Where(slot => slot.Summary.MatchesSearch(query, slot.MapName)).ToArray();
+		if (resetScroll) _slotsGrid.GetParent<ScrollContainer>().ScrollVertical = 0;
+		_emptyLabel.Visible = visible.Length == 0;
+		_slotsGrid.SetItems(visible, CreateSlotCard, (card, slot, _) =>
+			card.Configure(slot.Summary, _mode, slot.Summary.SaveId == _latestId, slot.MapName));
 	}
 
 	private static LocalSaveId? ResolveMostRecentNonAutoSaveId(IEnumerable<LocalSaveSummary> summaries) =>
@@ -83,20 +113,6 @@ public partial class SaveSlotSelectionPanel : JyPanel
 			.ThenBy(summary => summary.SaveId.SlotIndex)
 			.Select(summary => summary.SaveId)
 			.FirstOrDefault();
-
-	private IEnumerable<LocalSaveId> GetVisibleSaveIds()
-	{
-		if (_mode != SaveSlotPanelMode.Save)
-		{
-			yield return LocalSaveId.Auto;
-			yield return LocalSaveId.Quick;
-		}
-
-		for (var slotIndex = 1; slotIndex <= LocalSaveStore.SlotCount; slotIndex++)
-		{
-			yield return LocalSaveId.Manual(slotIndex);
-		}
-	}
 
 	private static IEnumerable<LocalSaveId> GetAllSaveIds()
 	{
@@ -124,6 +140,8 @@ public partial class SaveSlotSelectionPanel : JyPanel
 
 	private async void OnSaveCardPressed(LocalSaveId saveId)
 	{
+		if (_busy || !_owner.IsAlive(this)) return;
+		_busy = true;
 		try
 		{
 			if (_mode == SaveSlotPanelMode.Save)
@@ -142,15 +160,29 @@ public partial class SaveSlotSelectionPanel : JyPanel
 		}
 		catch (Exception exception)
 		{
+			if (!_owner.IsAlive(this)) return;
 			Game.Logger.Error($"Save action failed: mode={_mode}, save={saveId}", exception);
 			UIRoot.Instance.ShowSuggestion(exception.Message);
+		}
+		finally
+		{
+			_busy = false;
 		}
 	}
 
 	private async Task SaveAsync(LocalSaveId saveId)
 	{
-		var session = Game.Session;
-		var state = session.State;
+		string? note;
+		try
+		{
+			note = SaveMetadata.NormalizeNote(_slotText.Text);
+		}
+		catch (ArgumentException error)
+		{
+			UIRoot.Instance.ShowSuggestion(error.Message);
+			_slotText.GrabFocus();
+			return;
+		}
 		if (_saveStore.Exists(saveId) && !ShouldSkipConfirmation())
 		{
 			var confirmed = await UIRoot.Instance.ShowConfirmAsync($"{saveId.Title}已有进度，确认覆盖吗？");
@@ -160,8 +192,9 @@ public partial class SaveSlotSelectionPanel : JyPanel
 			}
 		}
 
-		if (!ReferenceEquals(session, Game.Session) || !ReferenceEquals(state, session.State)) return;
-		_saveStore.SaveCurrentSession(saveId);
+		if (!_owner.IsAlive(this)) return;
+		_saveStore.SaveCurrentSession(saveId, note);
+		if (!_owner.IsAlive(this)) return;
 		Game.Audio.PlaySfx("音效.装备");
 		UIRoot.Instance.ShowToast($"已写入{saveId.Title}");
 		UIRoot.Instance.CloseMainPanel();
@@ -171,6 +204,7 @@ public partial class SaveSlotSelectionPanel : JyPanel
 	{
 		if (!_saveStore.Exists(saveId))
 		{
+			RefreshSlots();
 			return;
 		}
 
@@ -183,6 +217,7 @@ public partial class SaveSlotSelectionPanel : JyPanel
 			}
 		}
 
+		if (!_owner.IsAlive(this)) return;
 		if (!_saveStore.Delete(saveId))
 		{
 			UIRoot.Instance.ShowSuggestion($"{saveId.Title}不存在。");
@@ -204,7 +239,7 @@ public partial class SaveSlotSelectionPanel : JyPanel
 			return;
 		}
 
-		if (!await SaveLoadWarningCoordinator.ConfirmAsync(envelope))
+		if (!await SaveLoadWarningCoordinator.ConfirmAsync(envelope) || !_owner.IsAlive(this))
 		{
 			return;
 		}

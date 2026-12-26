@@ -35,45 +35,28 @@ public sealed class ChestService
             return ChestTransactionResult.Failed($"【{entry.Definition.Name}】不能放入储物箱。");
         }
 
-        if (Chest.GetStoredItemCount() + quantity > GetCapacity())
+        if ((long)Chest.GetStoredItemCount() + quantity > GetCapacity())
         {
             return ChestTransactionResult.Failed("储物箱已经满了。");
         }
 
-        switch (entry)
-        {
-            case StackInventoryEntry stack:
-                if (quantity > stack.Quantity)
-                {
-                    return ChestTransactionResult.Failed($"【{entry.Definition.Name}】数量不足。");
-                }
-
-                State.Inventory.RemoveItem(stack.Definition, quantity);
-                Chest.Inventory.AddItem(stack.Definition, quantity);
-                break;
-
-            case EquipmentInstanceInventoryEntry equipment:
-                if (quantity != 1)
-                {
-                    return ChestTransactionResult.Failed("独立装备一次只能存入 1 件。");
-                }
-
-                var removedEquipment = State.Inventory.RemoveEquipmentInstance(equipment.Equipment.Id);
-                Chest.Inventory.AddEquipmentInstance(removedEquipment);
-                break;
-
-            default:
-                throw new InvalidOperationException($"Unsupported inventory entry type '{entry.GetType().Name}'.");
-        }
-
-        PublishChanged();
-        return ChestTransactionResult.Succeeded($"存入【{entry.Definition.Name}】 x{quantity}");
+        return Transfer(State.Inventory, Chest.Inventory, entry, quantity, "存入");
     }
 
     public ChestTransactionResult Withdraw(InventoryEntry entry, int quantity = 1)
     {
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
+        return Transfer(Chest.Inventory, State.Inventory, entry, quantity, "取出");
+    }
+
+    private ChestTransactionResult Transfer(
+        Inventory source, Inventory destination, InventoryEntry entry, int quantity, string action)
+    {
+        if (!source.ContainsEntry(entry))
+        {
+            return ChestTransactionResult.Failed("物品已不在原处。");
+        }
 
         switch (entry)
         {
@@ -82,19 +65,21 @@ public sealed class ChestService
                 {
                     return ChestTransactionResult.Failed($"【{entry.Definition.Name}】数量不足。");
                 }
-
-                Chest.Inventory.RemoveItem(stack.Definition, quantity);
-                State.Inventory.AddItem(stack.Definition, quantity);
+                if (!destination.CanAddItem(stack.Definition, quantity))
+                {
+                    return ChestTransactionResult.Failed("物品数量超出上限。");
+                }
+                destination.AddItem(stack.Definition, quantity);
+                source.RemoveItem(stack.Definition, quantity);
                 break;
 
             case EquipmentInstanceInventoryEntry equipment:
                 if (quantity != 1)
                 {
-                    return ChestTransactionResult.Failed("独立装备一次只能取出 1 件。");
+                    return ChestTransactionResult.Failed($"独立装备一次只能{action} 1 件。");
                 }
-
-                var removedEquipment = Chest.Inventory.RemoveEquipmentInstance(equipment.Equipment.Id);
-                State.Inventory.AddEquipmentInstance(removedEquipment);
+                destination.AddEquipmentInstance(equipment.Equipment);
+                source.RemoveEquipmentInstance(equipment.Equipment.Id);
                 break;
 
             default:
@@ -102,7 +87,7 @@ public sealed class ChestService
         }
 
         PublishChanged();
-        return ChestTransactionResult.Succeeded($"取出【{entry.Definition.Name}】 x{quantity}");
+        return ChestTransactionResult.Succeeded($"{action}【{entry.Definition.Name}】 x{quantity}");
     }
 
     public bool CanStore(ItemDefinition item)

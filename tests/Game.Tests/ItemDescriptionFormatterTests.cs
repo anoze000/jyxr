@@ -91,23 +91,23 @@ public sealed class ItemDescriptionFormatterTests
     [Fact]
     public void ItemDescriptionFormatter_FormatsSkillAndTalentBookEffectsWithResolvedNames()
     {
-        var externalSkill = TestContentFactory.CreateExternalSkill("songfeng") with
+        var externalSkill = TestContentFactory.CreateExternalSkill("reed_blade") with
         {
-            Name = "松风剑法",
+            Name = "苇岸剑法",
         };
         var talent = new TalentDefinition
         {
             Id = "battle_focus",
             Name = "战意高昂",
-            Description = "越战越勇，攻击力提高。",
+            Description = "每次出手都能积蓄劲力。",
         };
         var item = new NormalItemDefinition
         {
-            Id = "manual_songfeng",
-            Name = "松风剑谱",
+            Id = "manual_reed_blade",
+            Name = "苇岸剑谱",
             Type = ItemType.SkillBook,
             ConsumeOnUse = false,
-            Description = "青城派入门剑谱。",
+            Description = "行船人传授的入门剑谱。",
             Requirements =
             [
                 new StatItemRequirementDefinition(StatType.Jianfa, 30),
@@ -115,7 +115,7 @@ public sealed class ItemDescriptionFormatterTests
             ],
             UseEffects =
             [
-                new GrantExternalSkillItemUseEffectDefinition("songfeng", 10),
+                new GrantExternalSkillItemUseEffectDefinition("reed_blade", 10),
                 new GrantTalentItemUseEffectDefinition("battle_focus"),
             ]
         };
@@ -129,8 +129,8 @@ public sealed class ItemDescriptionFormatterTests
         Assert.Contains("[color=red]使用要求：[/color]", text, StringComparison.Ordinal);
         Assert.Contains("[color=red]剑法 >= 30[/color]", text, StringComparison.Ordinal);
         Assert.Contains("[color=red]需要天赋「战意高昂」[/color]", text, StringComparison.Ordinal);
-        Assert.Contains("[color=yellow]◇学会外功「松风剑法」（10级）[/color]", text, StringComparison.Ordinal);
-        Assert.Contains("[color=yellow]◇获得天赋「战意高昂」\n　越战越勇，攻击力提高。[/color]", text, StringComparison.Ordinal);
+        Assert.Contains("[color=yellow]◇学会外功「苇岸剑法」（10级）[/color]", text, StringComparison.Ordinal);
+        Assert.Contains("[color=yellow]◇获得天赋「战意高昂」\n　每次出手都能积蓄劲力。[/color]", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -140,7 +140,7 @@ public sealed class ItemDescriptionFormatterTests
         {
             Id = "sword_mastery",
             Name = "剑系装备",
-            Description = "使用剑法以外的武功，有伤害减益。",
+            Description = "施展非剑类招式时威力降低。",
         };
         var equipment = TestContentFactory.CreateEquipment("iron_sword") with
         {
@@ -169,7 +169,7 @@ public sealed class ItemDescriptionFormatterTests
         Assert.Contains("[color=red]身法 >= 20[/color]", text, StringComparison.Ordinal);
         Assert.Contains("[color=yellow]装备词条：[/color]", text, StringComparison.Ordinal);
         Assert.Contains("[color=yellow]◇攻击力 +40，暴击率 +2%[/color]", text, StringComparison.Ordinal);
-        Assert.Contains("[color=yellow]◇天赋「剑系装备」\n　使用剑法以外的武功，有伤害减益。[/color]", text, StringComparison.Ordinal);
+        Assert.Contains("[color=yellow]◇天赋「剑系装备」\n　施展非剑类招式时威力降低。[/color]", text, StringComparison.Ordinal);
     }
 
     [Fact]

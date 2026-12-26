@@ -18,7 +18,8 @@ public sealed class BattleHookExecutor
                 $"Hook timing '{hook.Timing}' does not match context timing '{context.Timing}'.");
         }
 
-        BattleHookPreviewPolicy.EnsureSafe(context, hook);
+        if (context.IsPreview)
+            BattleHookPreviewPolicy.EnsureSafe(hook);
         if (hook.Conditions.Any(condition => !BattleHookEvaluator.Evaluate(context, condition)))
         {
             return;
@@ -26,6 +27,8 @@ public sealed class BattleHookExecutor
 
         foreach (var effect in hook.Effects)
         {
+            if (context.IsDefeatPrevented)
+                break;
             if (!BattleEffectTimingPolicy.Supports(context.Timing, effect))
             {
                 throw new InvalidOperationException(
@@ -54,7 +57,7 @@ public sealed class BattleHookExecutor
             BattleFloatTextTarget.Owner => context.Unit,
             BattleFloatTextTarget.Source => context.Source,
             BattleFloatTextTarget.Target => context.Target,
-            _ => throw new ArgumentOutOfRangeException(nameof(floatText.Target), floatText.Target, null),
+            _ => throw new ArgumentOutOfRangeException(nameof(floatText), floatText.Target, null),
         };
         var text = BattleCueTextFormatter.Format(floatText.Text, context.Unit, context.Source, context.Target);
         if (target is not null && !string.IsNullOrWhiteSpace(text))

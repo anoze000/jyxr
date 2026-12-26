@@ -1,3 +1,5 @@
+using Game.Core.Abstractions;
+using Game.Core.Definitions;
 using Game.Core.Affix;
 using Game.Core.Model;
 
@@ -11,7 +13,15 @@ public sealed record AttributeContestDebuffBattleEffectParameters(
     [property: NonNegative] int Level,
     [property: Positive] int Duration,
     [property: Probability] double MinimumChance = 0d,
-    [property: Probability] double MaximumChance = 1d);
+    [property: Probability] double MaximumChance = 1d) : IBattleEffectParameterReferences
+{
+    internal BuffDefinition Buff { get; private set; } = null!;
+
+    void IBattleEffectParameterReferences.Resolve(IContentRepository content)
+    {
+        Buff = content.GetBuff(BuffId);
+    }
+}
 
 internal sealed class AttributeContestDebuffBattleEffectHandler
     : CustomBattleEffectHandler<AttributeContestDebuffBattleEffectParameters, IHitConfirmedEffectContext>
@@ -47,7 +57,7 @@ internal sealed class AttributeContestDebuffBattleEffectHandler
 
         context.ApplyBuff(
             context.Target,
-            parameters.BuffId,
+            parameters.Buff,
             parameters.Level,
             parameters.Duration);
     }

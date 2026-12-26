@@ -234,10 +234,18 @@ theme_override_font_sizes/font_size = 19
 text = "玩法差异"
 vertical_alignment = 1
 
-[node name="TitleSpacer" type="Control" parent="VBox/TitleRow" unique_id=1631898134]
+[node name="NoteLabel" type="Label" parent="VBox/TitleRow" unique_id=1631898134]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
+theme_override_colors/font_color = Color(0.34, 0.22, 0.11, 1)
+theme_override_font_sizes/font_size = 24
+horizontal_alignment = 2
+vertical_alignment = 1
+clip_text = true
+max_lines_visible = 1
+text_overrun_behavior = 3
 
 [node name="ContentRow" type="HBoxContainer" parent="VBox" unique_id=970388627]
 custom_minimum_size = Vector2(0, 126)
@@ -271,6 +279,9 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.12, 0.11, 0.09, 1)
 theme_override_font_sizes/font_size = 32
 text = "空档"
+clip_text = true
+max_lines_visible = 1
+text_overrun_behavior = 3
 
 [node name="RunInfoRow" type="HBoxContainer" parent="VBox/ContentRow/InfoVBox" unique_id=1940620639]
 layout_mode = 2
@@ -309,6 +320,9 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.22, 0.2, 0.16, 1)
 theme_override_font_sizes/font_size = 24
+clip_text = true
+max_lines_visible = 1
+text_overrun_behavior = 3
 
 [node name="FooterSeparator" type="HSeparator" parent="VBox" unique_id=883604490]
 layout_mode = 2

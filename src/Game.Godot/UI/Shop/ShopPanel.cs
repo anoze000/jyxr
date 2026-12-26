@@ -20,7 +20,8 @@ public partial class ShopPanel : JyPanel
 
 	private readonly Dictionary<string, Button> _buttonsByCategoryKey = [];
 	private string _shopId = string.Empty;
-	private ShopView? _shop;
+	private ShopService.ShopVisit? _visit;
+	private Game.StateOwner _owner;
 	private ShopMode _mode = ShopMode.Buy;
 	private ItemCategoryOption _selectedCategory = Categories[0];
 	private string? _selectedTagId;
@@ -29,6 +30,7 @@ public partial class ShopPanel : JyPanel
 	private Label _titleLabel = null!;
 	private Button _buyModeButton = null!;
 	private Button _sellModeButton = null!;
+	private Button _buybackModeButton = null!;
 	private Button _leaveButton = null!;
 	private CheckBox _quickBuyCheckBox = null!;
 	private CheckBox _quickSellCheckBox = null!;
@@ -48,6 +50,7 @@ public partial class ShopPanel : JyPanel
 		_titleLabel = GetNode<Label>("%TitleLabel");
 		_buyModeButton = GetNode<Button>("%BuyModeButton");
 		_sellModeButton = GetNode<Button>("%SellModeButton");
+		_buybackModeButton = GetNode<Button>("%BuybackModeButton");
 		_leaveButton = GetNode<Button>("%LeaveButton");
 		_quickBuyCheckBox = GetNode<CheckBox>("%QuickBuyCheckBox");
 		_quickSellCheckBox = GetNode<CheckBox>("%QuickSellCheckBox");
@@ -63,8 +66,9 @@ public partial class ShopPanel : JyPanel
 
 		_buyModeButton.Pressed += () => SelectMode(ShopMode.Buy);
 		_sellModeButton.Pressed += () => SelectMode(ShopMode.Sell);
-		_leaveButton.Pressed += QueueFree;
-		_saveLoadedSubscription = Game.Session.Events.Subscribe<SaveLoadedEvent>(_ => QueueFree());
+		_buybackModeButton.Pressed += () => SelectMode(ShopMode.Buyback);
+		_leaveButton.Pressed += CloseShop;
+		_saveLoadedSubscription = Game.Session.Events.Subscribe<SaveLoadedEvent>(_ => CloseShop());
 
 		if (!string.IsNullOrWhiteSpace(_shopId))
 		{
@@ -74,9 +78,16 @@ public partial class ShopPanel : JyPanel
 
 	public override void _ExitTree()
 	{
+		_visit?.Dispose();
 		_saveLoadedSubscription?.Dispose();
 		_saveLoadedSubscription = null;
 		base._ExitTree();
+	}
+
+	private void CloseShop()
+	{
+		_visit?.Dispose();
+		QueueFree();
 	}
 
 	public void Configure(string shopId)
@@ -91,12 +102,17 @@ public partial class ShopPanel : JyPanel
 
 	private void LoadShop()
 	{
-		_shop = Game.ShopService.Open(_shopId);
-		_titleLabel.Text = _shop.Definition.Name;
-		_backgroundTexture.Texture = AssetResolver.LoadTexture(_shop.Definition.Background);
-		if (!string.IsNullOrWhiteSpace(_shop.Definition.Music))
+		_owner = Game.CaptureOwner();
+		_visit = Game.ShopService.BeginVisit(_shopId);
+		_mode = ShopMode.Buy;
+		_selectedTagId = null;
+		var shop = _visit.Definition;
+		_buybackModeButton.Visible = shop.EnableBuyback;
+		_titleLabel.Text = shop.Name;
+		_backgroundTexture.Texture = AssetResolver.LoadTexture(shop.Background);
+		if (!string.IsNullOrWhiteSpace(shop.Music))
 		{
-			Game.Audio.PlayBgm(_shop.Definition.Music);
+			Game.Audio.PlayBgm(shop.Music);
 		}
 
 		Refresh();
@@ -105,7 +121,8 @@ public partial class ShopPanel : JyPanel
 	private void SelectMode(ShopMode mode)
 	{
 		_mode = mode;
-		if (_mode == ShopMode.Sell && _selectedCategory.Key == SpecialCategory.Key)
+		_selectedTagId = null;
+		if (_mode != ShopMode.Buy && _selectedCategory.Key == SpecialCategory.Key)
 		{
 			_selectedCategory = Categories[0];
 		}
@@ -134,15 +151,18 @@ public partial class ShopPanel : JyPanel
 		UpdateModeButtons();
 		UpdateCurrencyLabels();
 
-		if (_shop is null)
+		if (_visit is not { IsOpen: true })
 		{
 			UpdateCategoryButtons();
 			return;
 		}
 
-		_promptLabel.Text = _mode == ShopMode.Buy
-			? "客官需要买点什么？"
-			: "有什么宝贝要出手？";
+		_promptLabel.Text = _mode switch
+		{
+			ShopMode.Buy => "客官，挑件趁手的吧。",
+			ShopMode.Buyback => "按卖出价回购，离开后失效。",
+			_ => "有什么宝贝要出手？",
+		};
 
 		if (_mode == ShopMode.Buy)
 		{
@@ -150,20 +170,34 @@ public partial class ShopPanel : JyPanel
 			return;
 		}
 
-		RefreshInventoryEntries();
+		RefreshInventoryEntries(_mode == ShopMode.Buyback ? _visit.BuybackEntries : Game.State.Inventory.Entries);
 	}
 
 	private void RefreshProducts()
 	{
 		var sourceProducts = Game.ShopService.Open(_shopId).Products;
-		var tags = ResolveAvailableTags(sourceProducts
-			.Select(product => product.Item)
-			.OfType<ItemDefinition>());
+		var products = sourceProducts.Where(MatchesSelectedCategory).ToList();
+		if (_selectedCategory == Categories[0])
+		{
+			ClearChildren(_tagButtons);
+			var premium = products.Any(product => product.PremiumPrice is not null);
+			var exchange = products.Any(product => product.Definition.Reward is YuanbaoRewardDefinition);
+			if ((_selectedTagId == "premium" && !premium) || (_selectedTagId == "exchange" && !exchange))
+				_selectedTagId = null;
+			if (premium || exchange) AddTagButton(null, "全部");
+			if (premium) AddTagButton("premium", "元宝购买");
+			if (exchange) AddTagButton("exchange", "兑换元宝");
+			if (_selectedTagId == "premium")
+				products = products.Where(product => product.PremiumPrice is not null)
+					.Select(product => product with { Price = null }).ToList();
+			else if (_selectedTagId == "exchange")
+				products = products.Where(product => product.Definition.Reward is YuanbaoRewardDefinition).ToList();
+		}
+		else
+		{
+			UpdateTagButtons(ResolveAvailableTags(sourceProducts.Select(product => product.Item).OfType<ItemDefinition>()));
+		}
 		UpdateCategoryButtons();
-		UpdateTagButtons(tags);
-		var products = sourceProducts
-			.Where(MatchesSelectedCategory)
-			.ToList();
 		_countLabel.Text = $"{products.Count} 项";
 		_emptyLabel.Visible = products.Count == 0;
 
@@ -171,9 +205,8 @@ public partial class ShopPanel : JyPanel
 			(box, product, _) => box.SetupProduct(product, CanBuy(product)));
 	}
 
-	private void RefreshInventoryEntries()
+	private void RefreshInventoryEntries(IReadOnlyList<InventoryEntry> sourceEntries)
 	{
-		var sourceEntries = Game.State.Inventory.Entries;
 		var tags = ResolveAvailableTags(sourceEntries.Select(entry => entry.Definition));
 		UpdateCategoryButtons();
 		UpdateTagButtons(tags);
@@ -185,8 +218,13 @@ public partial class ShopPanel : JyPanel
 		_emptyLabel.Visible = entries.Count == 0;
 
 		_gridContainer.SetItems(entries, CreateItemBox, (box, entry, _) =>
-			box.SetupInventoryEntry(entry, Game.ShopService.GetSellPrice(entry.Definition),
-				Game.ShopService.CanSell(entry.Definition)));
+		{
+			var price = Game.ShopService.GetSellPrice(entry.Definition);
+			if (_mode == ShopMode.Buyback)
+				box.SetupTransferEntry(entry, $"购回 {price}", Game.State.Currency.CanSpendSilver(price));
+			else
+				box.SetupInventoryEntry(entry, price, Game.ShopService.CanSell(entry.Definition));
+		});
 	}
 
 	private ShopItemBox CreateItemBox()
@@ -210,6 +248,8 @@ public partial class ShopPanel : JyPanel
 
 	private void OnProductSelected(ShopProductView product)
 	{
+		if (_visit is not { IsOpen: true } visit) return;
+		Task Buy() => TradeAsync(() => visit.Buy(product.ProductId, product.DefaultCurrencyKind), showToast: false);
 		var canBuy = CanBuy(product);
 		if (_quickBuyCheckBox.ButtonPressed)
 		{
@@ -219,7 +259,7 @@ public partial class ShopPanel : JyPanel
 				return;
 			}
 
-			_ = BuyProductAsync(product);
+			_ = Buy();
 			return;
 		}
 
@@ -228,26 +268,22 @@ public partial class ShopPanel : JyPanel
 			new DetailPanelAction(
 				canBuy ? "购买" : "不可购买",
 				canBuy,
-				() => BuyProductAsync(product)));
-	}
-
-	private async Task BuyProductAsync(ShopProductView product)
-	{
-		try
-		{
-			var result = Game.ShopService.Buy(_shopId, product.ProductId);
-			HandleTransactionResult(result, showToast: false);
-		}
-		catch (Exception exception)
-		{
-			Game.Logger.Error("Buying shop product failed.", exception);
-			UIRoot.Instance.ShowSuggestion(exception.Message);
-		}
+				Buy));
 	}
 
 	private void OnInventoryEntrySelected(InventoryEntry entry)
 	{
+		if (_visit is not { IsOpen: true } visit) return;
 		var sellPrice = Game.ShopService.GetSellPrice(entry.Definition);
+		if (_mode == ShopMode.Buyback)
+		{
+			UIRoot.Instance.ShowInventoryEntryDetailPanel(entry, new DetailPanelAction(
+				$"回购 {sellPrice}", Game.State.Currency.CanSpendSilver(sellPrice),
+				() => TradeAsync(() => visit.BuyBack(entry))));
+			return;
+		}
+
+		Task Sell() => TradeAsync(() => visit.Sell(entry));
 		var canSell = Game.ShopService.CanSell(entry.Definition);
 		if (_quickSellCheckBox.ButtonPressed)
 		{
@@ -257,7 +293,7 @@ public partial class ShopPanel : JyPanel
 				return;
 			}
 
-			_ = SellInventoryEntryAsync(entry);
+			_ = Sell();
 			return;
 		}
 
@@ -266,21 +302,22 @@ public partial class ShopPanel : JyPanel
 			new DetailPanelAction(
 				canSell ? $"卖出 {sellPrice}" : "不可卖",
 				canSell,
-				() => SellInventoryEntryAsync(entry)));
+				Sell));
 	}
 
-	private async Task SellInventoryEntryAsync(InventoryEntry entry)
+	private Task TradeAsync(Func<ShopTransactionResult> trade, bool showToast = true)
 	{
+		if (!_owner.IsAlive(this)) return Task.CompletedTask;
 		try
 		{
-			var result = Game.ShopService.Sell(entry);
-			HandleTransactionResult(result, showToast: true);
+			HandleTransactionResult(trade(), showToast);
 		}
 		catch (Exception exception)
 		{
-			Game.Logger.Error("Selling inventory entry failed.", exception);
+			Game.Logger.Error("Shop transaction failed.", exception);
 			UIRoot.Instance.ShowSuggestion(exception.Message);
 		}
+		return Task.CompletedTask;
 	}
 
 	private void HandleTransactionResult(ShopTransactionResult result, bool showToast)
@@ -387,8 +424,10 @@ public partial class ShopPanel : JyPanel
 	{
 		_buyModeButton.Disabled = _mode == ShopMode.Buy;
 		_sellModeButton.Disabled = _mode == ShopMode.Sell;
+		_buybackModeButton.Disabled = _mode == ShopMode.Buyback;
 		_buyModeButton.Modulate = _mode == ShopMode.Buy ? new Color(1.0f, 0.92f, 0.68f) : Colors.White;
 		_sellModeButton.Modulate = _mode == ShopMode.Sell ? new Color(1.0f, 0.92f, 0.68f) : Colors.White;
+		_buybackModeButton.Modulate = _mode == ShopMode.Buyback ? new Color(1.0f, 0.92f, 0.68f) : Colors.White;
 	}
 
 	private void UpdateCategoryButtons()
@@ -420,25 +459,11 @@ public partial class ShopPanel : JyPanel
 		}
 	}
 
-	private static string FormatProductPrice(ShopProductView product)
-	{
-		if (product.Price is not null)
-		{
-			return $"{product.Price.Value} 银两";
-		}
-
-		if (product.PremiumPrice is not null)
-		{
-			return $"{product.PremiumPrice.Value} 元宝";
-		}
-
-		return "0 银两";
-	}
-
 	private enum ShopMode
 	{
 		Buy,
 		Sell,
+		Buyback,
 	}
 
 }

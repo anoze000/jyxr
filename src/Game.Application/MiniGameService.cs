@@ -11,8 +11,6 @@ public sealed class MiniGameService
     private const string LightnessTrainingPracticeKey = "lightness_training";
     private const string StrengthTrainingPracticeKey = "strength_training";
     private const string HeroSpeaker = "主角";
-    private const string TrainerSpeaker = "佟湘玉";
-    private const string StrengthTrainerSpeaker = "白展堂";
     private const string LevelUpEffectId = "音效.升级";
     private const string DarkShadowStoryId = "mainStory_黑暗的阴影1";
     private const string MysteriousSwordsmanStoryId = "mainStory_神秘剑客1";
@@ -25,55 +23,6 @@ public sealed class MiniGameService
     private const int LevelUpTrainingMysteriousSwordsmanThreshold = 22;
     private const int LevelUpTrainingEmergencyThreshold = 25;
 
-    private static readonly HashSet<string> UniqueRewardIds = new(StringComparer.Ordinal)
-    {
-        "金丝道袍",
-        "阔剑",
-        "精钢拳套",
-        "金刚杵",
-        "柳叶刀",
-        "罗汉拳谱",
-        "天山掌法谱",
-        "松风剑法秘籍",
-        "华山剑法秘籍",
-        "三分剑术",
-        "雷震剑法秘籍",
-        "南山刀法谱",
-        "袖箭秘诀",
-        "拂尘秘诀",
-        "蛇鹤八打",
-        "君子剑",
-        "淑女剑",
-        "黄金项链",
-        "乌蚕衣",
-        "凌波微步图谱",
-        "天下轻功总诀",
-    };
-
-    private static readonly string[] StrengthTrainingItemIds =
-    [
-        "大还丹",
-        "大蟠桃",
-        "冬虫夏草",
-        "九转熊蛇丸",
-        "生生造化丹",
-        "柳叶刀",
-        "金丝道袍",
-        "黄金项链",
-        "血刀",
-        "乌蚕衣",
-    ];
-
-    private static readonly LightnessTrainingRewardTier[] LightnessTrainingRewardTiers =
-    [
-        new(5, 9, ["特制鸡腿"], "干得不错，奖你一点小礼物。"),
-        new(10, 13, ["冬虫夏草", "金丝道袍", "阔剑", "精钢拳套", "金刚杵", "柳叶刀"], "太牛了，少侠我对你的敬意如滔滔江水不绝...一点小礼物，不成敬意。"),
-        new(14, 16, ["生生造化丹", "冬虫夏草", "罗汉拳谱", "天山掌法谱", "松风剑法秘籍", "华山剑法秘籍", "三分剑术", "雷震剑法秘籍", "南山刀法谱", "袖箭秘诀", "拂尘秘诀", "蛇鹤八打"], "OMG...少侠我好崇拜你哦。"),
-        new(17, 19, ["生生造化丹", "黑玉断续膏", "君子剑", "淑女剑"], "OMG少侠，你真的是人类么？"),
-        new(20, 22, ["生生造化丹", "黑玉断续膏", "天王保命丹", "乌蚕衣"], "...你已经是God Like了。"),
-        new(23, null, ["生生造化丹", "黑玉断续膏", "天王保命丹", "凌波微步图谱", "天下轻功总诀"], "Oh, S**t！你已经超神了！"),
-    ];
-
     private readonly GameSession _session;
 
     public MiniGameService(GameSession session)
@@ -83,6 +32,7 @@ public sealed class MiniGameService
     }
 
     private GameState State => _session.State;
+    private GameConfig Config => _session.Config;
 
     public async ValueTask<StoryCommandResult> RunAsync(
         IRuntimeHost host,
@@ -91,13 +41,14 @@ public sealed class MiniGameService
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentException.ThrowIfNullOrWhiteSpace(gameId);
+        cancellationToken.ThrowIfCancellationRequested();
 
         return gameId.Trim() switch
         {
             LightnessTrainingScriptId => await RunLightnessTrainingAsync(host, cancellationToken),
             StrengthTrainingScriptId => await RunStrengthTrainingAsync(host, cancellationToken),
             LevelUpTrainingScriptId => await RunLevelUpTrainingAsync(host, cancellationToken),
-            _ => ExecuteTodoCommand(),
+            _ => ReportUnknownMiniGame(),
         };
     }
 
@@ -110,7 +61,9 @@ public sealed class MiniGameService
             throw new InvalidOperationException("Lightness training requires a mini-game runtime host.");
         }
 
+        var state = State;
         var survivedSeconds = Math.Max(0, await miniGameHost.RunLightnessTrainingAsync(cancellationToken));
+        EnsureActive(state, cancellationToken);
         await ResolveLightnessTrainingAsync(host, survivedSeconds, cancellationToken);
         return StoryCommandResult.None;
     }
@@ -120,15 +73,15 @@ public sealed class MiniGameService
         int survivedSeconds,
         CancellationToken cancellationToken)
     {
-        await SayAsync(host, TrainerSpeaker, $"你坚持了{survivedSeconds}秒！", cancellationToken);
+        await SayAsync(host, Config.LightnessTrainer, $"这次你撑了 {survivedSeconds} 秒。", cancellationToken);
 
         var reward = ResolveLightnessTrainingReward(survivedSeconds);
         if (reward is not null)
         {
-            await SayAsync(host, TrainerSpeaker, reward.Tier.Dialogue, cancellationToken);
+            await SayAsync(host, Config.LightnessTrainer, reward.Tier.Dialogue, cancellationToken);
             _session.InventoryService.AddItem(reward.ItemId);
-            await SayAsync(host, HeroSpeaker, $"获得{reward.ItemId} x 1", cancellationToken);
-            if (UniqueRewardIds.Contains(reward.ItemId))
+            await SayAsync(host, HeroSpeaker, $"收下了{reward.ItemId} × 1。", cancellationToken);
+            if (Config.UniqueTrainingRewardIds.Contains(reward.ItemId))
             {
                 State.MiniGame.MarkUniqueRewardClaimed(reward.ItemId);
             }
@@ -146,8 +99,10 @@ public sealed class MiniGameService
             throw new InvalidOperationException("Strength training requires a mini-game runtime host.");
         }
 
+        var state = State;
         var availableItemIds = ResolveStrengthTrainingItemCandidates();
         var (score, itemCounts) = await miniGameHost.RunStrengthTrainingAsync(availableItemIds, cancellationToken);
+        EnsureActive(state, cancellationToken);
         await ResolveStrengthTrainingAsync(host, score, itemCounts, cancellationToken);
         return StoryCommandResult.None;
     }
@@ -192,8 +147,8 @@ public sealed class MiniGameService
 
     private IReadOnlyList<string> ResolveStrengthTrainingItemCandidates()
     {
-        var itemIds = StrengthTrainingItemIds
-            .Where(itemId => !UniqueRewardIds.Contains(itemId) || !State.MiniGame.IsUniqueRewardClaimed(itemId))
+        var itemIds = Config.StrengthTrainingItemIds
+            .Where(itemId => !Config.UniqueTrainingRewardIds.Contains(itemId) || !State.MiniGame.IsUniqueRewardClaimed(itemId))
             .ToArray();
         foreach (var itemId in itemIds)
         {
@@ -224,8 +179,8 @@ public sealed class MiniGameService
             }
 
             _session.InventoryService.AddItem(itemId, quantity);
-            await SayAsync(host, StrengthTrainerSpeaker, $"获得{itemId} x {quantity}", cancellationToken);
-            if (UniqueRewardIds.Contains(itemId))
+            await SayAsync(host, Config.StrengthTrainer, $"收下了{itemId} × {quantity}。", cancellationToken);
+            if (Config.UniqueTrainingRewardIds.Contains(itemId))
             {
                 State.MiniGame.MarkUniqueRewardClaimed(itemId);
             }
@@ -236,21 +191,21 @@ public sealed class MiniGameService
 
     private LightnessTrainingReward? ResolveLightnessTrainingReward(int survivedSeconds)
     {
-        var tier = LightnessTrainingRewardTiers.FirstOrDefault(tier => tier.Contains(survivedSeconds));
+        var tier = Config.LightnessTrainingRewards.FirstOrDefault(tier => tier.Contains(survivedSeconds));
         if (tier is null)
         {
             return null;
         }
 
         var candidates = tier.ItemIds
-            .Where(itemId => !UniqueRewardIds.Contains(itemId) || !State.MiniGame.IsUniqueRewardClaimed(itemId))
+            .Where(itemId => !Config.UniqueTrainingRewardIds.Contains(itemId) || !State.MiniGame.IsUniqueRewardClaimed(itemId))
             .ToArray();
         if (candidates.Length == 0)
         {
             return null;
         }
 
-        return new LightnessTrainingReward(tier, candidates[Random.Shared.Next(candidates.Length)]);
+        return new LightnessTrainingReward(tier, candidates[_session.RandomService.Next(0, candidates.Length)]);
     }
 
     private async ValueTask ResolveLightnessTrainingGrowthAsync(
@@ -260,9 +215,9 @@ public sealed class MiniGameService
     {
         var hero = State.Party.GetMember(Party.HeroCharacterId);
         var currentLightness = hero.GetBaseStat(StatType.Shenfa);
-        if (currentLightness >= _session.Config.MiniGameMaxAttribute)
+        if (currentLightness >= Config.MiniGameMaxAttribute)
         {
-            await SayAsync(host, HeroSpeaker, "貌似练这个已经没什么长进了...", cancellationToken);
+            await SayAsync(host, HeroSpeaker, "这套步法已经练熟，换一种练法吧。", cancellationToken);
             return;
         }
 
@@ -273,18 +228,18 @@ public sealed class MiniGameService
             State.MiniGame.SetPracticePoints(LightnessTrainingPracticeKey, 0);
             var increase = Math.Min(
                 LightnessTrainingStatIncrease,
-                _session.Config.MiniGameMaxAttribute - currentLightness);
+                Config.MiniGameMaxAttribute - currentLightness);
             _session.CharacterService.AddBaseStat(Party.HeroCharacterId, "shenfa", increase);
             await SayAsync(
                 host,
                 HeroSpeaker,
-                $"你的身法进步了！身法从【{currentLightness}】提高至【{currentLightness + increase}】！",
+                $"脚下轻快了些。身法：{currentLightness} → {currentLightness + increase}。",
                 cancellationToken);
             return;
         }
 
         State.MiniGame.SetPracticePoints(LightnessTrainingPracticeKey, practicePoints);
-        await SayAsync(host, HeroSpeaker, "你练习了一会儿，对轻身功夫似乎有了一些心得...", cancellationToken);
+        await SayAsync(host, HeroSpeaker, "再走几趟，落脚就更稳了。", cancellationToken);
     }
 
     private async ValueTask ResolveStrengthTrainingGrowthAsync(
@@ -294,10 +249,10 @@ public sealed class MiniGameService
     {
         var hero = State.Party.GetMember(Party.HeroCharacterId);
         var currentStrength = hero.GetBaseStat(StatType.Bili);
-        if (currentStrength >= _session.Config.MiniGameMaxAttribute)
+        if (currentStrength >= Config.MiniGameMaxAttribute)
         {
             State.MiniGame.SetPracticePoints(StrengthTrainingPracticeKey, 0);
-            await SayAsync(host, HeroSpeaker, "貌似现在练这个已经没法提高臂力了。。", cancellationToken);
+            await SayAsync(host, HeroSpeaker, "这点分量已经练不出新的力气了。", cancellationToken);
             return;
         }
 
@@ -307,42 +262,44 @@ public sealed class MiniGameService
             State.MiniGame.SetPracticePoints(StrengthTrainingPracticeKey, 0);
             var increase = Math.Min(
                 StrengthTrainingStatIncrease,
-                _session.Config.MiniGameMaxAttribute - currentStrength);
+                Config.MiniGameMaxAttribute - currentStrength);
             _session.CharacterService.AddBaseStat(Party.HeroCharacterId, "bili", increase);
             await SayAsync(
                 host,
                 HeroSpeaker,
-                $"你的臂力进步了！臂力从【{currentStrength}】提高至【{currentStrength + increase}】！",
+                $"出手更有力了。臂力：{currentStrength} → {currentStrength + increase}。",
                 cancellationToken);
             return;
         }
 
         State.MiniGame.SetPracticePoints(StrengthTrainingPracticeKey, practicePoints);
-        await SayAsync(host, HeroSpeaker, "你练习了一会儿，对臂力功夫似乎有了一些心得...", cancellationToken);
+        await SayAsync(host, HeroSpeaker, "手臂有些发酸，歇一歇再练。", cancellationToken);
     }
 
-    private StoryCommandResult ExecuteTodoCommand()
+    private StoryCommandResult ReportUnknownMiniGame()
     {
         _session.Events.Publish(new ToastRequestedEvent("game指令暂未实现", ToastTone.Error));
         return StoryCommandResult.None;
     }
 
-    private static ValueTask SayAsync(
+    private async ValueTask SayAsync(
         IRuntimeHost host,
         string speaker,
         string text,
-        CancellationToken cancellationToken) =>
-        host.DialogueAsync(new DialogueContext(speaker, text), cancellationToken);
-
-    private sealed record LightnessTrainingRewardTier(
-        int MinSeconds,
-        int? MaxSeconds,
-        IReadOnlyList<string> ItemIds,
-        string Dialogue)
+        CancellationToken cancellationToken)
     {
-        public bool Contains(int seconds) =>
-            seconds >= MinSeconds &&
-            (MaxSeconds is null || seconds <= MaxSeconds.Value);
+        var state = State;
+        await host.DialogueAsync(new DialogueContext(speaker, text), cancellationToken);
+        EnsureActive(state, cancellationToken);
+    }
+
+    private void EnsureActive(GameState state, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!ReferenceEquals(State, state) || _session.Execution.IsTerminal)
+        {
+            throw new OperationCanceledException("小游戏所属的游戏流程已结束。", cancellationToken);
+        }
     }
 
     private sealed record LightnessTrainingReward(

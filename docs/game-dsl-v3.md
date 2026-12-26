@@ -6,13 +6,13 @@
 
 ## 快速开始
 
-剧情 command、地图 action 和控制台完整模式都写成函数调用：
+以下例子使用自拟的角色、地点和道具 ID，实际运行时请替换为内容包中的定义。剧情 command、地图 action 和控制台完整模式都写成函数调用：
 
 ```text
-change_item('小还丹', 5)
+change_item('青藤散', 5)
 change_silver(-500)
-journal('得知了一个江湖传闻。')
-story('星宿派_毒物林2')
+journal('渡口的掌柜托我去找守灯人。')
+story('听潮馆_访守灯人')
 ```
 
 分支、选项、地图事件、世界触发和天关的 `when` 写成返回 Boolean 的表达式：
@@ -21,7 +21,7 @@ story('星宿派_毒物林2')
 silver >= 500
 in_team('女主') and story_completed('女主入队')
 current_time_slot not in ['子', '丑']
-not story_completed('星宿派_毒物林3胜利') and chance(0.1)
+not story_completed('听潮馆_守灯成功') and chance(0.1)
 ```
 
 DSL 字符串优先使用单引号，提高源码与 JSON 中表达式的可读性。
@@ -87,7 +87,7 @@ Number 是 invariant-culture `double`。绑定到 `int` 参数时，数值必须
 `and`/`&&` 与 `or`/`||` 都短路。内容中优先使用单词形式，复杂条件用括号明确意图：
 
 ```text
-in_team('郭襄') and character_level('郭襄') >= 20
+in_team('许听澜') and character_level('许听澜') >= 20
 not (difficulty == 'crazy' or round >= 3)
 '辰' in ['子', '丑', '辰']
 current_time_slot !in ['子', '丑']
@@ -137,9 +137,9 @@ current_time_slot !in ['子', '丑']
 活动队伍包含正式队员（Members）和跟随队友（Followers）。角色等级、属性和技能查询要求目标位于其中之一；主角可以直接查询，查询其他角色时考虑先用短路保护：
 
 ```text
-skill_level('主角', '野球拳') >= 10
-in_team('郭襄') and character_level('郭襄') >= 20
-in_team('郭襄') and skill_level('郭襄', '峨眉剑法') >= 5
+skill_level('主角', '回澜拳') >= 10
+in_team('许听澜') and character_level('许听澜') >= 20
+in_team('许听澜') and skill_level('许听澜', '听潮剑法') >= 5
 ```
 
 ### 动态变量与 flag
@@ -173,10 +173,10 @@ del quest_stage
 | `change_yuanbao(delta)` | 按正负值调整元宝。 | `yuanbao` |
 
 ```text
-change_item('小还丹', 5)
-change_item('小还丹', -2)
+change_item('青藤散', 5)
+change_item('青藤散', -2)
 remove_item('剧情信物')
-add_random_item(['小还丹', '大还丹'], 1)
+add_random_item(['青藤散', '桐花露'], 1)
 change_silver(-500)
 ```
 
@@ -197,7 +197,7 @@ change_silver(-500)
 advance_days(3)
 set_difficulty('hard')
 set_no_regret(true)
-set_sect('星宿派')
+set_sect('听潮馆')
 change_favorability('女主', 5)
 ```
 
@@ -238,8 +238,8 @@ world_triggers(false)
 ```text
 change_stat('主角', '拳掌', 10)
 grant_exp('主角', 500)
-upgrade_external('主角', '野球拳', 2)
-maxlevel('野球拳', 5, 'reward.野球拳.mastery')
+upgrade_external('主角', '回澜拳', 2)
+maxlevel('回澜拳', 5, 'reward.回澜拳.mastery')
 ```
 
 ### 队伍、学习与称号
@@ -262,11 +262,11 @@ maxlevel('野球拳', 5, 'reward.野球拳.mastery')
 `learn/remove` 按外功、内功、特技、天赋顺序命中第一个同 ID Definition。外功、内功使用 level；特技、天赋忽略 level 的具体数值。需要无歧义时使用显式分类指令。
 
 ```text
-join('程英', '程英.初级')
-join_random(['程英', '郭襄'])
-learn('主角', '野球拳', 10)
-learn_talent('主角', '妙手空空')
-remove_external('主角', '野球拳')
+join('林照溪', '林照溪.初级')
+join_random(['林照溪', '许听澜'])
+learn('主角', '回澜拳', 10)
+learn_talent('主角', '夜辨潮声')
+remove_external('主角', '回澜拳')
 ```
 
 ### 场景、音频与媒体
@@ -277,7 +277,7 @@ remove_external('主角', '野球拳')
 | `map(id, location_id?)` | 进入地图；大地图可指定已有地点作为落点。 | `set_map`、`tutorial` |
 | `shop(id)` | 打开商店并等待关闭。 | — |
 | `chest()` | 打开储物箱并等待关闭。 | `xiangzi` |
-| `battle(id)` | 选择出战角色并进入战斗。 | — |
+| `battle(id, winStoryId = "", loseStoryId = "")` | 选择出战角色，按胜负执行指定剧情。胜利默认继续，失败默认结束游戏；只配置败北剧情时胜利参数传空字符串。 | — |
 | `music(...track_ids)` | 播放单曲或非空 BGM 池。 | — |
 | `sound(id)` | 播放音效。 | `effect` |
 | `background(id)` | 设置世界背景。 | — |
@@ -289,18 +289,18 @@ remove_external('主角', '野球拳')
 
 ```json
 {
-  "id": "大地图-黑木崖-岳父",
-  "action": "story('笑傲江湖_黑木崖岳父')",
+  "id": "大地图-云汀渡-守灯人",
+  "action": "story('听潮馆_访守灯人')",
   "repeatMode": "once"
 }
 ```
 
 ```text
-story('星宿派_毒物林2')
+story('听潮馆_访守灯人')
 map('大地图')
-map('大地图', '南贤居')
+map('大地图', '云汀渡')
 change_silver(25)
-music('音乐.逍遥1', '音乐.逍遥2')
+music('音乐.渡口晨曲', '音乐.渡口暮曲')
 video('视频.开场')
 toast(false)
 ```
@@ -330,7 +330,7 @@ duration、震屏 amplitude 不得为负数，strength 必须在 `0..1`。滤镜
 
 ```text
 fade('out', 0.6)
-background('地图.夜晚客栈')
+background('地图.渡口客栈夜景')
 filter('night', 0.7, 0)
 intertitle('[color=light_blue]数年之后……[/color][br]江湖风波又起')
 fade('in', 0.6)
@@ -355,7 +355,7 @@ fade('in', 0.6)
 ```text
 select_portrait('主角')
 set_portrait('主角', 'hero_01')
-input_name('主角', '小虾米')
+input_name('主角', '辛小舟')
 set_model('主角', 'male_sword')
 ```
 
@@ -382,15 +382,17 @@ arena('擂台结束')
 控制台优先接受与内容完全相同的 DSL：
 
 ```text
-change_item('小还丹', 5)
+change_item('青藤散', 5)
 run_story('debug_visual_effects')
 run_battle('测试战斗')
 ```
 
-也接受一般控制台风格写法（未加引号的 token 会按 Boolean、Number、String 解析，但列表等复杂参数必须使用完整 DSL。）：
+也接受一般控制台风格写法。未加引号的普通参数按 Boolean、Number、String 解析；列表用方括号，元素为同类型字面量，字符串使用单引号或双引号。允许空格、引号内逗号和方括号；列表后接下一参数时用空格分隔。变量、函数和计算表达式使用完整 DSL 调用。
 
 ```
-change_item 小还丹 5
+change_item 青藤散 5
+add_random_item ["青藤散", "桐花露"] 2
+join_random ['林照溪', '许听澜']
 run_story debug_visual_effects
 run_battle 测试战斗
 ```
@@ -415,7 +417,7 @@ run_battle 测试战斗
 - 字符串 `toast('on'/'off')`：必须传 Boolean。
 - `set_var/change_var/remove_var`：剧情中改用裸赋值、复合赋值和 `del`。
 
-XML 转换器会把通用 `SET_FLAG/CLEAR_FLAG/SET_VAR/CHANGE_VAR/REMOVE_VAR` 转为上述状态语句；`NO_GLOBAL_EVENT` 是世界触发器开关特例。转换结果必须写入独立草稿或临时目录审查，不直接覆盖 `mods/jyxr-base/data` 中的正式 JSON。
+XML 转换器会把通用 `SET_FLAG/CLEAR_FLAG/SET_VAR/CHANGE_VAR/REMOVE_VAR` 转为上述状态语句；`NO_GLOBAL_EVENT` 是世界触发器开关特例。转换结果必须写入独立草稿或临时目录审查，不直接覆盖 `mods/<modId>/data` 中的正式 JSON。
 
 常见迁移写法：
 
@@ -423,10 +425,10 @@ XML 转换器会把通用 `SET_FLAG/CLEAR_FLAG/SET_VAR/CHANGE_VAR/REMOVE_VAR` �
 not story_completed('剧情ID')
 silver >= 500
 current_time_slot in ['辰', '巳']
-in_team('郭襄') and character_level('郭襄') >= 10
+in_team('许听澜') and character_level('许听澜') >= 10
 rank != -1 and rank <= 10
 change_silver(-100)
-join_random(['程英', '郭襄'])
+join_random(['林照溪', '许听澜'])
 set_portrait('主角', 'hero_01')
 ```
 

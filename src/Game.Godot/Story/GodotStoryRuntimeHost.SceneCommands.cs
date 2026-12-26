@@ -61,22 +61,6 @@ public sealed partial class GodotStoryRuntimeHost
 	private ValueTask ExecuteChestAsync(CancellationToken cancellationToken) =>
 		new(UIRoot.Instance.ShowChestPanelAsync(cancellationToken));
 
-	[StoryCommand("battle")]
-	private async ValueTask<StoryCommandResult> ExecuteBattleAsync(string battleId, CancellationToken cancellationToken)
-	{
-		var selected = await UIRoot.Instance.ShowCombatantSelectPanelAsync(battleId, cancellationToken);
-		cancellationToken.ThrowIfCancellationRequested();
-		var isWin = await UIRoot.Instance.ShowBattleScreenAsync(
-			new OrdinaryBattleRequest(battleId, selected.ToArray()),
-			cancellationToken);
-		cancellationToken.ThrowIfCancellationRequested();
-		if (!isWin)
-		{
-			return await Game.SessionFlowService.EndAsync(StoryOutcome.Defeated, this, cancellationToken);
-		}
-		return StoryCommandResult.None;
-	}
-
 	[StoryCommand("background")]
 	private ValueTask ExecuteBackgroundAsync(string backgroundId)
 	{

@@ -13,22 +13,8 @@ public sealed class DragonTailSweepBattleEffectHandler
     {
         foreach (var target in context.Targets)
         {
-            var directionX = target.Position.X - context.Source.Position.X;
-            var directionY = target.Position.Y - context.Source.Position.Y;
-            var destination = target.Position;
-            var movedCells = 0;
-
-            while (true)
-            {
-                var next = new GridPosition(destination.X + directionX, destination.Y + directionY);
-                if (!context.IsCellAvailable(next, target))
-                {
-                    break;
-                }
-
-                destination = next;
-                movedCells++;
-            }
+            var (destination, movedCells) = FindLanding(
+                context.Source.Position, target, context.IsCellAvailable);
 
             if (movedCells > 0)
             {
@@ -37,7 +23,7 @@ public sealed class DragonTailSweepBattleEffectHandler
 
             var distanceFactor = movedCells + 1;
             var damage = context.Random.Next(distanceFactor * 100, distanceFactor * 500 + 1);
-            context.ApplyDirectDamage(target, damage, context.Skill.Id);
+            context.ApplyDamage(target, damage, BattleDamageSpec.Fixed);
         }
     }
 
@@ -45,15 +31,23 @@ public sealed class DragonTailSweepBattleEffectHandler
         BattleAbilityDamageEstimateContext context,
         DragonTailSweepBattleEffectParameters parameters)
     {
-        var directionX = context.Target.Position.X - context.SourcePosition.X;
-        var directionY = context.Target.Position.Y - context.SourcePosition.Y;
-        var destination = context.Target.Position;
-        var movedCells = 0;
+        var (_, movedCells) = FindLanding(context.SourcePosition, context.Target, context.IsCellAvailable);
+        return (movedCells + 1) * 300;
+    }
 
-        while (true)
+    private static (GridPosition Destination, int Steps) FindLanding(
+        GridPosition source,
+        BattleUnit target,
+        Func<GridPosition, BattleUnit, bool> available)
+    {
+        var directionX = target.Position.X - source.X;
+        var directionY = target.Position.Y - source.Y;
+        var destination = target.Position;
+        var movedCells = 0;
+        while (directionX != 0 || directionY != 0)
         {
             var next = new GridPosition(destination.X + directionX, destination.Y + directionY);
-            if (!context.IsCellAvailable(next, context.Target))
+            if (!available(next, target))
             {
                 break;
             }
@@ -62,6 +56,6 @@ public sealed class DragonTailSweepBattleEffectHandler
             movedCells++;
         }
 
-        return (movedCells + 1) * 300;
+        return (destination, movedCells);
     }
 }

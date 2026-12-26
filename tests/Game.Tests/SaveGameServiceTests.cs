@@ -11,6 +11,21 @@ namespace Game.Tests;
 public sealed class SaveGameServiceTests
 {
     [Fact]
+    public void FailedLoad_DoesNotStopPlayTimeOrReplaceTheCurrentState()
+    {
+        var state = new GameState();
+        var session = new GameSession(state, TestContentFactory.CreateRepository());
+        session.PlayTimeService.Start();
+        var save = session.SaveGameService.CreateSave();
+        Assert.Throws<InvalidDataException>(() => session.SaveGameService.LoadSave(
+            save with { Version = SaveGame.CurrentVersion + 1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => session.SaveGameService.LoadSave(
+            save with { Clock = save.Clock with { Day = 0 } }));
+        Assert.Same(state, session.State);
+        Assert.True(session.PlayTimeService.IsRunning);
+    }
+
+    [Fact]
     public void LoadSave_RecordsOnlyHigherReachedRound()
     {
         var sourceState = new GameState();
@@ -64,9 +79,9 @@ public sealed class SaveGameServiceTests
         state.Location.SetLargeMapPosition("world", new MapPosition(512, 410));
         state.MapEventProgress.MarkCompleted("world", "village", "intro");
         state.Story.SetVariable("tutorial_finished", ExpressionValue.FromBoolean(true));
-        state.Story.MarkCompleted("新手村_南贤开场");
-        state.Story.SetLastStory("新手村_南贤开场");
-        state.Journal.Append(ClockState.Restore(new ClockRecord(1, 2, 3, TimeSlot.Chou)), "拜访南贤");
+        state.Story.MarkCompleted("旧渡口_船工问候");
+        state.Story.SetLastStory("旧渡口_船工问候");
+        state.Journal.Append(ClockState.Restore(new ClockRecord(1, 2, 3, TimeSlot.Chou)), "向船工问路");
         state.SetPlayTimeSeconds(3723);
         var session = new GameSession(state, repository);
         var service = session.SaveGameService;
@@ -86,13 +101,13 @@ public sealed class SaveGameServiceTests
         Assert.Equal("sample_map", session.State.Location.CurrentMapId);
         Assert.Equal(new MapPosition(512, 410), session.State.Location.GetLargeMapPosition("world"));
         Assert.True(session.State.MapEventProgress.IsCompleted("world", "village", "intro"));
-        Assert.True(session.State.Story.IsStoryCompleted("新手村_南贤开场"));
-        Assert.Equal("新手村_南贤开场", session.State.Story.LastStoryId);
+        Assert.True(session.State.Story.IsStoryCompleted("旧渡口_船工问候"));
+        Assert.Equal("旧渡口_船工问候", session.State.Story.LastStoryId);
         Assert.Equal(3723, session.State.PlayTimeSeconds);
         Assert.True(session.State.Story.TryGetVariable("tutorial_finished", out var tutorialFinished));
         Assert.True(tutorialFinished.Boolean);
         var journalEntry = Assert.Single(session.State.Journal.Entries);
-        Assert.Equal("拜访南贤", journalEntry.Text);
+        Assert.Equal("向船工问路", journalEntry.Text);
     }
 
     [Fact]

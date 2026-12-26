@@ -306,11 +306,21 @@ public sealed partial class JsonContentLoader
     {
         foreach (var skill in repository.ExternalSkills.Values)
         {
+            Ensure(double.IsFinite(skill.LifestealRate) && skill.LifestealRate >= 0d,
+                $"ExternalSkill '{skill.Id}' has invalid lifestealRate '{skill.LifestealRate}'.");
             ValidateSkillBuffs(skill.Buffs, $"ExternalSkill '{skill.Id}'");
-            foreach (var formSkill in skill.FormSkills)
+        }
+
+        var forms = repository.ExternalSkills.Values.SelectMany(skill => skill.FormSkills)
+            .Concat(repository.InternalSkills.Values.SelectMany(skill => skill.FormSkills));
+        foreach (var formSkill in forms)
+        {
+            if (formSkill.LifestealRate is { } rate)
             {
-                ValidateSkillBuffs(formSkill.Buffs, $"FormSkill '{formSkill.Id}'");
+                Ensure(double.IsFinite(rate) && rate >= 0d,
+                    $"FormSkill '{formSkill.Id}' has invalid lifestealRate '{rate}'.");
             }
+            ValidateSkillBuffs(formSkill.Buffs, $"FormSkill '{formSkill.Id}'");
         }
 
         foreach (var skill in repository.SpecialSkills.Values)
@@ -499,26 +509,15 @@ public sealed partial class JsonContentLoader
 
             foreach (var effect in skill.Effects ?? [])
             {
-                switch (effect)
+                Ensure(BattleEffectTimingPolicy.SupportsAbility(effect),
+                    $"SpecialSkill '{skill.Id}' uses unsupported hook-only effect '{effect.GetType().Name}'.");
+                if (effect is CustomAbilityBattleEffectDefinition custom)
                 {
-                    case ModifyDamageBattleHookEffectDefinition:
-                    case ModifyDamageContextBattleHookEffectDefinition:
-                    case ModifyMpCostBattleHookEffectDefinition:
-                    case ModifyRecoveryBattleHookEffectDefinition:
-                    case StrengthenContextBuffBattleHookEffectDefinition:
-                    case CancelHitBattleHookEffectDefinition:
-                    case SetHitSuccessBattleHookEffectDefinition:
-                        throw new InvalidOperationException(
-                            $"SpecialSkill '{skill.Id}' uses unsupported hook-only effect '{effect.GetType().Name}'.");
-                    case CustomAbilityBattleEffectDefinition custom:
-                        Ensure(custom.SupportsAbility,
-                            $"SpecialSkill '{skill.Id}' uses custom effect '{custom.EffectId}' that does not support ability execution.");
-                        ValidateBattleUnitSelector(custom.Target, $"SpecialSkill '{skill.Id}'", null);
-                        break;
-                    default:
-                        ValidateSharedBattleEffect(effect, $"SpecialSkill '{skill.Id}'", repository);
-                        break;
+                    Ensure(custom.Target is not null, $"SpecialSkill '{skill.Id}' has a custom effect without a target.");
+                    ValidateBattleUnitSelector(custom.Target, $"SpecialSkill '{skill.Id}'", null);
                 }
+                else
+                    ValidateSharedBattleEffect(effect, $"SpecialSkill '{skill.Id}'", repository);
             }
         }
     }
@@ -662,6 +661,9 @@ public sealed partial class JsonContentLoader
 
         Ensure(hook.Effects.Count > 0 || hook.FloatText is not null || hook.Speech is not null,
             $"{ownerName} has battle hook '{hook.Timing}' without effects, float text, or speech.");
+        Ensure(Enum.IsDefined(hook.Timing), $"{ownerName} has unknown battle hook timing '{hook.Timing}'.");
+        if (hook.Timing == HookTiming.BeforeSkillCost)
+            BattleHookPreviewPolicy.EnsureSafe(hook);
         ValidateBattleHookFloatText(hook, ownerName);
         ValidateBattleHookSpeech(hook, ownerName);
 
@@ -774,7 +776,15 @@ public sealed partial class JsonContentLoader
                     Ensure(genderCondition.Genders.Count > 0,
                         $"{ownerName} has battle hook '{hook.Timing}' unit gender condition without genders.");
                     break;
-                case ContextHitStateBattleHookConditionDefinition:
+                case ContextHitStateBattleHookConditionDefinition hit:
+                    Ensure(hook.Timing == HookTiming.BeforeHitResolved,
+                        $"{ownerName} has context_hit_state outside BeforeHitResolved.");
+                    Ensure(Enum.IsDefined(hit.State), $"{ownerName} has invalid context_hit_state '{hit.State}'.");
+                    var roles = hook.Conditions.OfType<ContextUnitRoleBattleHookConditionDefinition>();
+                    Ensure(hit.State != BattleHitState.Hit ||
+                        (roles.Any(role => role.Role == BattleHookContextUnitRole.Target) &&
+                        !roles.Any(role => role.Role == BattleHookContextUnitRole.Source)),
+                        $"{ownerName} cannot require a confirmed source hit in BeforeHitResolved; use OnHitConfirmed.");
                     break;
                 case ContextUnitRoleBattleHookConditionDefinition:
                     break;
@@ -1037,7 +1047,7 @@ public sealed partial class JsonContentLoader
 
     private static void ValidateBattleSpeech(BattleSpeechDefinition speech, string ownerName)
     {
-        Ensure(speech.Lines.Count > 0,
+        Ensure(speech.Lines is { Count: > 0 },
             $"{ownerName} speech without lines.");
         Ensure(speech.Chance >= 0d && speech.Chance <= 1d,
             $"{ownerName} speech with invalid chance '{speech.Chance}'.");
@@ -1174,6 +1184,11 @@ public sealed partial class JsonContentLoader
                             $"Item '{item.Id}' add_stats effect contains a zero change.");
                         break;
 
+                    case ForgetSkillItemUseEffectDefinition:
+                        Ensure(item is NormalItemDefinition { Type: ItemType.Utility, UseEffects.Count: 1 },
+                            $"Item '{item.Id}' forget_skill must be the only effect of a utility item.");
+                        break;
+
                     case RunStoryItemUseEffectDefinition runStory:
                         Ensure(!string.IsNullOrWhiteSpace(runStory.StoryId),
                             $"Item '{item.Id}' run_story effect is missing storyId.");
@@ -1181,13 +1196,17 @@ public sealed partial class JsonContentLoader
                             $"Item '{item.Id}' references missing story segment '{runStory.StoryId}'.");
                         Ensure(item is NormalItemDefinition &&
                                item.Type is ItemType.SkillBook or ItemType.SpecialSkillBook or
-                                   ItemType.TalentBook or ItemType.Booster or ItemType.Utility,
+                                   ItemType.TalentBook or ItemType.Booster or ItemType.Utility or ItemType.QuestItem,
                             $"Item '{item.Id}' run_story effect is only supported by out-of-battle normal items.");
                         Ensure(item.UseEffects is { Count: 1 },
                             $"Item '{item.Id}' run_story effect must be the item's only use effect.");
                         break;
                 }
             }
+
+            if (item.Type == ItemType.QuestItem)
+                Ensure(item.UseEffects is [] or [RunStoryItemUseEffectDefinition],
+                    $"Quest item '{item.Id}' supports only a single run_story use effect.");
 
             if (item is not EquipmentDefinition &&
                 item.Type is not (ItemType.Consumable or ItemType.QuestItem) &&
@@ -1262,7 +1281,8 @@ public sealed partial class JsonContentLoader
     }
 
     private static bool IsSupportedOutOfBattleItemEffect(ItemUseEffectDefinition effect) =>
-        effect is GrantExternalSkillItemUseEffectDefinition or
+        effect is ForgetSkillItemUseEffectDefinition or
+            GrantExternalSkillItemUseEffectDefinition or
             GrantInternalSkillItemUseEffectDefinition or
             GrantSpecialSkillItemUseEffectDefinition or
             GrantTalentItemUseEffectDefinition or
@@ -1287,6 +1307,10 @@ public sealed partial class JsonContentLoader
                     $"Shop '{shop.Id}' product {index} is missing reward.");
                 ValidateReward(repository, reward, $"Shop '{shop.Id}' product {index}");
                 Ensure(product.MaxClaims is null or > 0, $"Shop '{shop.Id}' product {index} has invalid maxClaims.");
+                Ensure(product.RefreshDays is null || (product.RefreshDays > 0 && product.MaxClaims is not null),
+                    $"Shop '{shop.Id}' product '{product.Id}' refreshDays must be positive and requires maxClaims.");
+                Ensure(product.RequiredStoryId is null || repository.StorySegments.ContainsKey(product.RequiredStoryId),
+                    $"Shop '{shop.Id}' product '{product.Id}' references missing requiredStoryId '{product.RequiredStoryId}'.");
                 Ensure(product.Price is null or >= 0, $"Shop '{shop.Id}' product {index} has invalid price.");
                 Ensure(product.PremiumPrice is null or >= 0, $"Shop '{shop.Id}' product {index} has invalid premiumPrice.");
                 if (reward is YuanbaoRewardDefinition)
@@ -1455,6 +1479,7 @@ public sealed partial class JsonContentLoader
                     break;
                 case CommandStep command:
                     ValidateStoryMediaCommand(command.Call, repository, ownerName);
+                    ValidateBattleCommandReference(repository, command.Call, ownerName);
                     ValidateMapCommandReference(repository, command.Call, ownerName);
                     break;
                 case JumpStep jump:
@@ -1608,6 +1633,11 @@ public sealed partial class JsonContentLoader
             return;
         }
 
+        if (action.Root.Name == "battle")
+        {
+            ValidateBattleCommandReference(repository, action, owner);
+            return;
+        }
         if (!TryGetLiteralActionId(action, out var targetId))
         {
             return;
@@ -1617,10 +1647,23 @@ public sealed partial class JsonContentLoader
         {
             "story" => repository.StorySegments.ContainsKey(targetId),
             "shop" => repository.Shops.ContainsKey(targetId),
-            "battle" => repository.Battles.ContainsKey(targetId),
             _ => true,
         };
         Ensure(exists, $"{owner} action '{action.Root.Name}' references missing target '{targetId}'.");
+    }
+
+    private static void ValidateBattleCommandReference(InMemoryContentRepository repository, ParsedCall action, string owner)
+    {
+        if (action.Root.Name != "battle") return;
+        var args = action.Root.Arguments;
+        Ensure(args.Count is >= 1 and <= 3, $"{owner} battle requires a battle id and optional win/lose story ids.");
+        if (TryGetLiteralString(args[0], out var id))
+            Ensure(repository.Battles.ContainsKey(id), $"{owner} action 'battle' references missing target '{id}'.");
+        for (var i = 1; i < args.Count; i++)
+        {
+            if (TryGetLiteralString(args[i], out var storyId) && storyId.Length != 0)
+                Ensure(repository.StorySegments.ContainsKey(storyId), $"{owner} battle references missing story '{storyId}'.");
+        }
     }
 
     private static void ValidateMapCommandReference(

@@ -44,6 +44,11 @@ mono_crash.*.json
 /mods/
 /userdata/
 
+# Local original-game integration inputs
+/tests/Game.Tests/Fixtures/jyx-original/
+/tests/Game.Tests/OriginalGame.cs
+/tests/Game.Tests/OriginalGameTests.cs
+
 # Tool and agent state
 .agent
 .codex-temp

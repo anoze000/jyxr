@@ -146,7 +146,7 @@ public sealed class ModSystemTests
         Directory.CreateDirectory(modDirectory);
         File.WriteAllText(
             Path.Combine(modDirectory, "mod.json"),
-            """{"id":"resource-addon","name":"Resource Addon","version":"1","type":"addon","dependencies":["jyxr-base"],"saveImpact":"gameplay"}""");
+            """{"id":"resource-addon","name":"Resource Addon","version":"1","type":"addon","dependencies":["test-base"],"saveImpact":"gameplay"}""");
 
         var context = ModRegistry.LoadMod(tempRoot, modDirectory);
 
@@ -163,7 +163,7 @@ public sealed class ModSystemTests
         Directory.CreateDirectory(modDirectory);
         File.WriteAllText(
             Path.Combine(modDirectory, "mod.json"),
-            """{"id":"ui-addon","name":"UI Addon","version":"1","type":"addon","dependencies":["jyxr-base"],"saveImpact":"none"}""");
+            """{"id":"ui-addon","name":"UI Addon","version":"1","type":"addon","dependencies":["test-base"],"saveImpact":"none"}""");
 
         var context = ModRegistry.LoadMod(tempRoot, modDirectory);
 
@@ -307,6 +307,35 @@ public sealed class ModSystemTests
         Assert.Equal(SaveImpact.Structural, withUi.WarningImpact);
         Assert.Equal(SaveImpact.Structural, withGameplay.WarningImpact);
         Assert.All(baseOnly.Differences, static difference => Assert.Equal(ModLoadoutDifferenceKind.Added, difference.Kind));
+    }
+
+    [Fact]
+    public void MinimumClientVersion_UsesAllEnabledModsAndNumericComponents()
+    {
+        var root = CreateTempProjectDataRoot();
+        var primary = CreateContext(root, "base", ModType.Game);
+        var addon = CreateContext(root, "addon", ModType.Addon, ["base"]);
+        addon = addon with { Manifest = addon.Manifest with { MinClientVersion = "1.10.0" } };
+        var loadout = new ModLoadout(primary, [addon]);
+        loadout.ValidateClientVersion("1.10");
+        Assert.Contains("addon", Assert.Throws<InvalidOperationException>(() => loadout.ValidateClientVersion("1.9.8")).Message);
+        addon = addon with { Manifest = addon.Manifest with { MinClientVersion = "invalid" } };
+        Assert.Throws<InvalidOperationException>(() => new ModLoadout(primary, [addon]).ValidateClientVersion("1.10.0"));
+    }
+
+    [Fact]
+    public void ModLoadoutComparison_ImpactChangeIsVisibleEvenAtSameVersion()
+    {
+        var root = CreateTempProjectDataRoot();
+        var primary = CreateContext(root, "base", ModType.Game);
+        var addon = CreateContext(root, "addon", ModType.Addon, ["base"], SaveImpact.None);
+        var comparison = new ModLoadout(primary, [addon]).Compare(
+        [
+            new ModVersionReference("base", "1", SaveImpact.Structural),
+            new ModVersionReference("addon", "1", SaveImpact.Gameplay),
+        ]);
+        Assert.Equal(SaveImpact.Gameplay, comparison.WarningImpact);
+        Assert.Equal(ModLoadoutDifferenceKind.SaveImpactChanged, Assert.Single(comparison.Differences).Kind);
     }
 
     [Fact]
@@ -693,6 +722,20 @@ public sealed class ModSystemTests
     }
 
     [Fact]
+    public void GameConfig_RejectsEmptyLegendSoundListsBeforeBattle()
+    {
+        foreach (var key in new[] { "legendFemaleVoiceSfxIds", "legendMaleVoiceSfxIds", "legendEffectSfxIds" })
+        {
+            var addon = CreateSparseAddonDirectory();
+            WritePatch(addon, $$$"""
+                {"format":2,"operations":[{"op":"merge","target":{"kind":"gameConfig"},"value":{"{{{key}}}":[]}}]}
+                """);
+            var error = Assert.Throws<InvalidOperationException>(() => LoadWithAddon(addon));
+            Assert.Contains(key, error.Message);
+        }
+    }
+
+    [Fact]
     public void JsonContentLoader_LoadModContentPatchesGameConfigAndReplacesStory()
     {
         var addonDirectory = CreateSparseAddonDirectory();
@@ -913,7 +956,7 @@ public sealed class ModSystemTests
                   "op": "test",
                   "target": {"kind": "character", "id": "ally_warrior"},
                   "path": ["name"],
-                  "value": "不是小虾米"
+                  "value": "另一个角色"
                 }
               ]
             }

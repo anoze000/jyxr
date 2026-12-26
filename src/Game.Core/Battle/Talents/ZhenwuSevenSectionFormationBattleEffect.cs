@@ -1,3 +1,5 @@
+using Game.Core.Abstractions;
+using Game.Core.Definitions;
 using Game.Core.Affix;
 
 namespace Game.Core.Battle.Talents;
@@ -5,7 +7,15 @@ namespace Game.Core.Battle.Talents;
 public sealed record ZhenwuFormationAttackBattleEffectParameters(
     [property: NotWhiteSpace] string FormationTalentId,
     [property: NonNegative] double MaxAttackIncrease = 0.1d,
-    string? FloatText = null);
+    string? FloatText = null) : IBattleEffectParameterReferences
+{
+    internal TalentDefinition FormationTalent { get; private set; } = null!;
+
+    void IBattleEffectParameterReferences.Resolve(IContentRepository content)
+    {
+        FormationTalent = content.GetTalent(FormationTalentId);
+    }
+}
 
 public sealed class ZhenwuFormationAttackBattleEffectHandler
     : CustomBattleEffectHandler<ZhenwuFormationAttackBattleEffectParameters, IDamageCalculationEffectContext>
@@ -23,7 +33,7 @@ public sealed class ZhenwuFormationAttackBattleEffectHandler
             return;
         }
 
-        foreach (var supporter in ZhenwuFormationMembers.GetOthers(context, parameters.FormationTalentId))
+        foreach (var supporter in ZhenwuFormationMembers.GetOthers(context, parameters.FormationTalent.Id))
         {
             var increase = context.Random.NextDouble() * parameters.MaxAttackIncrease;
             calculation.AddModifier(
@@ -46,7 +56,15 @@ public sealed record ZhenwuFormationInterceptBattleEffectParameters(
     [property: NotWhiteSpace] string FormationTalentId,
     [property: Probability] double InterceptChance = 0.5d,
     [property: Probability] double DamageFactor = 0.3d,
-    string? Speech = null);
+    string? Speech = null) : IBattleEffectParameterReferences
+{
+    internal TalentDefinition FormationTalent { get; private set; } = null!;
+
+    void IBattleEffectParameterReferences.Resolve(IContentRepository content)
+    {
+        FormationTalent = content.GetTalent(FormationTalentId);
+    }
+}
 
 public sealed class ZhenwuFormationInterceptBattleEffectHandler
     : CustomBattleEffectHandler<ZhenwuFormationInterceptBattleEffectParameters, IDamageApplicationEffectContext>
@@ -58,12 +76,12 @@ public sealed class ZhenwuFormationInterceptBattleEffectHandler
         IDamageApplicationEffectContext context,
         ZhenwuFormationInterceptBattleEffectParameters parameters)
     {
-        if (context.DamageAmount <= 0)
+        if (!context.DamageSpec.Allows(BattleDamageResponse.Transfer) || context.DamageAmount <= 0)
         {
             return;
         }
 
-        foreach (var defender in ZhenwuFormationMembers.GetOthers(context, parameters.FormationTalentId))
+        foreach (var defender in ZhenwuFormationMembers.GetOthers(context, parameters.FormationTalent.Id))
         {
             if (!Probability.RollChance(context.Random, parameters.InterceptChance))
             {
@@ -92,5 +110,5 @@ internal static class ZhenwuFormationMembers
                 unit.Character.Definition.Id,
                 context.Unit.Character.Definition.Id,
                 StringComparison.Ordinal) &&
-            unit.Character.HasEffectiveTalent(formationTalentId));
+            unit.Character.HasCandidateTalent(formationTalentId));
 }

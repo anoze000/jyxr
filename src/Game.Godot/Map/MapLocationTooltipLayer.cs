@@ -1,4 +1,4 @@
-using Game.Core.Definitions;
+using Game.Application;
 using Game.Presentation.Map;
 using Godot;
 
@@ -13,8 +13,7 @@ public partial class MapLocationTooltipLayer : CanvasLayer
 	private Control? _tooltip;
 	private Rect2? _anchor;
 
-	public event Action<(string MapId, MapLocationDefinition Location, MapEventDefinition? Event)>?
-		LocationActivated;
+	public event Action<MapObjectState>? LocationActivated;
 
 	public override void _Ready()
 	{
@@ -53,7 +52,7 @@ public partial class MapLocationTooltipLayer : CanvasLayer
 	}
 
 	public void Request(
-		(string MapId, MapLocationDefinition Location, MapEventDefinition? Event) location,
+		MapObjectState location,
 		Rect2 anchor)
 	{
 		if (!Game.IsMobilePlatform)

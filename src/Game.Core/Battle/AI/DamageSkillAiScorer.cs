@@ -26,10 +26,13 @@ public sealed class DamageSkillAiScorer : IBattleSkillAiScorer
         var enemyKills = 0;
         var allyKills = 0;
         var enemyHitCount = 0;
+        var utility = 0d;
 
         foreach (var target in context.Targets)
         {
-            var estimate = _damageEstimator.Estimate(context.Source, target, context.Skill);
+            var estimate = _damageEstimator.Estimate(context.Source, target, context.Skill, context.State.RuleSettings);
+            if (context.Skill.Buffs.Count > 0)
+                utility += BattleAiUtility.SkillBuffsForSource(context.Source, target, context.Skill.Buffs);
             if (estimate.IsEnemy)
             {
                 enemyDamage += estimate.Damage;
@@ -58,6 +61,7 @@ public sealed class DamageSkillAiScorer : IBattleSkillAiScorer
             allyDamage,
             enemyKills,
             allyKills,
-            enemyHitCount);
+            enemyHitCount,
+            utility);
     }
 }

@@ -125,7 +125,7 @@ public partial class MapScreen : Control
 
 	private MapEntityButton CreateEntityButton(
 		PackedScene scene,
-		(string MapId, MapLocationDefinition Location, MapEventDefinition? Event) location)
+		MapObjectState location)
 	{
 		var instance = scene.Instantiate();
 		if (instance is not MapEntityButton button)
@@ -139,7 +139,7 @@ public partial class MapScreen : Control
 		return button;
 	}
 
-	private async void OnLocationPressed((string MapId, MapLocationDefinition Location, MapEventDefinition? Event) location)
+	private async void OnLocationPressed(MapObjectState location)
 	{
 		if (_isHandlingInteraction)
 		{
@@ -172,7 +172,7 @@ public partial class MapScreen : Control
 		}
 	}
 
-	private async Task HandleLocationPressedAsync((string MapId, MapLocationDefinition Location, MapEventDefinition? Event) location)
+	private async Task HandleLocationPressedAsync(MapObjectState location)
 	{
 		var session = Game.Session;
 		BeginLargeMapTimeLightingDeferral();

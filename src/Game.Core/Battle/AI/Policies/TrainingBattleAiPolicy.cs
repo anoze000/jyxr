@@ -11,7 +11,7 @@ internal sealed class TrainingBattleAiPolicy : IBattleAiPolicy
         _skillMaxLevelResolver = skillMaxLevelResolver ?? throw new ArgumentNullException(nameof(skillMaxLevelResolver));
     }
 
-    public IReadOnlyList<BattleTurnCandidate> GenerateCandidates(
+    public IEnumerable<BattleTurnCandidate> GenerateCandidates(
         BattleState state,
         BattleUnit unit,
         BattleTurnCandidateGenerator generator)

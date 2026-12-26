@@ -131,6 +131,8 @@ public sealed class Party
             party.AddReserve(character);
         }
 
+        if (party._members.Count + party._followers.Count + party._reserves.Count != characters.Count)
+            throw new InvalidDataException("存档中的角色与队伍名册不一致。");
         return party;
     }
 

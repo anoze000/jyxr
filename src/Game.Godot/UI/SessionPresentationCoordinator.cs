@@ -98,6 +98,7 @@ internal sealed class SessionPresentationCoordinator(UIRoot ui, DetailPanelHost 
 
 	private void OnCharacterLeveledUp(CharacterLeveledUpEvent sessionEvent)
 	{
+		if (sessionEvent.PresentedInBattle) return;
 		var characterName = _session!.State.Party.TryGetMember(sessionEvent.CharacterId, out var character) && character is not null
 			? character.Name
 			: sessionEvent.CharacterId;

@@ -73,7 +73,7 @@ offset_right = 1073.0
 offset_bottom = 259.0
 theme_override_colors/font_color = Color(1, 1, 0, 1)
 theme_override_font_sizes/font_size = 80
-text = "武当派"
+text = "听潮门"
 
 [node name="NextButton" parent="ContentRoot" unique_id=1876499738 instance=ExtResource("3_button")]
 unique_name_in_owner = true
@@ -128,7 +128,7 @@ custom_minimum_size = Vector2(720, 0)
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0, 0, 1)
 theme_override_font_sizes/font_size = 45
-text = "小虾米"
+text = "沈行舟"
 autowrap_mode = 3
 
 [node name="HBoxContainer2" type="HBoxContainer" parent="ContentRoot/VBoxContainer" unique_id=1856156656]
@@ -146,7 +146,7 @@ custom_minimum_size = Vector2(720, 0)
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 1, 0, 1)
 theme_override_font_sizes/font_size = 45
-text = "野球拳、神山剑法"
+text = "归帆掌法、渡水剑法"
 autowrap_mode = 3
 
 [node name="HBoxContainer3" type="HBoxContainer" parent="ContentRoot/VBoxContainer" unique_id=1988068930]
@@ -198,5 +198,5 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0, 0, 0, 1)
 theme_override_font_sizes/font_size = 40
-text = "武道尽头谁为峰？"
+text = "弟子临江练剑，听潮习掌。"
 autowrap_mode = 3

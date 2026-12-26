@@ -165,10 +165,10 @@ public sealed class StoryCompilerTests
     }
 
     [Theory]
-    [InlineData("maxlevel('独孤九剑', 1)", "开始_独孤九剑")]
-    [InlineData("(maxlevel('独孤九剑', 1))", "开始_独孤九剑")]
+    [InlineData("maxlevel('苇岸剑法', 1)", "开始_苇岸剑法")]
+    [InlineData("(maxlevel('苇岸剑法', 1))", "开始_苇岸剑法")]
     [InlineData("((maxlevel('剑)法', (1 + 2))))", "开始_剑)法")]
-    [InlineData("maxlevel('独孤九剑', 1, 'explicit')", "explicit")]
+    [InlineData("maxlevel('苇岸剑法', 1, 'explicit')", "explicit")]
     public void Compile_PreservesRewardKeys(string command, string expectedKey)
     {
         var script = StoryCompiler.Compile("# 开始\n" + command);

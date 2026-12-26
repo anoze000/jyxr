@@ -73,25 +73,50 @@ public sealed record BuffLevelStatModifierAffix(
     double AddPerLevel = 0d,
     double MulPerLevel = 0d) : AffixDefinition;
 
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SkillSelectorDefinition(
+    string? SourceSkillId = null,
+    WeaponType? WeaponType = null,
+    SkillKind? SkillKind = null,
+    SkillSourceKind? SourceKind = null)
+{
+    public bool Matches(SkillInstance skill) =>
+        (SourceSkillId is null || skill.SourceSkillId == SourceSkillId) &&
+        (WeaponType is null || skill.WeaponType == WeaponType) &&
+        (SkillKind is null || skill.SkillKind == SkillKind) &&
+        (SourceKind is null || skill.SourceKind == SourceKind);
+}
+
 public sealed record SkillTargetingModifierAffix(
     string? SourceSkillId,
     SkillTargetingField Field,
-    ModifierValue Value) : AffixDefinition
+    ModifierValue Value,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    SkillSelectorDefinition? Selector = null) : AffixDefinition
 {
+    public bool Matches(SkillInstance skill) =>
+        (SourceSkillId is null || skill.SourceSkillId == SourceSkillId) &&
+        (Selector?.Matches(skill) ?? true);
+
     public override void Resolve(IContentRepository contentRepository)
     {
-        if (SourceSkillId is null)
-        {
-            return;
-        }
+        if (!Enum.IsDefined(Field) || !Enum.IsDefined(Value.Op) || !double.IsFinite(Value.Delta) ||
+            Selector?.WeaponType is { } weapon && !Enum.IsDefined(weapon) ||
+            Selector?.SkillKind is { } kind && !Enum.IsDefined(kind) ||
+            Selector?.SourceKind is { } source && !Enum.IsDefined(source))
+            throw new InvalidOperationException("Skill targeting modifier has an invalid field, selector or value.");
+        if (SourceSkillId is not null && Selector?.SourceSkillId is not null)
+            throw new InvalidOperationException("Specify the source skill only once in a targeting modifier.");
+        var id = SourceSkillId ?? Selector?.SourceSkillId;
+        if (id is null) return;
 
-        if (string.IsNullOrWhiteSpace(SourceSkillId) ||
-            (!contentRepository.TryGetExternalSkill(SourceSkillId, out _) &&
-            !contentRepository.TryGetInternalSkill(SourceSkillId, out _) &&
-            !contentRepository.TryGetSpecialSkill(SourceSkillId, out _)))
+        if (string.IsNullOrWhiteSpace(id) ||
+            (!contentRepository.TryGetExternalSkill(id, out _) &&
+            !contentRepository.TryGetInternalSkill(id, out _) &&
+            !contentRepository.TryGetSpecialSkill(id, out _)))
         {
             throw new InvalidOperationException(
-                $"Skill targeting modifier references missing source skill '{SourceSkillId}'.");
+                $"Skill targeting modifier references missing source skill '{id}'.");
         }
     }
 }
@@ -119,7 +144,18 @@ public sealed record HookAffix : AffixDefinition
     }
 }
 
-public sealed record TraitAffix(TraitId TraitId) : AffixDefinition;
+public sealed record TraitAffix(
+    TraitId TraitId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    double? LegendChanceBonus = null) : AffixDefinition
+{
+    public override void Resolve(IContentRepository contentRepository)
+    {
+        if (LegendChanceBonus is { } bonus &&
+            (TraitId != TraitId.BroadLearning || !double.IsFinite(bonus) || bonus < 0d))
+            throw new InvalidOperationException("legendChanceBonus requires BroadLearning and a nonnegative finite bonus.");
+    }
+}
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(ChanceBattleHookConditionDefinition), "chance")]

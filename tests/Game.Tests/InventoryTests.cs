@@ -202,6 +202,47 @@ public sealed class InventoryTests
     }
 
     [Fact]
+    public void FullStack_DoesNotConsumeReplacementOrPartiallyUnequip()
+    {
+        var sword = TestContentFactory.CreateEquipment("iron_sword");
+        var newSword = TestContentFactory.CreateEquipment("steel_sword");
+        var charm = TestContentFactory.CreateEquipment("charm", EquipmentSlotType.Accessory);
+        var state = new GameState();
+        var hero = TestContentFactory.CreateCharacterInstance("hero", TestContentFactory.CreateCharacterDefinition("hero"));
+        state.Party.AddMember(hero);
+        hero.AddEquipmentInstance(state.EquipmentInstanceFactory.Create(charm));
+        hero.AddEquipmentInstance(state.EquipmentInstanceFactory.Create(sword));
+        state.Inventory.AddItem(sword, int.MaxValue);
+        state.Inventory.AddItem(newSword);
+        var service = new GameSession(state, TestContentFactory.CreateRepository()).InventoryService;
+        Assert.Throws<InvalidOperationException>(() => service.EquipFromStack(hero, newSword));
+        Assert.Throws<InvalidOperationException>(() => service.UnequipAllToInventory(hero));
+        Assert.Equal(2, hero.EquippedItems.Count);
+        Assert.Equal(1, state.Inventory.GetStack(newSword).Quantity);
+        Assert.False(state.Inventory.ContainsStack(charm));
+    }
+
+    [Fact]
+    public void SaveGame_LegacyChestPreventsEquipmentIdReuseAndRejectsExistingDuplicates()
+    {
+        var sword = TestContentFactory.CreateEquipment("iron_sword");
+        var factory = EquipmentInstanceFactory.Restore(7);
+        var item = factory.Create(sword, [new StatModifierAffix(StatType.Bili, ModifierValue.Add(3))]);
+        var state = new GameState();
+        state.Chest.Inventory.AddEquipmentInstance(item);
+        var session = new GameSession(state, TestContentFactory.CreateRepository(equipment: [sword]));
+        var save = session.SaveGameService.CreateSave();
+        Assert.Equal(1, save.EquipmentInstanceFactory.NextNumber);
+        session.SaveGameService.LoadSave(save);
+        Assert.Equal("iron_sword_00000008", session.State.EquipmentInstanceFactory.Create(sword).Id);
+        var current = session.State;
+        var duplicate = save with { Inventory = save.Chest!.Inventory };
+        var error = Assert.Throws<InvalidDataException>(() => session.SaveGameService.LoadSave(duplicate));
+        Assert.Contains(item.Id, error.Message);
+        Assert.Same(current, session.State);
+    }
+
+    [Fact]
     public void SaveGame_RoundTripsInventoryAndEquippedExtraAffixes()
     {
         var potion = CreateNormalItem("healing_potion");

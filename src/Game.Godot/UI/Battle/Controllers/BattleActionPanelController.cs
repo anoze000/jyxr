@@ -33,9 +33,15 @@ internal sealed class BattleActionPanelController(
 	Action<BattleUiIntent> dispatch,
 	Action requestSurrender,
 	BattleActionPanelView view,
-	BattleActionPanelScenes scenes)
+	BattleActionPanelScenes scenes) : IDisposable
 {
-	private ButtonGroup _skillButtonGroup = new();
+	private ButtonGroup? _skillButtonGroup;
+
+	public void Dispose()
+	{
+		_skillButtonGroup?.Dispose();
+		_skillButtonGroup = null;
+	}
 
 	public void BindButtons()
 	{
@@ -128,7 +134,8 @@ internal sealed class BattleActionPanelController(
 	private void RefreshList(BattleInteractionState interaction)
 	{
 		ClearChildren(view.ListContainer);
-		_skillButtonGroup = new ButtonGroup();
+		_skillButtonGroup?.Dispose();
+		_skillButtonGroup = null;
 		var state = getState();
 		var actingUnit = state is null ? null : BattlePresenter.TryGetActingUnit(state);
 		if (actingUnit is null || actingUnit.Team != playerTeam)
@@ -220,7 +227,7 @@ internal sealed class BattleActionPanelController(
 			skillView.Skill,
 			ReferenceEquals(interaction.SelectedSkill, skillView.Skill),
 			skillView.Availability);
-		button.ButtonGroup = _skillButtonGroup;
+		button.ButtonGroup = _skillButtonGroup ??= new ButtonGroup();
 		button.TooltipText = skillView.IsAvailable
 			? skillView.Label
 			: $"{skillView.Label}\n{ResolveUnavailableSkillText(skillView.Availability)}";

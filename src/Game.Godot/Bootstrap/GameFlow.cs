@@ -37,14 +37,14 @@ public static class GameFlow
 	{
 		ArgumentNullException.ThrowIfNull(saveGame);
 
+		if (saveGame.Location is null || string.IsNullOrWhiteSpace(saveGame.Location.CurrentMapId)
+			|| !Game.ContentRepository.TryGetMap(saveGame.Location.CurrentMapId, out _))
+		{
+			throw new InvalidDataException("存档所在地图不存在，请检查已启用的 MOD。");
+		}
 		Game.SaveGameService.LoadSave(saveGame);
 		World.Instance.PlayTime.StartGameplay();
 		UIRoot.Instance.ResetPresentationAfterLoad();
-
-		if (string.IsNullOrWhiteSpace(Game.State.Location.CurrentMapId))
-		{
-			return;
-		}
 
 		if (Engine.GetMainLoop() is SceneTree { CurrentScene: MainMenu mainMenu })
 		{

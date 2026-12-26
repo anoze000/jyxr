@@ -10,6 +10,33 @@ namespace Game.Tests;
 public sealed class ItemUseServiceTests
 {
     [Fact]
+    public async Task ForgetSkillRequiresALiveLearnedSkillAndConsumesExactlyOneBook()
+    {
+        var external = TestContentFactory.CreateExternalSkill("sword");
+        var internalSkill = TestContentFactory.CreateInternalSkill("qi");
+        var book = CreateItem("洗练书", ItemType.Utility, [new ForgetSkillItemUseEffectDefinition()], consumeOnUse: true);
+        var definition = TestContentFactory.CreateCharacterDefinition("hero",
+            externalSkills: [new InitialExternalSkillEntryDefinition(external)],
+            internalSkills: [new InitialInternalSkillEntryDefinition(internalSkill, Equipped: true)]);
+        var state = CreateStateWithHero(definition, out var hero);
+        var session = new GameSession(state, TestContentFactory.CreateRepository(
+            characters: [definition], externalSkills: [external], internalSkills: [internalSkill], items: [book]));
+        var entry = state.Inventory.AddItem(book, 2);
+        var skill = Assert.Single(session.CharacterService.GetForgettableSkills(hero));
+        var equipped = Assert.Single(hero.GetInternalSkills());
+        Assert.Equal(1, session.ItemUseService.GetMaxUseQuantity(entry));
+        Assert.False((await session.ItemUseService.UseAsync(entry, hero.Id)).Success);
+        Assert.False(session.ItemUseService.UseForgetSkillItem(entry, equipped).Success);
+        Assert.Equal(2, entry.Quantity);
+        Assert.True(session.ItemUseService.UseForgetSkillItem(entry, skill).Success);
+        Assert.False(session.ItemUseService.UseForgetSkillItem(entry, skill).Success);
+        Assert.Empty(hero.GetExternalSkills());
+        Assert.True(equipped.IsEquipped);
+        Assert.Equal(1, entry.Quantity);
+        Assert.False(session.ItemUseService.AnalyzeTarget(entry, hero).CanUse);
+    }
+
+    [Fact]
     public async Task Use_ExternalSkillBook_LearnsDefaultLevel10AndDoesNotConsume()
     {
         var skill = TestContentFactory.CreateExternalSkill("dragon_palm");
@@ -681,6 +708,23 @@ public sealed class ItemUseServiceTests
     }
 
     [Fact]
+    public async Task EquippingAnItemMarkedConsumableTransfersOnlyOneCopy()
+    {
+        var sword = TestContentFactory.CreateEquipment("sword") with { ConsumeOnUse = true };
+        var definition = TestContentFactory.CreateCharacterDefinition("hero");
+        var state = CreateStateWithHero(definition, out var hero);
+        var stack = state.Inventory.AddItem(sword, 2);
+        var session = new GameSession(state, TestContentFactory.CreateRepository(
+            characters: [definition], equipment: [sword]));
+
+        var result = await session.ItemUseService.UseAsync(stack, hero.Id);
+
+        Assert.True(result.Success);
+        Assert.Equal(sword.Id, hero.GetEquipment(EquipmentSlotType.Weapon)?.Definition.Id);
+        Assert.Equal(1, state.Inventory.GetStack(sword).Quantity);
+    }
+
+    [Fact]
     public async Task Use_Equipment_ReplacesOccupiedSlotAndReturnsOldEquipmentToInventory()
     {
         var oldSword = TestContentFactory.CreateEquipment("old_sword");
@@ -704,11 +748,18 @@ public sealed class ItemUseServiceTests
     }
 
     [Fact]
-    public async Task UseAsync_RunStory_PassesScopedTargetThroughCallAndConsumesBeforeExecution()
+    public Task UseAsync_RunStory_PassesScopedTargetThroughCallAndConsumesBeforeExecution() =>
+        ExerciseStoryItem(ItemType.Booster);
+
+    [Fact]
+    public Task QuestItem_WithExplicitStory_AllowsUseAndPreservesTargetScope() =>
+        ExerciseStoryItem(ItemType.QuestItem);
+
+    private static async Task ExerciseStoryItem(ItemType itemType)
     {
         var item = CreateItem(
             "story_booster",
-            ItemType.Booster,
+            itemType,
             [new RunStoryItemUseEffectDefinition("item_story")],
             consumeOnUse: true);
         var heroDefinition = TestContentFactory.CreateCharacterDefinition(

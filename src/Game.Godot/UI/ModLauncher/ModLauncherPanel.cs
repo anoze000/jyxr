@@ -7,7 +7,6 @@ namespace Game.Godot.UI.ModLauncher;
 public partial class ModLauncherPanel : Control
 {
 	private const string ClientAuthor = "虹乡俗人";
-	private const string ClientVersionSetting = "application/config/version";
 	private readonly IDiagnosticLogger _logger = new GodotDiagnosticLogger(GD.Print, GD.PushWarning, GD.PushError);
 
 	private ModShowcasePage _showcasePage = null!;
@@ -23,7 +22,7 @@ public partial class ModLauncherPanel : Control
 	private bool _waitingForStoragePermission;
 	private bool _isBusy;
 	private bool HasStoragePermission => _storageAccess?.IsGranted ?? true;
-	private bool CanUpdatePanel => IsInstanceValid(this) && IsInsideTree();
+	private bool CanUpdatePanel => IsInstanceValid(this) && IsInsideTree() && !IsQueuedForDeletion();
 
 	public override void _Ready()
 	{
@@ -35,7 +34,7 @@ public partial class ModLauncherPanel : Control
 		_loadingOverlay = GetNode<ColorRect>("%LoadingOverlay");
 		_loadingTitleLabel = GetNode<Label>("%LoadingTitleLabel");
 
-		var clientVersion = ProjectSettings.GetSetting(ClientVersionSetting).AsString();
+		var clientVersion = GameRuntimeBootstrap.ClientVersion;
 		clientVersionLabel.Text = $"XR 客户端 v{clientVersion} · 重制：{ClientAuthor} · 原作：汉家松鼠";
 
 		if (OS.HasFeature("android"))

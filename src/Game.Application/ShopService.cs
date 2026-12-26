@@ -7,6 +7,7 @@ public sealed class ShopService
 {
     private const decimal SellPriceRatio = 0.5m;
     private readonly GameSession _session;
+    private ShopVisit? _currentVisit;
 
     public ShopService(GameSession session)
     {
@@ -16,13 +17,21 @@ public sealed class ShopService
 
     private GameState State => _session.State;
 
+    // A visit owns only this panel's sales. Reading the catalog never resets it.
+    public ShopVisit BeginVisit(string shopId)
+    {
+        var shop = _session.ContentRepository.GetShop(shopId);
+        _currentVisit?.Dispose();
+        return _currentVisit = new ShopVisit(this, shop);
+    }
+
     public ShopView Open(string shopId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(shopId);
 
         var shop = _session.ContentRepository.GetShop(shopId);
         var products = shop.Products
-            .Where(product => IsAvailable(product.Reward))
+            .Where(product => IsUnlocked(product) && IsAvailable(product.Reward))
             .Select(product => CreateProductView(shop.Id, product))
             .ToList();
 
@@ -43,6 +52,10 @@ public sealed class ShopService
         var productDefinition = shop.Products.SingleOrDefault(product =>
             string.Equals(product.Id, productId, StringComparison.Ordinal))
             ?? throw new InvalidOperationException($"Shop '{shopId}' has no product '{productId}'.");
+        if (!IsUnlocked(productDefinition))
+        {
+            return ShopTransactionResult.Failed("该商品尚未解锁。");
+        }
         if (!IsAvailable(productDefinition.Reward))
         {
             return ShopTransactionResult.Failed($"【{_session.RewardGrantService.GetDisplayName(productDefinition.Reward)}】已达等级上限。");
@@ -61,41 +74,65 @@ public sealed class ShopService
             return ShopTransactionResult.Failed($"【{product.DisplayName}】已达购买上限。");
         }
 
-        var totalPrice = checked(unitPrice.Value * quantity);
-        if (!CanSpend(selectedCurrency, totalPrice))
+        var price = (long)unitPrice.Value * quantity;
+        if (price > int.MaxValue || !CanSpend(selectedCurrency, (int)price))
         {
             return ShopTransactionResult.Failed(selectedCurrency == ShopCurrencyKind.Silver ? "银两不足。" : "元宝不足。");
         }
 
-        if (productDefinition.Reward is SkillMaxLevelRewardDefinition fragment &&
-            checked(fragment.Quantity * quantity) >
-            _session.RewardGrantService.GetRemainingSkillMaxLevelBonus(fragment.SkillKind, fragment.SkillId))
+        // 在扣款前解析整单，并检查库存、跨档货币和限购记录能否同时容纳。
+        if (quantity > int.MaxValue - product.PurchasedQuantity ||
+            (long)productDefinition.Reward.Quantity * quantity > int.MaxValue)
         {
-            return ShopTransactionResult.Failed($"【{product.DisplayName}】购买数量超过剩余可提升等级。");
+            return ShopTransactionResult.Failed("购买数量超出上限。");
+        }
+        var reward = _session.RewardGrantService.Resolve(productDefinition.Reward, quantity);
+        if (reward is StackItemRewardGrant stack && !State.Inventory.CanAddItem(stack.Item, stack.Quantity))
+        {
+            return ShopTransactionResult.Failed("物品数量超出背包上限。");
+        }
+        var yuanbaoCost = selectedCurrency == ShopCurrencyKind.Gold ? (int)price : 0;
+        if (reward is YuanbaoRewardGrant yuanbao && yuanbao.Quantity > int.MaxValue - (_session.Profile.Yuanbao - yuanbaoCost))
+        {
+            return ShopTransactionResult.Failed("元宝数量超出上限。");
         }
 
-        Spend(selectedCurrency, totalPrice);
-        State.Shop.AddPurchasedQuantity(shop.Id, productDefinition.Id, quantity);
+        Spend(selectedCurrency, (int)price);
+        State.Shop.AddPurchasedQuantity(shop.Id, productDefinition.Id, quantity, GetPeriodStartDay(productDefinition));
+        _session.RewardGrantService.Apply(reward);
         if (selectedCurrency == ShopCurrencyKind.Silver)
         {
             _session.Events.Publish(new CurrencyChangedEvent());
         }
+        else if (reward is not (YuanbaoRewardGrant or SkillMaxLevelRewardGrant))
+        {
+            _session.Events.Publish(new ProfileChangedEvent());
+        }
 
-        _session.RewardGrantService.Apply(_session.RewardGrantService.Resolve(productDefinition.Reward, quantity));
         return ShopTransactionResult.Succeeded(FormatTransactionMessage("买入", product.DisplayName, quantity));
     }
 
-    public ShopTransactionResult Sell(InventoryEntry entry, int quantity = 1)
+    public ShopTransactionResult Sell(InventoryEntry entry, int quantity = 1) => SellCore(entry, quantity, null);
+
+    private ShopTransactionResult SellCore(InventoryEntry entry, int quantity, List<InventoryEntry>? buyback)
     {
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
 
+        if (!State.Inventory.ContainsEntry(entry))
+        {
+            return ShopTransactionResult.Failed("物品已不在背包中。");
+        }
         if (!CanSell(entry.Definition))
         {
             return ShopTransactionResult.Failed($"【{entry.Definition.Name}】不能出售。");
         }
 
-        var unitPrice = GetSellPrice(entry.Definition);
+        var totalPrice = (long)GetSellPrice(entry.Definition) * quantity;
+        if (totalPrice > int.MaxValue - State.Currency.Silver)
+        {
+            return ShopTransactionResult.Failed("银两数量超出上限。");
+        }
 
         switch (entry)
         {
@@ -106,6 +143,7 @@ public sealed class ShopService
                 }
 
                 State.Inventory.RemoveItem(stack.Definition, quantity);
+                buyback?.Add(new StackInventoryEntry(stack.EntryNumber, stack.Definition, quantity));
                 break;
 
             case EquipmentInstanceInventoryEntry equipment:
@@ -115,14 +153,14 @@ public sealed class ShopService
                 }
 
                 State.Inventory.RemoveEquipmentInstance(equipment.Equipment.Id);
+                buyback?.Add(equipment);
                 break;
 
             default:
                 throw new InvalidOperationException($"Unsupported inventory entry type '{entry.GetType().Name}'.");
         }
 
-        var totalPrice = checked(unitPrice * quantity);
-        State.Currency.AddSilver(totalPrice);
+        State.Currency.AddSilver((int)totalPrice);
         _session.Events.Publish(new InventoryChangedEvent());
         _session.Events.Publish(new CurrencyChangedEvent());
         return ShopTransactionResult.Succeeded(FormatTransactionMessage("卖出", entry.Definition.Name, quantity));
@@ -140,12 +178,23 @@ public sealed class ShopService
         return item.Price > 0;
     }
 
+    private bool IsUnlocked(ShopProductDefinition product) =>
+        product.RequiredStoryId is null || State.Story.IsStoryCompleted(product.RequiredStoryId);
+
+    private int? GetPeriodStartDay(ShopProductDefinition product) =>
+        product.RefreshDays is int days ? State.Clock.TotalDays / days * days : null;
+
     private ShopProductView CreateProductView(string shopId, ShopProductDefinition product)
     {
-        var purchasedQuantity = State.Shop.GetPurchasedQuantity(shopId, product.Id);
+        var purchasedQuantity = State.Shop.GetPurchasedQuantity(shopId, product.Id, GetPeriodStartDay(product));
         int? remainingClaims = product.MaxClaims is null
             ? null
             : Math.Max(0, product.MaxClaims.Value - purchasedQuantity);
+        if (product.Reward is SkillMaxLevelRewardDefinition fragment)
+        {
+            var levels = _session.RewardGrantService.GetRemainingSkillMaxLevelBonus(fragment.SkillKind, fragment.SkillId);
+            remainingClaims = Math.Min(remainingClaims ?? int.MaxValue, levels / fragment.Quantity);
+        }
         var item = product.Reward is ItemRewardDefinition itemReward
             ? _session.ContentRepository.GetItem(itemReward.ItemId)
             : null;
@@ -193,7 +242,7 @@ public sealed class ShopService
         {
             SkillFragmentKind.External => _session.ContentRepository.GetExternalSkill(fragment.SkillId).Name,
             SkillFragmentKind.Internal => _session.ContentRepository.GetInternalSkill(fragment.SkillId).Name,
-            _ => throw new ArgumentOutOfRangeException(nameof(fragment.SkillKind), fragment.SkillKind, null),
+            _ => throw new ArgumentOutOfRangeException(nameof(fragment), fragment.SkillKind, null),
         };
 
     private string ResolveSkillIcon(SkillMaxLevelRewardDefinition fragment)
@@ -202,7 +251,7 @@ public sealed class ShopService
         {
             SkillFragmentKind.External => _session.ContentRepository.GetExternalSkill(fragment.SkillId).Icon,
             SkillFragmentKind.Internal => _session.ContentRepository.GetInternalSkill(fragment.SkillId).Icon,
-            _ => throw new ArgumentOutOfRangeException(nameof(fragment.SkillKind), fragment.SkillKind, null),
+            _ => throw new ArgumentOutOfRangeException(nameof(fragment), fragment.SkillKind, null),
         };
         return string.IsNullOrWhiteSpace(icon) ? "物品.剑谱" : icon;
     }
@@ -223,7 +272,7 @@ public sealed class ShopService
                 State.Currency.SpendSilver(amount);
                 return;
             case ShopCurrencyKind.Gold:
-                _session.ProfileService.SpendYuanbao(amount);
+                _session.Profile.SpendYuanbao(amount);
                 return;
             default:
                 throw new ArgumentOutOfRangeException(nameof(currencyKind), currencyKind, null);
@@ -234,6 +283,69 @@ public sealed class ShopService
         quantity == 1
             ? $"{verb}【{itemName}】"
             : $"{verb}【{itemName}】 x{quantity}";
+
+    public sealed class ShopVisit : IDisposable
+    {
+        private readonly ShopService _service;
+        private readonly ShopState _stock;
+        private readonly List<InventoryEntry> _buyback = [];
+
+        internal ShopVisit(ShopService service, ShopDefinition shop)
+        {
+            _service = service;
+            _stock = service.State.Shop;
+            Definition = shop;
+        }
+
+        public ShopDefinition Definition { get; }
+        public bool IsOpen => ReferenceEquals(_service._currentVisit, this) && ReferenceEquals(_service.State.Shop, _stock);
+        public IReadOnlyList<InventoryEntry> BuybackEntries => IsOpen ? _buyback.AsReadOnly() : [];
+
+        public void Dispose()
+        {
+            _buyback.Clear();
+            if (ReferenceEquals(_service._currentVisit, this)) _service._currentVisit = null;
+        }
+
+        public ShopTransactionResult Buy(string productId, ShopCurrencyKind currency) =>
+            IsOpen ? _service.Buy(Definition.Id, productId, currencyKind: currency) : Closed();
+
+        public ShopTransactionResult Sell(InventoryEntry entry, int quantity = 1) =>
+            IsOpen ? _service.SellCore(entry, quantity, Definition.EnableBuyback ? _buyback : null) : Closed();
+
+        public ShopTransactionResult BuyBack(InventoryEntry entry, int quantity = 1)
+        {
+            ArgumentNullException.ThrowIfNull(entry);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
+            if (!IsOpen) return Closed();
+            var available = entry is StackInventoryEntry stack ? stack.Quantity : 1;
+            if (!_buyback.Contains(entry) || quantity > available)
+                return ShopTransactionResult.Failed("该物品已无法回购。");
+
+            var state = _service.State;
+            var price = (long)_service.GetSellPrice(entry.Definition) * quantity;
+            if (price > state.Currency.Silver) return ShopTransactionResult.Failed("银两不足。");
+
+            if (entry is EquipmentInstanceInventoryEntry equipment)
+            {
+                state.Inventory.AddEquipmentInstance(equipment.Equipment);
+            }
+            else
+            {
+                if (!state.Inventory.CanAddItem(entry.Definition, quantity))
+                    return ShopTransactionResult.Failed("物品数量超出背包上限。");
+                state.Inventory.AddItem(entry.Definition, quantity);
+            }
+            if (available == quantity) _buyback.Remove(entry);
+            else ((StackInventoryEntry)entry).RemoveQuantity(quantity);
+            state.Currency.SpendSilver((int)price);
+            _service._session.Events.Publish(new InventoryChangedEvent());
+            _service._session.Events.Publish(new CurrencyChangedEvent());
+            return ShopTransactionResult.Succeeded(FormatTransactionMessage("回购", entry.Definition.Name, quantity));
+        }
+
+        private static ShopTransactionResult Closed() => ShopTransactionResult.Failed("商店已关闭。");
+    }
 }
 
 public enum ShopCurrencyKind

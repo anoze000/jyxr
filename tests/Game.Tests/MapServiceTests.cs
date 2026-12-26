@@ -72,6 +72,42 @@ public sealed class MapServiceTests
     }
 
     [Fact]
+    public async Task MapInteractionCanBeClaimedOnlyOnceAndOldLocationCannotReplayACompletedEvent()
+    {
+        var calls = 0;
+        var (session, interaction) = CreateCommandInteraction(new MapCommandHost(_ =>
+        {
+            calls++;
+            return ValueTask.CompletedTask;
+        }));
+        var location = Assert.Single(session.MapService.GetCurrentMap().Locations);
+        Assert.True(await session.MapService.ExecuteInteractionAsync(interaction));
+        Assert.False(await session.MapService.ExecuteInteractionAsync(interaction));
+        var clock = session.State.Clock.ToRecord();
+        using var repeat = session.MapService.InteractWithLocation(location);
+        Assert.Null(repeat.Command);
+        Assert.Equal(clock, session.State.Clock.ToRecord());
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public void PreviousMapObjectCannotStartAnInteractionAfterLoadingTheSameMap()
+    {
+        var (session, interaction) = CreateCommandInteraction(new MapCommandHost(_ => ValueTask.CompletedTask));
+        var stale = Assert.Single(session.MapService.GetCurrentMap().Locations);
+        interaction.Dispose();
+        var clock = session.State.Clock.ToRecord();
+
+        Assert.Equal(stale.MapId, session.State.Location.CurrentMapId);
+        Assert.Equal(0, session.MapService.PreviewInteractionConsumedTimeSlots(stale));
+        using var invalid = session.MapService.InteractWithLocation(stale);
+        Assert.Null(invalid.Command);
+        Assert.Equal(clock, session.State.Clock.ToRecord());
+        var current = Assert.Single(session.MapService.GetCurrentMap().Locations);
+        Assert.Equal(1, session.MapService.PreviewInteractionConsumedTimeSlots(current));
+    }
+
+    [Fact]
     public async Task ExecuteInteraction_DoesNotDispatchAnInteractionFromBeforeLoad()
     {
         var host = new MapCommandHost(_ => throw new InvalidOperationException("stale command executed"));
@@ -148,14 +184,49 @@ public sealed class MapServiceTests
         return (session, session.MapService.InteractWithLocation(location));
     }
 
+    [Theory]
+    [InlineData(BattleOutcome.Win, "battle('duel')", null, true)]
+    [InlineData(BattleOutcome.Lose, "battle('duel')", null, false)]
+    [InlineData(BattleOutcome.Win, "battle('duel','won','lost')", "won", true)]
+    [InlineData(BattleOutcome.Lose, "battle('duel','','lost')", "lost", true)]
+    public async Task MapBattleProjectsOutcomeBeforeCommittingOnceEvent(
+        BattleOutcome outcome, string action, string? story, bool committed)
+    {
+        var host = new MapCommandHost(_ => ValueTask.CompletedTask) { Outcome = outcome };
+        var map = CreateMap("inn", MapKind.Small, CreateLocation("door", events:
+        [
+            new MapEventDefinition { Id = "enter", Action = Call(action), RepeatMode = RepeatMode.Once },
+        ]));
+        var session = new GameSession(new GameState(), TestContentFactory.CreateRepository(maps: [map]), host);
+        var location = Assert.Single(session.MapService.EnterMap("inn").Locations);
+        using var interaction = session.MapService.InteractWithLocation(location);
+
+        Assert.Equal(committed, await session.MapService.ExecuteInteractionAsync(interaction));
+        Assert.Equal("duel", host.BattleId);
+        Assert.Equal(story, host.StoryId);
+        Assert.Equal(!committed, session.Execution.IsTerminal);
+        Assert.Equal(committed, session.State.MapEventProgress.IsCompleted("inn", "door", "enter"));
+    }
+
     private sealed class MapCommandHost(Func<CancellationToken, ValueTask> execute) : IRuntimeHost
     {
+        public BattleOutcome Outcome { get; init; }
+        public string? BattleId { get; private set; }
+        public string? StoryId { get; private set; }
+
+        [StoryCommand("story")]
+        private void Story(string storyId) => StoryId = storyId;
+
         [StoryCommand("probe")]
         private ValueTask ProbeAsync(CancellationToken cancellationToken) => execute(cancellationToken);
 
         public ValueTask DialogueAsync(DialogueContext dialogue, CancellationToken cancellationToken) => throw new NotSupportedException();
         public ValueTask<int> ChooseOptionAsync(ChoiceContext choice, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public ValueTask<BattleOutcome> ResolveBattleAsync(BattleContext battle, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ValueTask<BattleOutcome> ResolveBattleAsync(BattleContext battle, CancellationToken cancellationToken)
+        {
+            BattleId = battle.BattleId;
+            return ValueTask.FromResult(Outcome);
+        }
     }
 
     [Fact]
@@ -703,7 +774,7 @@ public sealed class MapServiceTests
         session.MapService.CompleteInteraction(interaction);
 
         Assert.Equal(25, session.State.Currency.Silver);
-        Assert.Null(session.MapService.EnterMap("inn").Locations.SingleOrDefault().Event);
+        Assert.Empty(session.MapService.EnterMap("inn").Locations);
     }
 
     [Fact]
@@ -903,23 +974,23 @@ public sealed class MapServiceTests
             "world",
             MapKind.Large,
             CreateLocation(
-                "taihu",
+                "harbor",
                 position: new MapPosition(30, 40),
                 events:
                 [
                     new MapEventDefinition
                     {
-                        Id = "world-taihu-entry",
-                        Action = Call("story('tlbb.dy_阿朱阿碧')"),
+                        Id = "world-harbor-entry",
+                        Action = Call("story('harbor.inn_渡口来客')"),
                         RepeatMode = RepeatMode.Once,
                         Description = "无条件入口",
                     },
                     new MapEventDefinition
                     {
-                        Id = "world-taihu-before_finish",
-                        Action = Call("story('tlbb.dy_阿朱阿碧')"),
+                        Id = "world-harbor-before_finish",
+                        Action = Call("story('harbor.inn_渡口来客')"),
                         Description = "结束前入口",
-                        When = Expr("!story_completed('tlbb.dy_阿朱阿碧事件结束')"),
+                        When = Expr("!story_completed('harbor.inn_渡口来客事件结束')"),
                     },
                 ]));
         var repository = TestContentFactory.CreateRepository(maps: [map]);
@@ -929,16 +1000,16 @@ public sealed class MapServiceTests
         Assert.Equal("无条件入口", initialLocation.Event!.Description);
 
         var entryCompletedState = new GameState();
-        entryCompletedState.Story.MarkCompleted("tlbb.dy_阿朱阿碧");
-        entryCompletedState.MapEventProgress.MarkCompleted("world", "taihu", "world-taihu-entry");
+        entryCompletedState.Story.MarkCompleted("harbor.inn_渡口来客");
+        entryCompletedState.MapEventProgress.MarkCompleted("world", "harbor", "world-harbor-entry");
         var entryCompletedSession = new GameSession(entryCompletedState, repository);
         var entryCompletedLocation = entryCompletedSession.MapService.EnterMap("world").Locations.Single();
         Assert.Equal("结束前入口", entryCompletedLocation.Event!.Description);
 
         var finishedState = new GameState();
-        finishedState.MapEventProgress.MarkCompleted("world", "taihu", "world-taihu-entry");
-        finishedState.Story.MarkCompleted("tlbb.dy_阿朱阿碧");
-        finishedState.Story.MarkCompleted("tlbb.dy_阿朱阿碧事件结束");
+        finishedState.MapEventProgress.MarkCompleted("world", "harbor", "world-harbor-entry");
+        finishedState.Story.MarkCompleted("harbor.inn_渡口来客");
+        finishedState.Story.MarkCompleted("harbor.inn_渡口来客事件结束");
         var finishedSession = new GameSession(finishedState, repository);
         var finishedLocation = finishedSession.MapService.EnterMap("world").Locations.Single();
         Assert.Null(finishedLocation.Event);

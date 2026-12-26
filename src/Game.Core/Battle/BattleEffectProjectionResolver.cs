@@ -5,24 +5,22 @@ namespace Game.Core.Battle;
 
 public sealed class BattleEffectProjectionResolver(BattleState state)
 {
-    public AffixProjection GetEffectiveProjection(BattleUnit unit) => AffixProjectionCombiner.Combine(
-        unit.Character.Projection.Affixes,
-        unit.GetLocalBattleProjection(),
-        state.ScopedEffects.ResolveProjection(state, unit));
+    public AffixProjection GetEffectiveProjection(BattleUnit unit)
+    {
+        var baseProjection = unit.Character.Projection.Affixes;
+        if (state.ScopedEffects.Instances.Count == 0)
+            return unit.ActiveBuffs.Count == 0
+                ? baseProjection
+                : AffixProjectionCombiner.Combine(baseProjection, unit.GetLocalBattleProjection());
+        return AffixProjectionCombiner.Combine(
+            baseProjection, unit.GetLocalBattleProjection(), state.ScopedEffects.ResolveProjection(state, unit));
+    }
 
     public double GetStat(BattleUnit unit, StatType stat) =>
         GetBucket(GetEffectiveProjection(unit).StatModifierBuckets, stat).Evaluate(unit.Character.GetBaseStat(stat));
 
     public double GetWeaponBonus(BattleUnit unit, WeaponType weaponType, double baseValue) =>
         GetBucket(GetEffectiveProjection(unit).WeaponModifierBuckets, weaponType).Evaluate(baseValue);
-
-    public int GetSkillTargeting(BattleUnit unit, string sourceSkillId, SkillTargetingField field, int baseValue)
-    {
-        var projection = GetEffectiveProjection(unit);
-        return (int)Math.Round(GetBucket(projection.TargetingModifierBuckets, new SkillTargetingModifierKey(null, field))
-            .Combine(GetBucket(projection.TargetingModifierBuckets, new SkillTargetingModifierKey(sourceSkillId, field)))
-            .Evaluate(baseValue));
-    }
 
     public bool HasTrait(BattleUnit unit, TraitId trait) => GetEffectiveProjection(unit).Traits.Contains(trait);
 
@@ -54,8 +52,9 @@ internal static class AffixProjectionCombiner
             CombineBuckets(projections.Select(static value => value.StatModifierBuckets)),
             CombineBuckets(projections.Select(static value => value.SkillModifierBuckets)),
             CombineBuckets(projections.Select(static value => value.WeaponModifierBuckets)),
-            CombineBuckets(projections.Select(static value => value.TargetingModifierBuckets)),
-            CombineBuckets(projections.Select(static value => value.LegendChanceModifierBuckets)));
+            projections.SelectMany(static value => value.TargetingModifiers).ToArray(),
+            CombineBuckets(projections.Select(static value => value.LegendChanceModifierBuckets)),
+            projections.Max(static value => value.LegendChanceBonus));
     }
 
     private static IReadOnlyDictionary<TKey, ModifierBucket> CombineBuckets<TKey>(

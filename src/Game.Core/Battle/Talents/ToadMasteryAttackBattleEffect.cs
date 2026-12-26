@@ -1,3 +1,6 @@
+using Game.Core.Abstractions;
+using Game.Core.Definitions;
+using Game.Core.Definitions.Skills;
 using Game.Core.Affix;
 
 namespace Game.Core.Battle.Talents;
@@ -9,7 +12,15 @@ public sealed record ToadMasteryAttackBattleEffectParameters(
     [property: NonNegative] double InternalSkillAttackBonus,
     [property: Probability] double SpeechChance,
     IReadOnlyList<string> SkillSpeechLines,
-    IReadOnlyList<string> InternalSkillSpeechLines);
+    IReadOnlyList<string> InternalSkillSpeechLines) : IBattleEffectParameterReferences
+{
+    internal InternalSkillDefinition InternalSkill { get; private set; } = null!;
+
+    void IBattleEffectParameterReferences.Resolve(IContentRepository content)
+    {
+        InternalSkill = content.GetInternalSkill(InternalSkillId);
+    }
+}
 
 internal sealed class ToadMasteryAttackBattleEffectHandler
     : CustomBattleEffectHandler<ToadMasteryAttackBattleEffectParameters, IDamageCalculationEffectContext>
@@ -31,7 +42,7 @@ internal sealed class ToadMasteryAttackBattleEffectHandler
         else if (context.Unit.Character.GetInternalSkills().Any(skill =>
             skill.IsEquipped && string.Equals(
                 skill.Definition.Id,
-                parameters.InternalSkillId,
+                parameters.InternalSkill.Id,
                 StringComparison.Ordinal)))
         {
             attackBonus = parameters.InternalSkillAttackBonus;

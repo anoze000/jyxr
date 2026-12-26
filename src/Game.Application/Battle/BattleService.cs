@@ -36,6 +36,35 @@ public sealed class BattleService
     public void ApplyPlayerBattleCarryover(BattleState state) =>
         _carryoverService.ApplyPlayerBattleCarryover(state);
 
+    // The engine already applied growth. Publish notifications only for live party instances.
+    public void PublishGrowth(BattleState battle, IReadOnlyList<BattleMessage> messages)
+    {
+        var state = _session.State;
+        HashSet<string>? changed = null;
+        foreach (var message in messages)
+        {
+            if (message is not BattleFact { Kind: BattleFactKind.CharacterLeveledUp or BattleFactKind.SkillLeveledUp } fact ||
+                battle.TryGetUnit(fact.UnitId) is not { } unit || unit.Team != _session.Config.BattlePlayerTeam ||
+                !state.Party.TryGetCharacter(unit.Character.Id, out var character) ||
+                !ReferenceEquals(character, unit.Character)) continue;
+
+            (changed ??= []).Add(unit.Character.Id);
+            if (fact.CharacterExperience is { } growth)
+            {
+                _session.Events.Publish(new CharacterLeveledUpEvent(
+                    unit.Character.Id, growth.OldLevel, growth.NewLevel, PresentedInBattle: true));
+                if (state != _session.State) return;
+            }
+        }
+
+        if (changed is null) return;
+        foreach (var id in changed)
+        {
+            _session.Events.Publish(new CharacterChangedEvent(id));
+            if (state != _session.State) return;
+        }
+    }
+
     public void RecordDefeatedEnemies(BattleState state)
     {
         ArgumentNullException.ThrowIfNull(state);

@@ -27,7 +27,7 @@ public sealed class LocalProfileStore
 		}
 
 		Directory.CreateDirectory(directoryPath);
-		AtomicTextFile.Write(absolutePath, json);
+		AtomicTextFile.Write(absolutePath, json, absolutePath + ".bak");
 		Logger.Info($"Saved global profile to '{absolutePath}'.");
 		return absolutePath;
 	}
@@ -55,7 +55,7 @@ public sealed class LocalProfileStore
 			if (loadedProfile.Version is < 1 or > GameProfileRecord.CurrentVersion)
 			{
 				Logger.Warning(
-					$"Global profile version mismatch: {loadedProfile.Version}, supported 1..{GameProfileRecord.CurrentVersion}. Falling back to empty profile.");
+					$"Global profile version mismatch: {loadedProfile.Version}, supported 1..{GameProfileRecord.CurrentVersion}.");
 				profile = null;
 				return false;
 			}
@@ -74,10 +74,14 @@ public sealed class LocalProfileStore
 
 	public bool HasProfile() => File.Exists(ResolveAbsolutePath());
 
-	public GameProfileRecord LoadOrEmpty() =>
-		TryLoad(out var profile) && profile is not null
-			? profile
-			: GameProfileRecord.Create(new GameProfile());
+	public GameProfileRecord LoadOrEmpty()
+	{
+		if (TryLoad(out var profile) && profile is not null) return profile;
+		if (!HasProfile()) return GameProfileRecord.Create(new GameProfile());
+
+		var path = ResolveAbsolutePath();
+		throw new InvalidDataException($"全局档案损坏、不可读或版本不兼容，已保留原文件。请检查 {path} 及其 .bak 备份。");
+	}
 
 	private string ResolveAbsolutePath() => _profilePath ?? Game.ActiveModLoadout.StoragePaths.ProfilePath;
 
