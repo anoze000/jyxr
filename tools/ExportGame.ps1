@@ -106,10 +106,10 @@ try {
     # Explicit editor language avoids a 4.8 .NET startup crash with automatic localization.
     $arguments = @('--headless', '--language', 'en', '--path', $projectRoot) + $extraArguments + @($exportMode, $presetName, $outputPath)
     $quotedArguments = ($arguments | ForEach-Object { '"' + $_ + '"' }) -join ' '
-    # GodotPlugins defaults to LatestMajor even when global.json selects the .NET 10 SDK.
+    # Godot 4.8 targets .NET 10 but its own LatestMajor policy lets it load the net11.0 host.
     $rollForward = $env:DOTNET_ROLL_FORWARD
     try {
-        $env:DOTNET_ROLL_FORWARD = 'LatestPatch'
+        $env:DOTNET_ROLL_FORWARD = $null
         $process = Start-Process -FilePath $godotCommand -ArgumentList $quotedArguments -WindowStyle Hidden -PassThru -RedirectStandardOutput $logPath -RedirectStandardError $errorLogPath
     }
     finally {

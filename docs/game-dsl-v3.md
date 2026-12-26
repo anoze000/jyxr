@@ -434,7 +434,7 @@ set_portrait('主角', 'hero_01')
 
 ## 引擎扩展附录
 
-`Game.Expressions` 是独立 `net10.0` 项目，仅依赖 Parlot，不引用 RPG 领域、内容加载、应用层或 Godot。语法由预构建的 Parlot Fluent parser 声明，内容装配时解析为不可变 AST，运行期不重复解析字符串。
+`Game.Expressions` 是独立 `net11.0` 项目，仅依赖 Parlot，不引用 RPG 领域、内容加载、应用层或 Godot。语法由预构建的 Parlot Fluent parser 声明，内容装配时解析为不可变 AST，运行期不重复解析字符串。
 
 公共入口：
 

@@ -1,6 +1,6 @@
 # 项目协作约定
 
-这是基于 .NET 10 与 Godot 4.8 stable C# 的 2D 半即时制战棋 RPG。仓库根是 .NET 解决方案根；Godot 工程与宿主程序集位于 `src/Game.Godot`，其他类库与它平级。
+这是基于 .NET 11 与 Godot 4.8 stable C# 的 2D 半即时制战棋 RPG。仓库根是 .NET 解决方案根；Godot 工程与宿主程序集位于 `src/Game.Godot`，其他类库与它平级。
 
 ## 工作方式
 

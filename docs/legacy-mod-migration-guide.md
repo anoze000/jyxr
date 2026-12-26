@@ -89,7 +89,7 @@ legacy 转换器不会推断大地图入口。完成地图目录拆分和坐标�
 
 ## 5. 将剧情 XML 转成 `.story`
 
-仓库提供独立的 .NET 10 命令行项目 `tools/StoryXmlConverter`。在仓库根目录运行以下命令，将包含 `<root><story ...>...</story></root>` 的剧情 XML 转成当前源码格式。
+仓库提供独立的 .NET 11 命令行项目 `tools/StoryXmlConverter`。在仓库根目录运行以下命令，将包含 `<root><story ...>...</story></root>` 的剧情 XML 转成当前源码格式。
 
 ```powershell
 # 自动选择输出文件名

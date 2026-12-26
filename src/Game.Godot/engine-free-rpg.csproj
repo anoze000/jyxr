@@ -4,12 +4,12 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <RootNamespace>enginefreerpg</RootNamespace>
     <!-- Godot's editor reads this directly rather than evaluating Directory.Build.props. -->
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'ExportRelease'">
     <!-- The Windows executable embeds its own runtime, independent of the machine's shared runtime. -->
-    <RuntimeFrameworkVersion Condition="'$(RuntimeIdentifier)' == 'win-x64'">10.0.16</RuntimeFrameworkVersion>
+    <RuntimeFrameworkVersion Condition="'$(RuntimeIdentifier)' == 'win-x64'">11.0.1</RuntimeFrameworkVersion>
     <PublishTrimmed>true</PublishTrimmed>
     <TrimMode>partial</TrimMode>
     <_EnableConsumingManagedCodeFromNativeHosting>true</_EnableConsumingManagedCodeFromNativeHosting>

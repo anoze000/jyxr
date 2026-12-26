@@ -10,7 +10,7 @@
 ./tools/ExportGame.ps1 -Target Shared
 ```
 
-Windows x64 的 `ExportRelease` 由[宿主项目](../src/Game.Godot/engine-free-rpg.csproj) 的 `RuntimeFrameworkVersion` 固定内置 .NET 运行时为 **10.0.16**。首次发布需能从 NuGet 或缓存取得对应的 win-x64 运行时包。升级补丁时改此处并重新导出，核对 EXE 内 `engine-free-rpg.runtimeconfig.json` 的 `includedFrameworks` 和 `engine-free-rpg.deps.json` 的运行时包版本。安装新的共享运行时不会更新已交付的 EXE。
+Windows x64 的 `ExportRelease` 由[宿主项目](../src/Game.Godot/engine-free-rpg.csproj) 的 `RuntimeFrameworkVersion` 固定内置 .NET 运行时为 **11.0.1**。首次发布需能从 NuGet 或缓存取得对应的 win-x64 运行时包。升级补丁时改此处并重新导出，核对 EXE 内 `engine-free-rpg.runtimeconfig.json` 的 `tfm`（`net11.0`）、`includedFrameworks` 和 `engine-free-rpg.deps.json` 的运行时包版本。安装新的共享运行时不会更新已交付的 EXE。
 
 本体使用 `ExportRelease`，保留 csproj 中的 trimming 配置和 `project.godot` 中的版本号。Android 构建目录固定在 `export/android-build`，APK 输出到 `export/android/金庸群侠传XR.apk`。测试签名密钥保存在 `export/android/jyxr-test.keystore` 并复用，仅用于测试；无法覆盖不同签名的安装版本。正式签名不传 `-TestSigning`，在当前进程环境配置 `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`、`GODOT_ANDROID_KEYSTORE_RELEASE_USER`、`GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD`。
 
@@ -20,7 +20,9 @@ Windows x64 的 `ExportRelease` 由[宿主项目](../src/Game.Godot/engine-free-
 
 Godot 4.8 直接读取仓库根的 `engine-free-rpg.slnx`。脚本按仓库位置计算 `export/android-build` 的绝对路径，临时调整导出预设，结束时恢复预设；日志保存在 `export/<target>-export.log`。脚本不复制 MOD 或玩家存档，共享 PCK 仍需与对应 MOD 数据一起分发。
 
-Windows 上同时安装多个 .NET 主版本时，Godot 4.8 的 `GodotPlugins` 默认可加载更高主版本的运行时。导出脚本仅在启动编辑器进程时使用 `DOTNET_ROLL_FORWARD=LatestPatch`，并以 `--language en` 避开本机简体中文环境下的无窗口 C# 工程启动崩溃。4.8 导出结束后若只报 `EditorSettings` 已释放、无法查询 `export/android/shutdown_adb_on_exit`，脚本会保留原始日志并检查退出码和新产物。
+`global.json` 选择 CLI 使用的 SDK。Godot 4.8 的 `GodotPlugins` 自身以 .NET 10 为最低目标，默认 `LatestMajor` 允许其加载 .NET 11 宿主。导出脚本启动编辑器时临时清除 `DOTNET_ROLL_FORWARD` 覆盖值，随后恢复。手动启动时也请避免用 `LatestPatch` 把编辑器限制在 .NET 10。若机器还安装了更高主版本，编辑器可能选择该版本，可用 `--verbose` 核对其 SDK。
+
+脚本以 `--language en` 避开本机简体中文环境下的无窗口 C# 工程启动崩溃。4.8 导出结束后若只报 `EditorSettings` 已释放、无法查询 `export/android/shutdown_adb_on_exit`，脚本会保留原始日志并检查退出码和新产物。
 
 [导出预设](../src/Game.Godot/export_presets.cfg) 分为三项，输出路径相对于 Godot 工程根：
 

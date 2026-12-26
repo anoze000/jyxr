@@ -1,6 +1,6 @@
 # jyxr
 
-基于 .NET 10 与 Godot 4.8 stable C# 的 2D 半即时制战棋 RPG 内核原型。
+基于 .NET 11 与 Godot 4.8 stable C# 的 2D 半即时制战棋 RPG 内核原型。
 
 项目已接通角色与技能、背包装备、商店、地图与剧情、MOD 启动器、存读档，以及战斗 AI、结算和演出链路。
 
@@ -14,7 +14,7 @@
 
 ## 开发与运行
 
-准备 [global.json](global.json) 指定的 .NET 10 SDK 和 [Godot 4.8 stable .NET](https://github.com/godotengine/godot-builds/releases/tag/4.8-stable)（`Godot.NET.Sdk/4.8.0`）。运行游戏前，需准备场景依赖的图片、字体等资源和自己的主内容包，见[配置与资源边界](docs/external-content-audit.md#内容包迁移)。
+准备 [global.json](global.json) 指定的 .NET 11 SDK（11.0.101，允许同一功能带的更新补丁）和 [Godot 4.8 stable .NET](https://github.com/godotengine/godot-builds/releases/tag/4.8-stable)（`Godot.NET.Sdk/4.8.0`）。在仓库根执行 `dotnet --version` 核对 SDK。运行游戏前，需准备场景依赖的图片、字体等资源和自己的主内容包，见[配置与资源边界](docs/external-content-audit.md#内容包迁移)。
 
 在新目录导入 [src/Game.Godot/project.godot](src/Game.Godot/project.godot)，不要复制旧版的 `.godot` 缓存。工程通过 `dotnet/project/solution_directory` 使用仓库根的 [engine-free-rpg.slnx](engine-free-rpg.slnx)。在启动器中选择主包与扩展。窗口模式由游戏设置管理，工程已关闭 4.8 内建的 Alt+Enter 全屏快捷键。
 
