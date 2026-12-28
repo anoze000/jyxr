@@ -41,7 +41,7 @@ JYXR/
 
 ### 从原版生成主游戏包
 
-**JYXR Converter** 是独立的 Windows x64 转换工具，目前正在准备首发。启动器可以直接导入它生成的主游戏包。已有兼容主游戏包的玩家无需使用转换器。
+[JYXR Converter v1.0.0](https://github.com/anoze000/jyxr-converter/releases/tag/v1.0.0) 是独立的 Windows x64 转换工具。请下载 [JYXR-Converter-1.0.0-windows-x64.zip](https://github.com/anoze000/jyxr-converter/releases/download/v1.0.0/JYXR-Converter-1.0.0-windows-x64.zip)。已有兼容主游戏包的玩家可以直接导入。
 
 1. 准备你有权使用的《金庸群侠传 X》Windows 原版 1.1.0.6，保留启动程序和旁边同名的 `_Data` 文件夹。转换器不提供原版客户端。
 2. 解压转换器工具包，打开 `jyxr-converter.exe`，选择或拖入原版的 `金庸群侠传X.exe`。选原版目录以外的保存位置，点击「开始转换」。
